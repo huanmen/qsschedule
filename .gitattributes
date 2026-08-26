@@ -1,0 +1,2 @@
+# Preserve byte-oriented fixtures exactly as committed.
+*.gbk.html binary

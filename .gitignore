@@ -28,3 +28,7 @@ Thumbs.db
 *.log
 *.tmp
 *.bak
+
+# Raw offline school pages may contain student identifiers or session URLs
+*.mht
+*.mhtml
