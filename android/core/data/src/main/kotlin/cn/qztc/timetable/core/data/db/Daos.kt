@@ -1,0 +1,88 @@
+package cn.qztc.timetable.core.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+
+@Dao
+interface TimetableDao {
+
+    @Upsert
+    suspend fun upsertSemester(semester: SemesterEntity)
+
+    @Query("SELECT * FROM semesters WHERE id = :id")
+    suspend fun semester(id: String): SemesterEntity?
+
+    @Query("SELECT * FROM semesters ORDER BY startDate DESC")
+    suspend fun semesters(): List<SemesterEntity>
+
+    @Query("SELECT * FROM courses WHERE semesterId = :semesterId")
+    suspend fun courses(semesterId: String): List<CourseEntity>
+
+    @Query("SELECT * FROM meetings WHERE semesterId = :semesterId")
+    suspend fun meetings(semesterId: String): List<MeetingEntity>
+
+    @Query("SELECT * FROM schedule_exceptions WHERE semesterId = :semesterId")
+    suspend fun exceptions(semesterId: String): List<ScheduleExceptionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCourses(courses: List<CourseEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMeetings(meetings: List<MeetingEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExceptions(exceptions: List<ScheduleExceptionEntity>)
+
+    @Query("DELETE FROM courses WHERE semesterId = :semesterId AND sourceType = :sourceType")
+    suspend fun deleteCoursesBySource(semesterId: String, sourceType: String)
+
+    @Query("DELETE FROM meetings WHERE semesterId = :semesterId AND sourceType = :sourceType")
+    suspend fun deleteMeetingsBySource(semesterId: String, sourceType: String)
+
+    @Query("DELETE FROM schedule_exceptions WHERE semesterId = :semesterId AND sourceType = :sourceType")
+    suspend fun deleteExceptionsBySource(semesterId: String, sourceType: String)
+
+    @Upsert
+    suspend fun upsertPeriodScheme(scheme: PeriodSchemeEntity)
+
+    @Query("SELECT * FROM period_schemes WHERE semesterId = :semesterId")
+    suspend fun periodScheme(semesterId: String): PeriodSchemeEntity?
+}
+
+@Dao
+interface SyncDao {
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSyncRun(run: SyncRunEntity)
+
+    @Query("SELECT * FROM sync_runs WHERE semesterId = :semesterId ORDER BY startedAt DESC")
+    suspend fun syncRuns(semesterId: String): List<SyncRunEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChangeSet(changeSet: ChangeSetEntity)
+
+    @Query("SELECT * FROM change_sets WHERE id = :id")
+    suspend fun changeSet(id: String): ChangeSetEntity?
+
+    @Query("SELECT * FROM change_sets WHERE semesterId = :semesterId ORDER BY createdAt DESC")
+    suspend fun changeSets(semesterId: String): List<ChangeSetEntity>
+
+    @Query("SELECT * FROM change_sets WHERE semesterId = :semesterId AND status = :status ORDER BY createdAt DESC")
+    suspend fun changeSetsByStatus(semesterId: String, status: String): List<ChangeSetEntity>
+
+    @Query("UPDATE change_sets SET status = :status, resolvedAt = :resolvedAt WHERE id = :id")
+    suspend fun updateChangeSetStatus(id: String, status: String, resolvedAt: Long?)
+}
+
+@Dao
+interface SettingsDao {
+
+    @Query("SELECT * FROM user_settings WHERE id = 1")
+    suspend fun settings(): UserSettingsEntity?
+
+    @Upsert
+    suspend fun upsertSettings(settings: UserSettingsEntity)
+}

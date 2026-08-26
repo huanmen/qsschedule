@@ -15,5 +15,6 @@ java {
 
 dependencies {
     api(project(":core:domain"))
+    implementation(libs.jsoup)
     testImplementation(libs.junit)
 }
