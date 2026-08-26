@@ -1,0 +1,258 @@
+package cn.qztc.timetable.integration.qnu
+
+import cn.qztc.timetable.core.domain.imports.ImportDiagnostic
+import java.io.ByteArrayInputStream
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
+
+/**
+ * 解析泉师学生课表页面。入口接收原始字节，交给 Jsoup 依据页面 meta 声明识别编码
+ * （泉师页面为 GBK），避免在正确解码前把字节转成错误字符串。
+ */
+object QnuTimetableParser {
+
+    private val courseStart = Regex("""^<<(.+)>>;?(\S*)$""")
+    private val weekdayNames = mapOf(
+        "周一" to 1, "周二" to 2, "周三" to 3, "周四" to 4,
+        "周五" to 5, "周六" to 6, "周日" to 7, "周天" to 7,
+    )
+    private val periodRange = Regex("""^(\d{1,2})(?:-(\d{1,2}))?$""")
+
+    fun parse(bytes: ByteArray): QnuParsedPage {
+        val diagnostics = mutableListOf<ImportDiagnostic>()
+        if (bytes.isEmpty()) {
+            return QnuParsedPage(diagnostics = listOf(ImportDiagnostic.error("EMPTY_INPUT", "页面内容为空")))
+        }
+
+        val document: Document = try {
+            // charsetName 传 null，让 Jsoup 从 meta 嗅探编码（GBK）。
+            Jsoup.parse(ByteArrayInputStream(bytes), null, "")
+        } catch (e: Exception) {
+            return QnuParsedPage(
+                diagnostics = listOf(ImportDiagnostic.error("DECODE_FAILED", "页面解码失败: ${e.message}")),
+            )
+        }
+        val charset = document.charset().name()
+
+        val grid = document.selectFirst("table#timetable")
+        if (grid == null) {
+            diagnostics += ImportDiagnostic.error("NO_TIMETABLE", "页面缺少 table#timetable 主网格")
+            return QnuParsedPage(charset = charset, diagnostics = diagnostics)
+        }
+
+        val (yearText, termText) = parseTitle(document, diagnostics)
+        val className = parseClassName(document)
+        val periods = mutableListOf<QnuPeriodHeader>()
+        val gridEntries = mutableListOf<QnuGridEntry>()
+        parseGrid(grid, periods, gridEntries, diagnostics)
+        val changeDetails = parseChangeDetails(document, diagnostics)
+
+        if (gridEntries.isEmpty()) {
+            diagnostics += ImportDiagnostic.warning("EMPTY_GRID", "主网格中未找到任何课程记录")
+        }
+
+        return QnuParsedPage(
+            charset = charset,
+            yearText = yearText,
+            termText = termText,
+            className = className,
+            periods = periods,
+            gridEntries = gridEntries,
+            changeDetails = changeDetails,
+            diagnostics = diagnostics,
+        )
+    }
+
+    private fun parseTitle(document: Document, diagnostics: MutableList<ImportDiagnostic>): Pair<String?, String?> {
+        val titleText = document.selectFirst("#title")?.text()?.trim()
+        if (titleText.isNullOrEmpty()) {
+            diagnostics += ImportDiagnostic.warning("NO_TITLE", "页面缺少 #title 学期信息")
+            return null to null
+        }
+        val year = Regex("""(\d{4})""").find(titleText)?.groupValues?.get(1)
+        val term = Regex("""[春夏秋]""").find(titleText)?.value
+        if (year == null || term == null) {
+            diagnostics += ImportDiagnostic.warning("TITLE_UNRECOGNIZED", "无法从标题识别学年学期: $titleText")
+        }
+        return year to term
+    }
+
+    private fun parseClassName(document: Document): String? =
+        document.select("td").firstOrNull { it.ownText().contains("班级：") }
+            ?.ownText()?.substringAfter("班级：")?.trim()?.ifEmpty { null }
+
+    private fun parseGrid(
+        grid: Element,
+        periods: MutableList<QnuPeriodHeader>,
+        entries: MutableList<QnuGridEntry>,
+        diagnostics: MutableList<ImportDiagnostic>,
+    ) {
+        val rows = grid.select("tr")
+        for ((rowIndex, row) in rows.withIndex()) {
+            if (rowIndex == 0) continue // 星期表头行
+            row.selectFirst("th")?.let { th ->
+                val lines = cellLines(th)
+                periods += QnuPeriodHeader(
+                    rowIndex = rowIndex,
+                    label = lines.getOrNull(0) ?: "",
+                    startText = lines.getOrNull(1),
+                    endText = lines.getOrNull(3) ?: lines.getOrNull(2)?.takeIf { it != "┆" },
+                )
+            }
+            for (cell in row.select("td")) {
+                parseCell(cell, entries, diagnostics)
+            }
+        }
+    }
+
+    private fun parseCell(
+        cell: Element,
+        entries: MutableList<QnuGridEntry>,
+        diagnostics: MutableList<ImportDiagnostic>,
+    ) {
+        val id = cell.id()
+        val idMatch = Regex("""^(\d)-(\d{1,2})$""").matchEntire(id)
+        if (idMatch == null) {
+            if (cellLines(cell).isNotEmpty()) {
+                diagnostics += ImportDiagnostic.warning("CELL_ID_UNRECOGNIZED", "无法识别的课程格 ID: '$id'")
+            }
+            return
+        }
+        val weekday = idMatch.groupValues[1].toInt()
+        val periodRow = idMatch.groupValues[2].toInt()
+        val lines = cellLines(cell)
+        if (lines.isEmpty()) return
+
+        var index = 0
+        while (index < lines.size) {
+            val start = courseStart.matchEntire(lines[index])
+            if (start == null) {
+                diagnostics += ImportDiagnostic.warning(
+                    "CELL_LINE_UNRECOGNIZED",
+                    "课程格 $id 中无法归属的文本: '${lines[index]}'",
+                )
+                index++
+                continue
+            }
+            val blockEnd = (index + 1 until lines.size).firstOrNull { courseStart.matchEntire(lines[it]) != null }
+                ?: lines.size
+            val block = lines.subList(index, blockEnd)
+            if (block.size < 5) {
+                diagnostics += ImportDiagnostic.warning(
+                    "CELL_BLOCK_INCOMPLETE",
+                    "课程格 $id 记录不足 5 段: ${block.joinToString(" | ")}",
+                )
+            } else {
+                entries += QnuGridEntry(
+                    weekday = weekday,
+                    periodRow = periodRow,
+                    courseName = start.groupValues[1].trim(),
+                    sequence = start.groupValues[2].trim().ifEmpty { null },
+                    room = block[1].ifBlank { null },
+                    teacher = block[2].ifBlank { null },
+                    weekText = block[3],
+                    typeText = block[4],
+                    extraStatuses = block.drop(5),
+                )
+            }
+            index = blockEnd
+        }
+    }
+
+    private fun parseChangeDetails(
+        document: Document,
+        diagnostics: MutableList<ImportDiagnostic>,
+    ): List<QnuChangeDetail> {
+        val table = document.select("table.infolist_hr").firstOrNull { it.id() != "timetable" }
+            ?: return emptyList()
+        val details = mutableListOf<QnuChangeDetail>()
+        var context: QnuChangeDetail? = null
+        for (row in table.select("tr")) {
+            if (row.select("th").isNotEmpty()) continue // 两行表头
+            val cells = row.select("> td")
+            val texts = cells.map { cleanText(it.text()) }
+            when {
+                texts.size >= 17 -> {
+                    val detail = QnuChangeDetail(
+                        typeText = texts[0].orEmpty(),
+                        courseCode = texts[1],
+                        courseName = texts[2],
+                        sequence = texts[3],
+                        teacher = texts[4],
+                        substituteTeacher = texts[5],
+                        hoursText = texts[6],
+                        original = timePlace(texts.subList(7, 12)),
+                        makeup = timePlace(texts.subList(12, 17)),
+                        isContinuation = false,
+                    )
+                    details += detail
+                    context = detail
+                }
+                texts.size == 10 -> {
+                    val parent = context
+                    if (parent == null) {
+                        diagnostics += ImportDiagnostic.warning(
+                            "DETAIL_ORPHAN_ROW",
+                            "调停补明细出现无主续行: ${texts.joinToString(" | ")}",
+                        )
+                    } else {
+                        details += parent.copy(
+                            original = timePlace(texts.subList(0, 5)),
+                            makeup = timePlace(texts.subList(5, 10)),
+                            isContinuation = true,
+                        )
+                    }
+                }
+                else -> diagnostics += ImportDiagnostic.warning(
+                    "DETAIL_ROW_UNRECOGNIZED",
+                    "调停补明细行有 ${texts.size} 列，无法识别: ${texts.joinToString(" | ")}",
+                )
+            }
+        }
+        return details
+    }
+
+    private fun timePlace(texts: List<String?>): QnuTimePlace? {
+        val (periodStart, periodEnd) = texts[3]?.let { text ->
+            periodRange.matchEntire(text)?.let { m ->
+                val start = m.groupValues[1].toInt()
+                start to m.groupValues[2].ifEmpty { m.groupValues[1] }.toInt()
+            }
+        } ?: (null to null)
+        val place = QnuTimePlace(
+            dateText = texts[0],
+            week = texts[1]?.toIntOrNull(),
+            weekday = texts[2]?.let { weekdayNames[it] },
+            periodStart = periodStart,
+            periodEnd = periodEnd,
+            room = texts[4],
+        )
+        return place.takeUnless { it.isEmpty }
+    }
+
+    /** 单元格按 <br> 切分为行并清理空白。 */
+    private fun cellLines(cell: Element): List<String> {
+        val lines = mutableListOf<StringBuilder>()
+        var current = StringBuilder()
+
+        fun walk(node: Node) {
+            when {
+                node is TextNode -> current.append(node.text())
+                node is Element && node.tagName() == "br" -> {
+                    lines += current
+                    current = StringBuilder()
+                }
+                else -> node.childNodes().forEach(::walk)
+            }
+        }
+        cell.childNodes().forEach(::walk)
+        lines += current
+        return lines.mapNotNull { cleanText(it.toString()) }
+    }
+
+    private fun cleanText(text: String): String? =
+        text.replace('\u00a0', ' ').trim().ifEmpty { null }
+}
