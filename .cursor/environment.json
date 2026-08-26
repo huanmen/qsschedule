@@ -1,0 +1,3 @@
+{
+  "install": "if [ -x ./android/gradlew ]; then cd android && ./gradlew test; else echo 'Android project is not bootstrapped yet; skip Gradle preparation.'; fi"
+}

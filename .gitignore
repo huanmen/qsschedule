@@ -10,6 +10,16 @@ build/
 .vite/
 .next/
 
+# Android and Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.kotlin/
+.cxx/
+.externalNativeBuild/
+captures/
+
 # Local tooling and OS files
 .idea/
 .vscode/
