@@ -58,7 +58,6 @@ import cn.qztc.timetable.core.ui.background.BackgroundSource
 import cn.qztc.timetable.core.ui.glass.GlassBackdropHost
 import cn.qztc.timetable.core.ui.glass.GlassQuality
 import cn.qztc.timetable.core.ui.glass.GlassRole
-import cn.qztc.timetable.core.ui.glass.GlassSettings
 import cn.qztc.timetable.core.ui.glass.GlassSurface
 import cn.qztc.timetable.core.ui.glass.LocalGlassSettings
 import cn.qztc.timetable.core.ui.motion.MotionSpec
@@ -96,18 +95,13 @@ fun QztcApp() {
         QztcThemeMode.LIGHT -> false
         QztcThemeMode.DARK -> true
     }
-    var glassQuality by rememberSaveable { mutableStateOf(GlassQuality.FULL_LENS) }
     val lowMemory = remember(context) {
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
     }
 
     QztcTheme(
         darkTheme = darkTheme,
-        glassSettings = GlassSettings(
-            quality = glassQuality,
-            apiLevel = Build.VERSION.SDK_INT,
-            lowMemory = lowMemory,
-        ),
+        glassSettings = preferences.glassSettings(Build.VERSION.SDK_INT, lowMemory),
     ) {
         val colors = LocalQztcColors.current
         val scope = rememberCoroutineScope()
@@ -180,8 +174,29 @@ fun QztcApp() {
                     if (showingSecondaryPage) {
                         when (secondaryPage) {
                             SecondaryPage.PERSONALIZATION -> PersonalizationScreen(
-                                glassQuality = glassQuality,
-                                onGlassQualityChange = { glassQuality = it },
+                                glassQuality = preferences.glassQuality,
+                                onGlassQualityChange = { quality ->
+                                    scope.launch { preferencesStore.setGlassQuality(quality) }
+                                },
+                                functionalAlpha = preferences.functionalAlpha,
+                                functionalBlur = preferences.functionalBlur,
+                                contentAlpha = preferences.contentAlpha,
+                                contentBlur = preferences.contentBlur,
+                                onFunctionalAlphaChange = { value ->
+                                    scope.launch { preferencesStore.setFunctionalAlpha(value) }
+                                },
+                                onFunctionalBlurChange = { value ->
+                                    scope.launch { preferencesStore.setFunctionalBlur(value) }
+                                },
+                                onContentAlphaChange = { value ->
+                                    scope.launch { preferencesStore.setContentAlpha(value) }
+                                },
+                                onContentBlurChange = { value ->
+                                    scope.launch { preferencesStore.setContentBlur(value) }
+                                },
+                                onResetGlassParameters = {
+                                    scope.launch { preferencesStore.resetGlassParameters() }
+                                },
                                 backgroundSource = preferences.backgroundSource,
                                 backgroundMotion = preferences.backgroundMotion,
                                 hasCustomBackground = preferences.backgroundImagePath != null,
@@ -247,6 +262,7 @@ fun QztcApp() {
                                         preferences.backgroundSource == BackgroundSource.IMAGE -> "自定义图片"
                                         else -> "内置场景"
                                     },
+                                    glassLabel = "功能 ${(preferences.functionalAlpha * 100).toInt()}% · 内容 ${(preferences.contentAlpha * 100).toInt()}%",
                                 ),
                                 onHomePreferenceChange = { value ->
                                     scope.launch { preferencesStore.setHomePreference(value) }

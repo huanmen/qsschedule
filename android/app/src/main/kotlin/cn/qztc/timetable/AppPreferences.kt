@@ -14,6 +14,9 @@ import cn.qztc.timetable.core.domain.model.HomeView
 import cn.qztc.timetable.core.ui.theme.QztcThemeMode
 import cn.qztc.timetable.core.ui.background.BackgroundMotion
 import cn.qztc.timetable.core.ui.background.BackgroundSource
+import cn.qztc.timetable.core.ui.glass.GlassQuality
+import cn.qztc.timetable.core.ui.glass.GlassSettings
+import androidx.compose.ui.unit.dp
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -33,6 +36,11 @@ data class AppPreferences(
     val backgroundImagePath: String? = null,
     val backgroundPositionX: Float = .5f,
     val backgroundPositionY: Float = .5f,
+    val glassQuality: GlassQuality = GlassQuality.FULL_LENS,
+    val functionalAlpha: Float = .45f,
+    val functionalBlur: Float = 13f,
+    val contentAlpha: Float = .50f,
+    val contentBlur: Float = 14f,
 ) {
     fun startDestination(): TopDestination = when (homePreference) {
         HomePreference.TODAY -> TopDestination.Today
@@ -42,6 +50,16 @@ data class AppPreferences(
             else -> TopDestination.Today
         }
     }
+
+    fun glassSettings(apiLevel: Int, lowMemory: Boolean): GlassSettings = GlassSettings(
+        quality = glassQuality,
+        functionalAlpha = functionalAlpha.coerceIn(.15f, .80f),
+        functionalBlur = functionalBlur.coerceIn(0f, 30f).dp,
+        contentAlpha = contentAlpha.coerceIn(.20f, .95f),
+        contentBlur = contentBlur.coerceIn(0f, 30f).dp,
+        apiLevel = apiLevel,
+        lowMemory = lowMemory,
+    )
 }
 
 class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
@@ -55,6 +73,11 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
         val backgroundImagePath = stringPreferencesKey("background_image_path")
         val backgroundPositionX = floatPreferencesKey("background_position_x")
         val backgroundPositionY = floatPreferencesKey("background_position_y")
+        val glassQuality = stringPreferencesKey("glass_quality")
+        val functionalAlpha = floatPreferencesKey("glass_functional_alpha")
+        val functionalBlur = floatPreferencesKey("glass_functional_blur")
+        val contentAlpha = floatPreferencesKey("glass_content_alpha")
+        val contentBlur = floatPreferencesKey("glass_content_blur")
     }
 
     val preferences: Flow<AppPreferences> = dataStore.data
@@ -72,6 +95,11 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
                 backgroundImagePath = values[Keys.backgroundImagePath],
                 backgroundPositionX = values[Keys.backgroundPositionX]?.coerceIn(0f, 1f) ?: .5f,
                 backgroundPositionY = values[Keys.backgroundPositionY]?.coerceIn(0f, 1f) ?: .5f,
+                glassQuality = values[Keys.glassQuality].toGlassQuality(),
+                functionalAlpha = values[Keys.functionalAlpha]?.coerceIn(.15f, .80f) ?: .45f,
+                functionalBlur = values[Keys.functionalBlur]?.coerceIn(0f, 30f) ?: 13f,
+                contentAlpha = values[Keys.contentAlpha]?.coerceIn(.20f, .95f) ?: .50f,
+                contentBlur = values[Keys.contentBlur]?.coerceIn(0f, 30f) ?: 14f,
             )
         }
 
@@ -111,6 +139,35 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
             }
         }
     }
+
+    suspend fun setGlassQuality(value: GlassQuality) {
+        dataStore.edit { it[Keys.glassQuality] = value.name.lowercase() }
+    }
+
+    suspend fun setFunctionalAlpha(value: Float) {
+        dataStore.edit { it[Keys.functionalAlpha] = value.coerceIn(.15f, .80f) }
+    }
+
+    suspend fun setFunctionalBlur(value: Float) {
+        dataStore.edit { it[Keys.functionalBlur] = value.coerceIn(0f, 30f) }
+    }
+
+    suspend fun setContentAlpha(value: Float) {
+        dataStore.edit { it[Keys.contentAlpha] = value.coerceIn(.20f, .95f) }
+    }
+
+    suspend fun setContentBlur(value: Float) {
+        dataStore.edit { it[Keys.contentBlur] = value.coerceIn(0f, 30f) }
+    }
+
+    suspend fun resetGlassParameters() {
+        dataStore.edit {
+            it[Keys.functionalAlpha] = .45f
+            it[Keys.functionalBlur] = 13f
+            it[Keys.contentAlpha] = .50f
+            it[Keys.contentBlur] = 14f
+        }
+    }
 }
 
 private fun String?.toHomePreference(): HomePreference = when (this) {
@@ -139,4 +196,10 @@ private fun String?.toBackgroundMotion(): BackgroundMotion = when (this) {
     "static" -> BackgroundMotion.STATIC
     "off" -> BackgroundMotion.OFF
     else -> BackgroundMotion.DYNAMIC
+}
+
+private fun String?.toGlassQuality(): GlassQuality = when (this) {
+    "blur_tint" -> GlassQuality.BLUR_TINT
+    "solid_surface" -> GlassQuality.SOLID_SURFACE
+    else -> GlassQuality.FULL_LENS
 }

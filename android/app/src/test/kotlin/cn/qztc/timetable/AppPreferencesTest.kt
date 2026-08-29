@@ -2,6 +2,7 @@ package cn.qztc.timetable
 
 import cn.qztc.timetable.core.domain.model.HomePreference
 import cn.qztc.timetable.core.domain.model.HomeView
+import cn.qztc.timetable.core.ui.glass.GlassQuality
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -42,5 +43,22 @@ class AppPreferencesTest {
                 lastDestination = HomeView.MINE,
             ).startDestination(),
         )
+    }
+
+    @Test
+    fun `glass settings map persisted values and clamp invalid input`() {
+        val settings = AppPreferences(
+            glassQuality = GlassQuality.BLUR_TINT,
+            functionalAlpha = 2f,
+            functionalBlur = -3f,
+            contentAlpha = .1f,
+            contentBlur = 99f,
+        ).glassSettings(apiLevel = 34, lowMemory = false)
+
+        assertEquals(GlassQuality.BLUR_TINT, settings.quality)
+        assertEquals(.80f, settings.functionalAlpha)
+        assertEquals(0f, settings.functionalBlur.value)
+        assertEquals(.20f, settings.contentAlpha)
+        assertEquals(30f, settings.contentBlur.value)
     }
 }

@@ -34,6 +34,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +67,7 @@ data class MineUiState(
     val syncEnabled: Boolean = false,
     val pendingChanges: Int = 0,
     val backgroundLabel: String = "内置场景",
+    val glassLabel: String = "功能 45% · 内容 50%",
 )
 
 private data class SettingItem(
@@ -133,7 +136,7 @@ fun MineScreen(
             SettingItem("首页视图", "启动时先打开的页面", Icons.Outlined.CalendarMonth, value = homeLabel, onClick = { homeSheetOpen = true }),
             SettingItem("深色模式", "系统、浅色或深色外观", Icons.Outlined.DarkMode, value = themeLabel, onClick = { themeSheetOpen = true }),
             SettingItem("动态背景与玻璃", "调整页面外观与材质", Icons.Outlined.Palette, value = state.backgroundLabel, onClick = onPersonalizationClick),
-            SettingItem("玻璃透明度", "功能层与内容层的显示参数", Icons.Outlined.Tune, value = "默认", onClick = { onPlaceholderClick("玻璃透明度") }),
+            SettingItem("玻璃透明度", "功能层与内容层的显示参数", Icons.Outlined.Tune, value = state.glassLabel, onClick = onPersonalizationClick),
         ),
         "数据" to listOf(
             SettingItem("数据与快照", "查看、分享或保存本地记录", Icons.Outlined.Storage, onClick = { onPlaceholderClick("数据与快照") }),
@@ -297,6 +300,15 @@ private fun <T> ChoiceSheet(
 fun PersonalizationScreen(
     glassQuality: GlassQuality,
     onGlassQualityChange: (GlassQuality) -> Unit,
+    functionalAlpha: Float,
+    functionalBlur: Float,
+    contentAlpha: Float,
+    contentBlur: Float,
+    onFunctionalAlphaChange: (Float) -> Unit,
+    onFunctionalBlurChange: (Float) -> Unit,
+    onContentAlphaChange: (Float) -> Unit,
+    onContentBlurChange: (Float) -> Unit,
+    onResetGlassParameters: () -> Unit,
     backgroundSource: BackgroundSource,
     backgroundMotion: BackgroundMotion,
     hasCustomBackground: Boolean,
@@ -374,10 +386,24 @@ fun PersonalizationScreen(
                 }
             }
             Text(
-                "完整档包含背景模糊与光学边缘，模糊档保留色调，实色档提供最高对比度。细节参数将在下一阶段接入。",
+                "完整档包含背景模糊与光学边缘，模糊档保留色调，实色档提供最高对比度。",
                 style = QztcTypography.body,
                 color = colors.mut,
             )
+            Text("玻璃参数", style = QztcTypography.section, color = colors.mut)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcCorners.content)).background(colors.solid)
+                    .padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm),
+            ) {
+                GlassParameterSlider("功能层透明度", "${(functionalAlpha * 100).toInt()}%", functionalAlpha, .15f..0.80f, onFunctionalAlphaChange)
+                GlassParameterSlider("功能层模糊", "${functionalBlur.toInt()} dp", functionalBlur, 0f..30f, onFunctionalBlurChange)
+                GlassParameterSlider("内容层透明度", "${(contentAlpha * 100).toInt()}%", contentAlpha, .20f..0.95f, onContentAlphaChange)
+                GlassParameterSlider("内容层模糊", "${contentBlur.toInt()} dp", contentBlur, 0f..30f, onContentBlurChange)
+                OutlinedButton(onClick = onResetGlassParameters, modifier = Modifier.fillMaxWidth()) {
+                    Text("恢复默认")
+                }
+            }
             Text("背景", style = QztcTypography.section, color = colors.mut)
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcCorners.content)).background(colors.solid),
@@ -418,6 +444,24 @@ fun PersonalizationScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GlassParameterSlider(
+    title: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = QztcTypography.body, color = colors.ink, modifier = Modifier.weight(1f))
+            Text(valueLabel, style = QztcTypography.meta, color = colors.mut)
+        }
+        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onValueChange, valueRange = range)
     }
 }
 
