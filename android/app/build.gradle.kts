@@ -43,6 +43,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":feature:timetable"))
     implementation(project(":feature:settings"))
+    implementation(project(":integration:qnu-android"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

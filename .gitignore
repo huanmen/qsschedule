@@ -20,6 +20,11 @@ local.properties
 .externalNativeBuild/
 captures/
 
+# Local prototype and verification artifacts
+.playwright-cli/
+output/
+验证-*.png
+
 # Local tooling and OS files
 .idea/
 .vscode/
