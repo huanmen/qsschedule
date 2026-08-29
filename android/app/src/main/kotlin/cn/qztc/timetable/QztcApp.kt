@@ -50,9 +50,10 @@ enum class TopDestination(val label: String, val icon: ImageVector) {
 fun QztcApp() {
     val context = LocalContext.current
     val preferencesStore = remember { AppPreferencesStore(context.qztcDataStore) }
-    val preferences by preferencesStore.preferences.collectAsStateWithLifecycle(
-        initialValue = AppPreferences(),
+    val loadedPreferences by preferencesStore.preferences.collectAsStateWithLifecycle(
+        initialValue = null,
     )
+    val preferences = loadedPreferences ?: AppPreferences()
     val systemDark = isSystemInDarkTheme()
     val darkTheme = when (preferences.themeMode) {
         QztcThemeMode.SYSTEM -> systemDark
@@ -64,11 +65,11 @@ fun QztcApp() {
         val colors = LocalQztcColors.current
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
-        var current by rememberSaveable { mutableStateOf<TopDestination?>(null) }
+        var current by remember { mutableStateOf<TopDestination?>(null) }
         var secondaryPage by rememberSaveable { mutableStateOf(SecondaryPage.NONE) }
 
-        LaunchedEffect(preferences.homePreference, preferences.lastDestination) {
-            if (current == null) current = preferences.startDestination()
+        LaunchedEffect(loadedPreferences) {
+            if (current == null) current = loadedPreferences?.startDestination()
         }
 
         LaunchedEffect(current) {
