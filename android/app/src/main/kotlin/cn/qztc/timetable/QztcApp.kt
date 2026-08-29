@@ -70,6 +70,8 @@ import cn.qztc.timetable.feature.settings.MineScreen
 import cn.qztc.timetable.feature.settings.MineUiState
 import cn.qztc.timetable.feature.settings.PersonalizationScreen
 import cn.qztc.timetable.feature.timetable.DemoScheduleState
+import cn.qztc.timetable.feature.timetable.ChangeCenterScreen
+import cn.qztc.timetable.feature.timetable.SyncCenterScreen
 import cn.qztc.timetable.feature.timetable.TodayScreen
 import cn.qztc.timetable.feature.timetable.WeekScreen
 import kotlinx.coroutines.launch
@@ -137,7 +139,7 @@ fun QztcApp() {
         }
 
         val destination = current ?: TopDestination.Today
-        val showingSecondaryPage = destination == TopDestination.Mine && secondaryPage != SecondaryPage.NONE
+        val showingSecondaryPage = secondaryPage != SecondaryPage.NONE
         val glassSettings = LocalGlassSettings.current
 
         GlassBackdropHost(
@@ -239,11 +241,25 @@ fun QztcApp() {
                                 )
                             }
 
+                            SecondaryPage.CHANGE_CENTER -> ChangeCenterScreen(
+                                state = demoScheduleState,
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                                snackbarHostState = snackbarHostState,
+                            )
+
+                            SecondaryPage.SYNC_CENTER -> SyncCenterScreen(
+                                state = demoScheduleState,
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                            )
+
                             SecondaryPage.NONE -> Unit
                         }
                     } else {
                         when (destination) {
-                            TopDestination.Today -> TodayScreen(demoScheduleState)
+                            TopDestination.Today -> TodayScreen(
+                                scheduleState = demoScheduleState,
+                                onOpenSync = { secondaryPage = SecondaryPage.SYNC_CENTER },
+                            )
                             TopDestination.Week -> WeekScreen(
                                 scheduleState = demoScheduleState,
                                 onOpenDay = { day ->
@@ -273,6 +289,8 @@ fun QztcApp() {
                                 onPersonalizationClick = {
                                     secondaryPage = SecondaryPage.PERSONALIZATION
                                 },
+                                onChangeCenterClick = { secondaryPage = SecondaryPage.CHANGE_CENTER },
+                                onSyncCenterClick = { secondaryPage = SecondaryPage.SYNC_CENTER },
                                 onSyncEnabledChange = { value ->
                                     scope.launch { preferencesStore.setSyncEnabled(value) }
                                 },
@@ -288,7 +306,7 @@ fun QztcApp() {
     }
 }
 
-private enum class SecondaryPage { NONE, PERSONALIZATION, BACKGROUND_CROP }
+private enum class SecondaryPage { NONE, PERSONALIZATION, BACKGROUND_CROP, CHANGE_CENTER, SYNC_CENTER }
 
 @Composable
 private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Unit) {

@@ -87,6 +87,8 @@ fun MineScreen(
     onHomePreferenceChange: (HomePreference) -> Unit,
     onThemeModeChange: (QztcThemeMode) -> Unit,
     onPersonalizationClick: () -> Unit,
+    onChangeCenterClick: () -> Unit,
+    onSyncCenterClick: () -> Unit,
     onSyncEnabledChange: (Boolean) -> Unit,
     onPlaceholderClick: (String) -> Unit,
 ) {
@@ -117,7 +119,7 @@ fun MineScreen(
                 "定期检查课表是否有变化",
                 Icons.Outlined.Sync,
                 switchValue = state.syncEnabled,
-                onClick = { onPlaceholderClick("自动同步") },
+                onClick = onSyncCenterClick,
                 onSwitch = onSyncEnabledChange,
             ),
             SettingItem(
@@ -125,7 +127,7 @@ fun MineScreen(
                 "查看调课、停课和补课变化",
                 Icons.Outlined.Tune,
                 value = if (state.pendingChanges > 0) "${state.pendingChanges} 项" else "无",
-                onClick = { onPlaceholderClick("待处理变化") },
+                onClick = onChangeCenterClick,
             ),
         ),
         "作息与提醒" to listOf(

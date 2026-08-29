@@ -98,7 +98,11 @@ private enum class OccurrenceStatus { UPCOMING, CURRENT, ENDED, CANCELLED }
 private enum class FocusState { BEFORE, IN_CLASS, BETWEEN, AFTER_LAST, NO_CLASS, PREVIEW }
 
 @Composable
-fun TodayScreen(scheduleState: DemoScheduleState, modifier: Modifier = Modifier) {
+fun TodayScreen(
+    scheduleState: DemoScheduleState,
+    onOpenSync: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalQztcColors.current
     val week = 2
     val todayDay = scheduleState.scenario.weekday
@@ -146,6 +150,7 @@ fun TodayScreen(scheduleState: DemoScheduleState, modifier: Modifier = Modifier)
             viewedDay = viewedDay,
             isToday = isToday,
             pendingCount = scheduleState.pending.size,
+            onSyncClick = onOpenSync,
             onDateClick = {
                 courseMenu = courseMenu.dismissMenu()
                 if (isToday) dateSheetOpen = true else scheduleState.selectedDay = todayDay
@@ -238,6 +243,7 @@ private fun TodayTopBar(
     viewedDay: Int,
     isToday: Boolean,
     pendingCount: Int,
+    onSyncClick: () -> Unit,
     onDateClick: () -> Unit,
     onScenarioClick: () -> Unit,
 ) {
@@ -273,7 +279,7 @@ private fun TodayTopBar(
                 Icon(Icons.Outlined.BugReport, contentDescription = "切换时间场景", tint = colors.mut)
             }
             Box {
-                IconButton(onClick = { }) { Icon(Icons.Outlined.Sync, contentDescription = "同步", tint = colors.ink) }
+                IconButton(onClick = onSyncClick) { Icon(Icons.Outlined.Sync, contentDescription = "同步", tint = colors.ink) }
                 if (pendingCount > 0) {
                     Box(
                         modifier = Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(colors.warn),

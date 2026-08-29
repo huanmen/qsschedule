@@ -57,6 +57,7 @@ class DemoScheduleState {
     var selectedDay by mutableStateOf(TodayScenario.BREAK.weekday)
     var syncPhase by mutableStateOf<String?>(null)
     var lastSync by mutableStateOf("今天 09:41 · 发现 2 项变化")
+    var syncResult by mutableStateOf("上次同步发现 2 项变化")
 
     fun apply(ids: Collection<String>) {
         ids.forEach { id ->
@@ -80,6 +81,12 @@ class DemoScheduleState {
             ignored.remove(id)
             if (id !in pending) pending += id
         }
+    }
+
+    fun finishSync(foundChanges: Boolean = true) {
+        syncPhase = null
+        syncResult = if (foundChanges) "刚刚 · 发现 ${pending.size} 项待处理变化" else "刚刚 · 课表没有变化"
+        lastSync = syncResult
     }
 }
 

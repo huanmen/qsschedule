@@ -25,4 +25,31 @@ class DemoTimetableRepositoryTest {
         assertTrue(current.cancelled)
         assertTrue(!later.cancelled)
     }
+
+    @Test
+    fun `schedule state supports apply ignore and restore`() {
+        val state = DemoScheduleState()
+        state.apply(listOf("ch1"))
+        assertEquals(listOf("ch2"), state.pending)
+        assertEquals(listOf("ch1"), state.applied)
+
+        state.ignore(listOf("ch2"))
+        assertTrue(state.pending.isEmpty())
+        assertEquals(listOf("ch2"), state.ignored)
+
+        state.restorePending(listOf("ch1", "ch2"))
+        assertEquals(listOf("ch1", "ch2"), state.pending)
+        assertTrue(state.applied.isEmpty())
+        assertTrue(state.ignored.isEmpty())
+    }
+
+    @Test
+    fun `sync completion keeps pending changes and reports result`() {
+        val state = DemoScheduleState()
+        state.syncPhase = "对比本地快照…"
+        state.finishSync(foundChanges = true)
+        assertEquals("刚刚 · 发现 2 项待处理变化", state.syncResult)
+        assertEquals(null, state.syncPhase)
+        assertEquals(2, state.pending.size)
+    }
 }
