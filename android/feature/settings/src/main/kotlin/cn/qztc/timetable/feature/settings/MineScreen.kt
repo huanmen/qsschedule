@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -47,6 +49,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.domain.model.HomePreference
+import cn.qztc.timetable.core.ui.background.BackgroundMotion
+import cn.qztc.timetable.core.ui.background.BackgroundSource
 import cn.qztc.timetable.core.ui.glass.GlassQuality
 import cn.qztc.timetable.core.ui.motion.pressable
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
@@ -60,6 +64,7 @@ data class MineUiState(
     val themeMode: QztcThemeMode = QztcThemeMode.SYSTEM,
     val syncEnabled: Boolean = false,
     val pendingChanges: Int = 0,
+    val backgroundLabel: String = "内置场景",
 )
 
 private data class SettingItem(
@@ -127,7 +132,7 @@ fun MineScreen(
         "个性化" to listOf(
             SettingItem("首页视图", "启动时先打开的页面", Icons.Outlined.CalendarMonth, value = homeLabel, onClick = { homeSheetOpen = true }),
             SettingItem("深色模式", "系统、浅色或深色外观", Icons.Outlined.DarkMode, value = themeLabel, onClick = { themeSheetOpen = true }),
-            SettingItem("动态背景与玻璃", "调整页面外观与材质", Icons.Outlined.Palette, onClick = onPersonalizationClick),
+            SettingItem("动态背景与玻璃", "调整页面外观与材质", Icons.Outlined.Palette, value = state.backgroundLabel, onClick = onPersonalizationClick),
             SettingItem("玻璃透明度", "功能层与内容层的显示参数", Icons.Outlined.Tune, value = "默认", onClick = { onPlaceholderClick("玻璃透明度") }),
         ),
         "数据" to listOf(
@@ -292,6 +297,12 @@ private fun <T> ChoiceSheet(
 fun PersonalizationScreen(
     glassQuality: GlassQuality,
     onGlassQualityChange: (GlassQuality) -> Unit,
+    backgroundSource: BackgroundSource,
+    backgroundMotion: BackgroundMotion,
+    hasCustomBackground: Boolean,
+    onBackgroundSourceChange: (BackgroundSource) -> Unit,
+    onBackgroundMotionChange: (BackgroundMotion) -> Unit,
+    onChooseBackgroundImage: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
 ) {
@@ -309,7 +320,7 @@ fun PersonalizationScreen(
             Text("动态背景与玻璃", style = QztcTypography.pageTitle, color = colors.ink)
         }
         Column(
-            modifier = Modifier.padding(QztcSpacing.lg),
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(QztcSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(QztcSpacing.lg),
         ) {
             Text("外观预览", style = QztcTypography.section, color = colors.mut)
@@ -367,6 +378,57 @@ fun PersonalizationScreen(
                 style = QztcTypography.body,
                 color = colors.mut,
             )
+            Text("背景", style = QztcTypography.section, color = colors.mut)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcCorners.content)).background(colors.solid),
+            ) {
+                BackgroundChoiceRow(
+                    title = "内置晨空 / 夜空",
+                    selected = backgroundSource == BackgroundSource.SCENE && backgroundMotion != BackgroundMotion.OFF,
+                ) { onBackgroundSourceChange(BackgroundSource.SCENE) }
+                BackgroundChoiceRow(
+                    title = if (hasCustomBackground) "自定义图片" else "选择自定义图片",
+                    selected = backgroundSource == BackgroundSource.IMAGE && backgroundMotion != BackgroundMotion.OFF,
+                ) {
+                    if (hasCustomBackground) onBackgroundSourceChange(BackgroundSource.IMAGE) else onChooseBackgroundImage()
+                }
+                BackgroundChoiceRow(title = "选择新图片", selected = false, onClick = onChooseBackgroundImage)
+                BackgroundChoiceRow(
+                    title = "关闭背景",
+                    selected = backgroundMotion == BackgroundMotion.OFF,
+                ) { onBackgroundMotionChange(BackgroundMotion.OFF) }
+            }
+            if (backgroundMotion != BackgroundMotion.OFF) {
+                Text("场景运动", style = QztcTypography.section, color = colors.mut)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcCorners.content)).background(colors.solid).padding(QztcSpacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(QztcSpacing.xs),
+                ) {
+                    listOf(BackgroundMotion.DYNAMIC to "动态", BackgroundMotion.STATIC to "静态").forEach { (motion, label) ->
+                        Text(
+                            label,
+                            style = QztcTypography.meta,
+                            color = if (backgroundMotion == motion) colors.onAccent else colors.mut,
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(QztcSpacing.md))
+                                .background(if (backgroundMotion == motion) colors.accent else colors.solid)
+                                .clickable { onBackgroundMotionChange(motion) }.pressable()
+                                .padding(vertical = QztcSpacing.md),
+                        )
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun BackgroundChoiceRow(title: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalQztcColors.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(onClick = onClick).pressable().padding(horizontal = QztcSpacing.lg),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(title, style = QztcTypography.body, color = colors.ink, modifier = Modifier.padding(start = QztcSpacing.md))
     }
 }

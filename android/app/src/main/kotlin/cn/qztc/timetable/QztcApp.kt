@@ -3,6 +3,9 @@ package cn.qztc.timetable
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -46,11 +49,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.qztc.timetable.core.domain.model.HomeView
+import cn.qztc.timetable.background.BackgroundCropScreen
+import cn.qztc.timetable.background.BackgroundImageStore
+import cn.qztc.timetable.background.CropPosition
+import cn.qztc.timetable.background.PageBackground
+import cn.qztc.timetable.core.ui.background.BackgroundMotion
+import cn.qztc.timetable.core.ui.background.BackgroundSource
 import cn.qztc.timetable.core.ui.glass.GlassBackdropHost
 import cn.qztc.timetable.core.ui.glass.GlassQuality
 import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSettings
 import cn.qztc.timetable.core.ui.glass.GlassSurface
+import cn.qztc.timetable.core.ui.glass.LocalGlassSettings
 import cn.qztc.timetable.core.ui.motion.MotionSpec
 import cn.qztc.timetable.core.ui.motion.pressable
 import cn.qztc.timetable.core.ui.theme.QztcThemeMode
@@ -105,6 +115,20 @@ fun QztcApp() {
         val demoScheduleState = remember { DemoScheduleState() }
         var current by remember { mutableStateOf<TopDestination?>(null) }
         var secondaryPage by rememberSaveable { mutableStateOf(SecondaryPage.NONE) }
+        var cropImagePath by rememberSaveable { mutableStateOf<String?>(null) }
+        val backgroundImageStore = remember(context) { BackgroundImageStore(context) }
+        val photoPicker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    try {
+                        cropImagePath = backgroundImageStore.import(uri)
+                        secondaryPage = SecondaryPage.BACKGROUND_CROP
+                    } catch (error: Exception) {
+                        snackbarHostState.showSnackbar(error.message ?: "无法读取所选图片")
+                    }
+                }
+            }
+        }
 
         LaunchedEffect(loadedPreferences) {
             if (current == null) current = loadedPreferences?.startDestination()
@@ -119,10 +143,22 @@ fun QztcApp() {
         }
 
         val destination = current ?: TopDestination.Today
-        val showingSecondaryPage = destination == TopDestination.Mine &&
-            secondaryPage == SecondaryPage.PERSONALIZATION
+        val showingSecondaryPage = destination == TopDestination.Mine && secondaryPage != SecondaryPage.NONE
+        val glassSettings = LocalGlassSettings.current
 
-        GlassBackdropHost {
+        GlassBackdropHost(
+            background = {
+                if (destination != TopDestination.Mine && secondaryPage == SecondaryPage.NONE) {
+                    PageBackground(
+                        preferences = preferences,
+                        darkTheme = darkTheme,
+                        reduceMotion = glassSettings.reduceMotion,
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize().background(colors.solid2))
+                }
+            },
+        ) {
             Scaffold(
                 containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -142,11 +178,54 @@ fun QztcApp() {
                         .padding(padding),
                 ) {
                     if (showingSecondaryPage) {
-                        PersonalizationScreen(
-                            glassQuality = glassQuality,
-                            onGlassQualityChange = { glassQuality = it },
-                            onBack = { secondaryPage = SecondaryPage.NONE },
-                        )
+                        when (secondaryPage) {
+                            SecondaryPage.PERSONALIZATION -> PersonalizationScreen(
+                                glassQuality = glassQuality,
+                                onGlassQualityChange = { glassQuality = it },
+                                backgroundSource = preferences.backgroundSource,
+                                backgroundMotion = preferences.backgroundMotion,
+                                hasCustomBackground = preferences.backgroundImagePath != null,
+                                onBackgroundSourceChange = { source ->
+                                    scope.launch {
+                                        preferencesStore.setBackgroundSource(source)
+                                        if (preferences.backgroundMotion == BackgroundMotion.OFF) {
+                                            preferencesStore.setBackgroundMotion(BackgroundMotion.STATIC)
+                                        }
+                                    }
+                                },
+                                onBackgroundMotionChange = { motion ->
+                                    scope.launch { preferencesStore.setBackgroundMotion(motion) }
+                                },
+                                onChooseBackgroundImage = {
+                                    photoPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                                },
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                            )
+
+                            SecondaryPage.BACKGROUND_CROP -> cropImagePath?.let { path ->
+                                BackgroundCropScreen(
+                                    path = path,
+                                    initialPosition = CropPosition(
+                                        preferences.backgroundPositionX,
+                                        preferences.backgroundPositionY,
+                                    ),
+                                    onCancel = {
+                                        backgroundImageStore.discardCandidate(path)
+                                        cropImagePath = null
+                                        secondaryPage = SecondaryPage.PERSONALIZATION
+                                    },
+                                    onApply = { position ->
+                                        scope.launch {
+                                            preferencesStore.setBackgroundImage(path, position.x, position.y)
+                                            cropImagePath = null
+                                            secondaryPage = SecondaryPage.PERSONALIZATION
+                                        }
+                                    },
+                                )
+                            }
+
+                            SecondaryPage.NONE -> Unit
+                        }
                     } else {
                         when (destination) {
                             TopDestination.Today -> TodayScreen(demoScheduleState)
@@ -163,6 +242,11 @@ fun QztcApp() {
                                     themeMode = preferences.themeMode,
                                     syncEnabled = preferences.syncEnabled,
                                     pendingChanges = demoScheduleState.pending.size,
+                                    backgroundLabel = when {
+                                        preferences.backgroundMotion == BackgroundMotion.OFF -> "已关闭"
+                                        preferences.backgroundSource == BackgroundSource.IMAGE -> "自定义图片"
+                                        else -> "内置场景"
+                                    },
                                 ),
                                 onHomePreferenceChange = { value ->
                                     scope.launch { preferencesStore.setHomePreference(value) }
@@ -188,7 +272,7 @@ fun QztcApp() {
     }
 }
 
-private enum class SecondaryPage { NONE, PERSONALIZATION }
+private enum class SecondaryPage { NONE, PERSONALIZATION, BACKGROUND_CROP }
 
 @Composable
 private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Unit) {

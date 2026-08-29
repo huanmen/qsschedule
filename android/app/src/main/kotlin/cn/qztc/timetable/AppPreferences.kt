@@ -6,11 +6,14 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import cn.qztc.timetable.core.domain.model.HomePreference
 import cn.qztc.timetable.core.domain.model.HomeView
 import cn.qztc.timetable.core.ui.theme.QztcThemeMode
+import cn.qztc.timetable.core.ui.background.BackgroundMotion
+import cn.qztc.timetable.core.ui.background.BackgroundSource
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -25,6 +28,11 @@ data class AppPreferences(
     val lastDestination: HomeView = HomeView.TODAY,
     val themeMode: QztcThemeMode = QztcThemeMode.SYSTEM,
     val syncEnabled: Boolean = false,
+    val backgroundSource: BackgroundSource = BackgroundSource.SCENE,
+    val backgroundMotion: BackgroundMotion = BackgroundMotion.DYNAMIC,
+    val backgroundImagePath: String? = null,
+    val backgroundPositionX: Float = .5f,
+    val backgroundPositionY: Float = .5f,
 ) {
     fun startDestination(): TopDestination = when (homePreference) {
         HomePreference.TODAY -> TopDestination.Today
@@ -42,6 +50,11 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
         val lastDestination = stringPreferencesKey("last_destination")
         val themeMode = stringPreferencesKey("theme_mode")
         val syncEnabled = booleanPreferencesKey("sync_enabled")
+        val backgroundSource = stringPreferencesKey("background_source")
+        val backgroundMotion = stringPreferencesKey("background_motion")
+        val backgroundImagePath = stringPreferencesKey("background_image_path")
+        val backgroundPositionX = floatPreferencesKey("background_position_x")
+        val backgroundPositionY = floatPreferencesKey("background_position_y")
     }
 
     val preferences: Flow<AppPreferences> = dataStore.data
@@ -54,6 +67,11 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
                 lastDestination = values[Keys.lastDestination].toHomeView(),
                 themeMode = values[Keys.themeMode].toThemeMode(),
                 syncEnabled = values[Keys.syncEnabled] ?: false,
+                backgroundSource = values[Keys.backgroundSource].toBackgroundSource(),
+                backgroundMotion = values[Keys.backgroundMotion].toBackgroundMotion(),
+                backgroundImagePath = values[Keys.backgroundImagePath],
+                backgroundPositionX = values[Keys.backgroundPositionX]?.coerceIn(0f, 1f) ?: .5f,
+                backgroundPositionY = values[Keys.backgroundPositionY]?.coerceIn(0f, 1f) ?: .5f,
             )
         }
 
@@ -73,6 +91,26 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     suspend fun setSyncEnabled(value: Boolean) {
         dataStore.edit { it[Keys.syncEnabled] = value }
     }
+
+    suspend fun setBackgroundSource(value: BackgroundSource) {
+        dataStore.edit { it[Keys.backgroundSource] = value.name.lowercase() }
+    }
+
+    suspend fun setBackgroundMotion(value: BackgroundMotion) {
+        dataStore.edit { it[Keys.backgroundMotion] = value.name.lowercase() }
+    }
+
+    suspend fun setBackgroundImage(path: String, positionX: Float, positionY: Float) {
+        dataStore.edit {
+            it[Keys.backgroundImagePath] = path
+            it[Keys.backgroundPositionX] = positionX.coerceIn(0f, 1f)
+            it[Keys.backgroundPositionY] = positionY.coerceIn(0f, 1f)
+            it[Keys.backgroundSource] = BackgroundSource.IMAGE.name.lowercase()
+            if (it[Keys.backgroundMotion] == BackgroundMotion.OFF.name.lowercase()) {
+                it[Keys.backgroundMotion] = BackgroundMotion.STATIC.name.lowercase()
+            }
+        }
+    }
 }
 
 private fun String?.toHomePreference(): HomePreference = when (this) {
@@ -90,4 +128,15 @@ private fun String?.toThemeMode(): QztcThemeMode = when (this) {
     "light" -> QztcThemeMode.LIGHT
     "dark" -> QztcThemeMode.DARK
     else -> QztcThemeMode.SYSTEM
+}
+
+private fun String?.toBackgroundSource(): BackgroundSource = when (this) {
+    "image" -> BackgroundSource.IMAGE
+    else -> BackgroundSource.SCENE
+}
+
+private fun String?.toBackgroundMotion(): BackgroundMotion = when (this) {
+    "static" -> BackgroundMotion.STATIC
+    "off" -> BackgroundMotion.OFF
+    else -> BackgroundMotion.DYNAMIC
 }
