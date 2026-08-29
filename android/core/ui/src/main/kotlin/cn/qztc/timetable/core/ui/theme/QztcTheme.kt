@@ -7,8 +7,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import cn.qztc.timetable.core.ui.glass.GlassSettings
 import cn.qztc.timetable.core.ui.glass.LocalGlassSettings
+
+@Immutable
+enum class QztcThemeMode { SYSTEM, LIGHT, DARK }
 
 private val QztcMaterialTypography = Typography(
     headlineSmall = QztcTypography.pageTitle,

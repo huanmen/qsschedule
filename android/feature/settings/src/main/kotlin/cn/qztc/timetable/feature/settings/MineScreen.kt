@@ -1,67 +1,341 @@
 package cn.qztc.timetable.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.ImportExport
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import cn.qztc.timetable.core.domain.model.HomePreference
+import cn.qztc.timetable.core.ui.motion.pressable
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcCorners
+import cn.qztc.timetable.core.ui.theme.QztcSpacing
+import cn.qztc.timetable.core.ui.theme.QztcThemeMode
+import cn.qztc.timetable.core.ui.theme.QztcTypography
 
-/**
- * “我的”占位壳。硬约束：整页实色（小米 HyperOS 设置风格），
- * 不使用液态玻璃、动态背景或进场动画装饰；开关与整行导航是两个命中区。
- * 由任务 T2 实现完整分组；此处仅示意分组列表骨架。
- */
+data class MineUiState(
+    val homePreference: HomePreference = HomePreference.TODAY,
+    val themeMode: QztcThemeMode = QztcThemeMode.SYSTEM,
+    val syncEnabled: Boolean = false,
+    val pendingChanges: Int = 0,
+)
+
+private data class SettingItem(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val value: String? = null,
+    val switchValue: Boolean? = null,
+    val onClick: () -> Unit,
+    val onSwitch: ((Boolean) -> Unit)? = null,
+)
+
 @Composable
-fun MineScreen(modifier: Modifier = Modifier) {
+fun MineScreen(
+    state: MineUiState,
+    modifier: Modifier = Modifier,
+    onHomePreferenceChange: (HomePreference) -> Unit,
+    onThemeModeChange: (QztcThemeMode) -> Unit,
+    onPersonalizationClick: () -> Unit,
+    onSyncEnabledChange: (Boolean) -> Unit,
+    onPlaceholderClick: (String) -> Unit,
+) {
     val colors = LocalQztcColors.current
-    Column(
-        modifier = modifier.fillMaxSize().background(colors.solid2).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    var homeSheetOpen by remember { mutableStateOf(false) }
+    var themeSheetOpen by remember { mutableStateOf(false) }
+
+    val homeLabel = when (state.homePreference) {
+        HomePreference.TODAY -> "今日"
+        HomePreference.WEEK -> "周课表"
+        HomePreference.LAST -> "记住上次"
+    }
+    val themeLabel = when (state.themeMode) {
+        QztcThemeMode.SYSTEM -> "跟随系统"
+        QztcThemeMode.LIGHT -> "浅色"
+        QztcThemeMode.DARK -> "深色"
+    }
+
+    val groups = listOf(
+        "学期" to listOf(
+            SettingItem("当前学期", "当前学期与周次计算", Icons.Outlined.CalendarMonth, value = "2026-2027-1", onClick = { onPlaceholderClick("学期设置") }),
+            SettingItem("开学日期", "用于计算当前周次", Icons.Outlined.Schedule, value = "2026年8月17日", onClick = { onPlaceholderClick("开学日期") }),
+        ),
+        "导入与同步" to listOf(
+            SettingItem("教务导入", "打开泉师教务页面导入课表", Icons.Outlined.ImportExport, onClick = { onPlaceholderClick("教务导入") }),
+            SettingItem(
+                "自动同步",
+                "定期检查课表是否有变化",
+                Icons.Outlined.Sync,
+                switchValue = state.syncEnabled,
+                onClick = { onPlaceholderClick("自动同步") },
+                onSwitch = onSyncEnabledChange,
+            ),
+            SettingItem(
+                "待处理变化",
+                "查看调课、停课和补课变化",
+                Icons.Outlined.Tune,
+                value = if (state.pendingChanges > 0) "${state.pendingChanges} 项" else "无",
+                onClick = { onPlaceholderClick("待处理变化") },
+            ),
+        ),
+        "作息与提醒" to listOf(
+            SettingItem("节次与作息", "设置每天的上课时间", Icons.Outlined.Schedule, onClick = { onPlaceholderClick("节次与作息") }),
+            SettingItem("提醒设置", "默认提前 15 分钟提醒", Icons.Outlined.Notifications, value = "15 分钟", onClick = { onPlaceholderClick("提醒设置") }),
+        ),
+        "个性化" to listOf(
+            SettingItem("首页视图", "启动时先打开的页面", Icons.Outlined.CalendarMonth, value = homeLabel, onClick = { homeSheetOpen = true }),
+            SettingItem("深色模式", "系统、浅色或深色外观", Icons.Outlined.DarkMode, value = themeLabel, onClick = { themeSheetOpen = true }),
+            SettingItem("动态背景与玻璃", "调整页面外观与材质", Icons.Outlined.Palette, onClick = onPersonalizationClick),
+            SettingItem("玻璃透明度", "功能层与内容层的显示参数", Icons.Outlined.Tune, value = "默认", onClick = { onPlaceholderClick("玻璃透明度") }),
+        ),
+        "数据" to listOf(
+            SettingItem("数据与快照", "查看、分享或保存本地记录", Icons.Outlined.Storage, onClick = { onPlaceholderClick("数据与快照") }),
+            SettingItem("隐私与关于", "本地优先与版本信息", Icons.Outlined.Info, onClick = { onPlaceholderClick("隐私与关于") }),
+        ),
+    )
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize().background(colors.solid2),
+        contentPadding = PaddingValues(
+            start = QztcSpacing.lg,
+            top = QztcSpacing.lg,
+            end = QztcSpacing.lg,
+            bottom = 32.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(QztcSpacing.lg),
     ) {
-        Text(
-            "我的",
-            style = MaterialTheme.typography.headlineSmall,
-            color = colors.ink,
-            modifier = Modifier.padding(vertical = 8.dp),
+        item {
+            Text("我的", style = QztcTypography.pageTitle, color = colors.ink)
+        }
+        groups.forEach { (group, items) ->
+            item(key = group) {
+                SettingGroup(title = group, items = items)
+            }
+        }
+    }
+
+    if (homeSheetOpen) {
+        ChoiceSheet(
+            title = "首页视图",
+            options = listOf(
+                HomePreference.TODAY to "今日",
+                HomePreference.WEEK to "周课表",
+                HomePreference.LAST to "记住上次",
+            ),
+            selected = state.homePreference,
+            onSelect = { value ->
+                homeSheetOpen = false
+                onHomePreferenceChange(value)
+            },
+            onDismiss = { homeSheetOpen = false },
         )
-        listOf(
-            "学期" to "当前学期 · 开学日期",
-            "导入与同步" to "教务导入 · 自动同步 · 待处理变化",
-            "作息与提醒" to "节次与作息 · 提醒设置",
-            "个性化" to "首页视图 · 深色模式 · 动态背景与玻璃 · 玻璃透明度",
-            "数据" to "数据与快照 · 隐私与关于",
-        ).forEach { (group, rows) ->
-            Column {
-                Text(
-                    group,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.mut,
-                    modifier = Modifier.padding(start = 6.dp, bottom = 6.dp),
-                )
+    }
+
+    if (themeSheetOpen) {
+        ChoiceSheet(
+            title = "深色模式",
+            options = listOf(
+                QztcThemeMode.SYSTEM to "跟随系统",
+                QztcThemeMode.LIGHT to "浅色",
+                QztcThemeMode.DARK to "深色",
+            ),
+            selected = state.themeMode,
+            onSelect = { value ->
+                themeSheetOpen = false
+                onThemeModeChange(value)
+            },
+            onDismiss = { themeSheetOpen = false },
+        )
+    }
+}
+
+@Composable
+private fun SettingGroup(title: String, items: List<SettingItem>) {
+    val colors = LocalQztcColors.current
+    Column {
+        Text(
+            text = title,
+            style = QztcTypography.section,
+            color = colors.mut,
+            modifier = Modifier.padding(start = QztcSpacing.sm, bottom = QztcSpacing.sm),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(QztcCorners.content))
+                .background(colors.solid),
+        ) {
+            items.forEachIndexed { index, item ->
+                SettingRow(item)
+                if (index != items.lastIndex) {
+                    Spacer(
+                        Modifier
+                            .padding(start = 58.dp)
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(colors.line),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(item: SettingItem) {
+    val colors = LocalQztcColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable(onClick = item.onClick)
+            .pressable()
+            .padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(item.icon, contentDescription = null, tint = colors.mut, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(QztcSpacing.lg))
+        Column(Modifier.weight(1f)) {
+            Text(item.title, style = QztcTypography.courseTitle, color = colors.ink)
+            Text(item.subtitle, style = QztcTypography.meta, color = colors.mut)
+        }
+        when {
+            item.switchValue != null && item.onSwitch != null -> Switch(
+                checked = item.switchValue,
+                onCheckedChange = item.onSwitch,
+            )
+            item.value != null -> Text(item.value, style = QztcTypography.meta, color = colors.mut)
+            else -> Text("›", style = QztcTypography.pageTitle, color = colors.faint)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> ChoiceSheet(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
+            Text(
+                title,
+                style = QztcTypography.pageTitle,
+                modifier = Modifier.padding(horizontal = QztcSpacing.xxl, vertical = QztcSpacing.sm),
+            )
+            options.forEach { (value, label) ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(colors.solid)
                         .heightIn(min = 54.dp)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .clickable { onSelect(value) }
+                        .padding(horizontal = QztcSpacing.xl),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(rows, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                    RadioButton(selected = selected == value, onClick = { onSelect(value) })
+                    Text(label, style = QztcTypography.body, modifier = Modifier.padding(start = QztcSpacing.md))
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun PersonalizationScreen(
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    Column(
+        modifier = modifier.fillMaxSize().background(colors.solid2),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.sm, vertical = QztcSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink)
+            }
+            Text("动态背景与玻璃", style = QztcTypography.pageTitle, color = colors.ink)
+        }
+        Column(
+            modifier = Modifier.padding(QztcSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(QztcSpacing.lg),
+        ) {
+            Text("外观预览", style = QztcTypography.section, color = colors.mut)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(QztcCorners.content))
+                    .background(colors.solid)
+                    .padding(QztcSpacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(QztcSpacing.xs),
+            ) {
+                listOf("跟随系统", "浅色", "深色").forEachIndexed { index, label ->
+                    Text(
+                        label,
+                        style = QztcTypography.meta,
+                        color = if (index == 0) colors.accentDeep else colors.mut,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(QztcSpacing.md))
+                            .clickable { }
+                            .padding(vertical = QztcSpacing.md),
+                    )
+                }
+            }
+            Text(
+                "这里保留个性化页的承载位置，背景、玻璃参数和动效选项将在后续任务接入。",
+                style = QztcTypography.body,
+                color = colors.mut,
+            )
         }
     }
 }
