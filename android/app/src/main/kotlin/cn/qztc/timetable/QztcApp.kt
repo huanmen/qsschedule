@@ -35,6 +35,7 @@ import cn.qztc.timetable.core.ui.theme.QztcTheme
 import cn.qztc.timetable.feature.settings.MineScreen
 import cn.qztc.timetable.feature.settings.MineUiState
 import cn.qztc.timetable.feature.settings.PersonalizationScreen
+import cn.qztc.timetable.feature.timetable.DemoScheduleState
 import cn.qztc.timetable.feature.timetable.TodayScreen
 import cn.qztc.timetable.feature.timetable.WeekScreen
 import kotlinx.coroutines.launch
@@ -65,6 +66,7 @@ fun QztcApp() {
         val colors = LocalQztcColors.current
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
+        val demoScheduleState = remember { DemoScheduleState() }
         var current by remember { mutableStateOf<TopDestination?>(null) }
         var secondaryPage by rememberSaveable { mutableStateOf(SecondaryPage.NONE) }
 
@@ -115,13 +117,14 @@ fun QztcApp() {
                     PersonalizationScreen(onBack = { secondaryPage = SecondaryPage.NONE })
                 } else {
                     when (destination) {
-                        TopDestination.Today -> TodayScreen()
+                        TopDestination.Today -> TodayScreen(demoScheduleState)
                         TopDestination.Week -> WeekScreen()
                         TopDestination.Mine -> MineScreen(
                             state = MineUiState(
                                 homePreference = preferences.homePreference,
                                 themeMode = preferences.themeMode,
                                 syncEnabled = preferences.syncEnabled,
+                                pendingChanges = demoScheduleState.pending.size,
                             ),
                             onHomePreferenceChange = { value ->
                                 scope.launch { preferencesStore.setHomePreference(value) }
