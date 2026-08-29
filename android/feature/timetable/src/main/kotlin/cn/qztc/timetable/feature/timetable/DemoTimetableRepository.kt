@@ -95,6 +95,15 @@ object DemoTimetableRepository {
     val semesterStart: LocalDate = LocalDate.of(2026, 8, 17)
     val periods = QnuPeriodDefaults.periods()
 
+    /**
+     * The prototype displays ten teaching periods and keeps the noon break as a
+     * separate foldable band. The domain schedule retains the two noon periods,
+     * so the demo UI needs an explicit projection instead of indexing them directly.
+     */
+    val displayPeriods = periods.take(4) + periods.drop(6).take(6)
+
+    fun periodFor(displayNo: Int) = displayPeriods[displayNo - 1]
+
     private fun weeks(from: Int, to: Int, step: Int = 1) = (from..to step step).toList()
 
     private data class Slot(

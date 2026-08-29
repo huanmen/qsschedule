@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -24,8 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +35,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,15 +63,18 @@ import cn.qztc.timetable.core.ui.theme.QztcTypography
 import kotlin.math.abs
 
 private val timeColumnWidth = 44.dp
-private val periodHeight = 58.dp
+private val periodHeight = 54.dp
 private val lunchFoldedHeight = 30.dp
 private val lunchExpandedHeight = 64.dp
+private val gridGap = 3.dp
 private const val currentWeek = 2
 
 @Composable
 fun WeekScreen(
     scheduleState: DemoScheduleState,
     onOpenDay: (Int) -> Unit,
+    onOpenSync: () -> Unit = {},
+    resetToCurrentWeekRequest: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var week by remember { mutableStateOf(currentWeek) }
@@ -79,6 +84,16 @@ fun WeekScreen(
     var previewLocked by remember { mutableStateOf(false) }
     var lunchExpandedByUser by remember(week) { mutableStateOf(false) }
     var horizontalDrag by remember { mutableFloatStateOf(0f) }
+    var detailOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
+
+    LaunchedEffect(resetToCurrentWeekRequest) {
+        if (resetToCurrentWeekRequest > 0) week = currentWeek
+    }
+
+    detailOccurrence?.let { occurrence ->
+        CourseDetailPage(occurrence = occurrence, onBack = { detailOccurrence = null })
+        return
+    }
 
     val canPreview = week == currentWeek && scheduleState.pending.isNotEmpty()
     val previewing = canPreview && (previewPressed || previewLocked)
@@ -88,7 +103,9 @@ fun WeekScreen(
         appliedChanges = previewChanges,
         includeMovedGhost = previewing && "ch1" in scheduleState.pending,
     )
-    val hasLunchClass = occurrences.any { !it.ghost && it.periodStart <= 6 && it.periodEnd >= 5 }
+    // The prototype's ten display periods keep noon outside the course grid.
+    // Real imported noon meetings can later disable this band from the domain projection.
+    val hasLunchClass = false
     val compactWeekend = occurrences.none { !it.ghost && it.weekday >= 6 }
     val lunchExpanded = hasLunchClass || lunchExpandedByUser
     val lunchHeight = if (lunchExpanded) lunchExpandedHeight else lunchFoldedHeight
@@ -100,6 +117,7 @@ fun WeekScreen(
             onNext = { week = (week + 1).coerceAtMost(20) },
             onTitleClick = { weekSheetOpen = true },
             onCurrentWeek = { week = currentWeek },
+            onSyncClick = onOpenSync,
         )
         if (previewing) PreviewPill(previewLocked)
         Box(
@@ -135,7 +153,12 @@ fun WeekScreen(
                     },
                     onOpenDay = onOpenDay,
                 )
-                BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                BoxWithConstraints(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 14.dp, end = 14.dp, bottom = 150.dp),
+                ) {
                     WeekGrid(
                         occurrences = occurrences,
                         lunchHeight = lunchHeight,
@@ -143,6 +166,7 @@ fun WeekScreen(
                         hasLunchClass = hasLunchClass,
                         compactWeekend = compactWeekend,
                         onToggleLunch = { if (!hasLunchClass) lunchExpandedByUser = !lunchExpandedByUser },
+                        onCourseClick = { detailOccurrence = it },
                         gridWidth = maxWidth,
                     )
                 }
@@ -174,23 +198,34 @@ private fun WeekTopBar(
     onNext: () -> Unit,
     onTitleClick: () -> Unit,
     onCurrentWeek: () -> Unit,
+    onSyncClick: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
     GlassSurface(
         role = GlassRole.FUNCTIONAL,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth(),
         pressGlint = true,
     ) {
-        Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPrevious) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "上一周", tint = colors.ink)
-            }
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TopIconButton(
+                icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "上一周",
+                onClick = onPrevious,
+            )
             Row(
-                modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(QztcCorners.functional)).clickable(onClick = onTitleClick).pressable(),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(QztcCorners.functional))
+                    .clickable(onClick = onTitleClick)
+                    .pressable(),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("第 $week 周", style = QztcTypography.courseTitle, color = colors.ink)
+                Text("第${week}周", style = QztcTypography.courseTitle, color = colors.ink)
                 Spacer(Modifier.size(8.dp))
                 if (week == currentWeek) {
                     Text("本周", style = QztcTypography.compact, color = colors.accentDeep)
@@ -203,10 +238,37 @@ private fun WeekTopBar(
                     )
                 }
             }
-            IconButton(onClick = onNext) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "下一周", tint = colors.ink)
-            }
+            TopIconButton(
+                icon = Icons.AutoMirrored.Outlined.ArrowForward,
+                contentDescription = "下一周",
+                onClick = onNext,
+            )
+            Spacer(Modifier.width(8.dp))
+            TopIconButton(
+                icon = Icons.Outlined.Sync,
+                contentDescription = "同步",
+                onClick = onSyncClick,
+            )
         }
+    }
+}
+
+@Composable
+private fun TopIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(colors.solid.copy(alpha = if (colors.isDark) .34f else .55f))
+            .pressable(),
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = colors.ink, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -222,16 +284,25 @@ private fun WeekHeader(
 ) {
     val colors = LocalQztcColors.current
     val names = listOf("一", "二", "三", "四", "五", "六", "日")
-    Row(Modifier.fillMaxWidth().height(54.dp)) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(gridGap),
+    ) {
         GlassSurface(
             role = GlassRole.CONTENT,
-            modifier = Modifier.size(timeColumnWidth, 54.dp).clickable(enabled = previewAvailable, onClick = onTogglePreviewControls),
-            shape = RoundedCornerShape(0.dp),
+            modifier = Modifier
+                .width(timeColumnWidth)
+                .height(54.dp)
+                .clickable(enabled = previewAvailable, onClick = onTogglePreviewControls),
+            shape = RoundedCornerShape(10.dp),
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (previewAvailable) {
                     Icon(
-                        if (previewControlsVisible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                        Icons.Outlined.Visibility,
                         contentDescription = if (previewControlsVisible) "隐藏变化预览" else "显示变化预览",
                         tint = if (previewControlsVisible) colors.accent else colors.faint,
                         modifier = Modifier.size(20.dp),
@@ -247,7 +318,8 @@ private fun WeekHeader(
             Box(
                 Modifier
                     .weight(if (compactWeekend && day >= 6) .55f else 1f)
-                    .fillMaxSize()
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(if (isToday) colors.accent else colors.solid.copy(alpha = .78f))
                     .border(.5.dp, colors.line)
                     .clickable { onOpenDay(day) }
@@ -256,7 +328,7 @@ private fun WeekHeader(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("周$name", style = QztcTypography.compact, color = if (isToday) colors.onAccent else colors.ink)
-                    Text("${date.monthValue}/${date.dayOfMonth}", style = QztcTypography.compact, color = if (isToday) colors.onAccent else colors.mut)
+                    Text("${date.monthValue}.${date.dayOfMonth}", style = QztcTypography.compact, color = if (isToday) colors.onAccent else colors.mut)
                 }
             }
         }
@@ -271,15 +343,20 @@ private fun WeekGrid(
     hasLunchClass: Boolean,
     compactWeekend: Boolean,
     onToggleLunch: () -> Unit,
+    onCourseClick: (DemoOccurrence) -> Unit,
     gridWidth: Dp,
 ) {
-    val totalHeight = periodHeight * 11 + lunchHeight
-    val unitWidth = (gridWidth - timeColumnWidth) / if (compactWeekend) 6.1f else 7f
+    val totalWeight = if (compactWeekend) 5f + .55f * 2f else 7f
+    val unitWidth = (gridWidth - timeColumnWidth - gridGap * 7) / totalWeight
+    val totalHeight = periodHeight * 10 + lunchHeight + gridGap * 10
     Box(Modifier.fillMaxWidth().height(totalHeight)) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(gridGap),
+        ) {
             (1..4).forEach { PeriodGridRow(it, compactWeekend) }
             LunchGridRow(lunchHeight, lunchExpanded, hasLunchClass, onToggleLunch)
-            (7..13).forEach { PeriodGridRow(it, compactWeekend) }
+            (5..10).forEach { PeriodGridRow(it, compactWeekend) }
         }
         occurrences.forEach { occurrence ->
             CourseBlock(
@@ -287,6 +364,7 @@ private fun WeekGrid(
                 unitWidth = unitWidth,
                 compactWeekend = compactWeekend,
                 lunchHeight = lunchHeight,
+                onClick = { if (!occurrence.ghost) onCourseClick(occurrence) },
             )
         }
     }
@@ -295,22 +373,32 @@ private fun WeekGrid(
 @Composable
 private fun PeriodGridRow(periodNo: Int, compactWeekend: Boolean) {
     val colors = LocalQztcColors.current
-    val period = DemoTimetableRepository.periods.first { it.no == periodNo }
-    Row(Modifier.fillMaxWidth().height(periodHeight)) {
-        Box(
-            Modifier.size(timeColumnWidth, periodHeight).background(colors.solid.copy(alpha = .72f)).border(.5.dp, colors.line),
-            contentAlignment = Alignment.Center,
+    val period = DemoTimetableRepository.periodFor(periodNo)
+    Row(
+        Modifier.fillMaxWidth().height(periodHeight),
+        horizontalArrangement = Arrangement.spacedBy(gridGap),
+    ) {
+        GlassSurface(
+            role = GlassRole.CONTENT,
+            modifier = Modifier.width(timeColumnWidth).height(periodHeight),
+            shape = RoundedCornerShape(9.dp),
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(periodNo.toString(), style = QztcTypography.compact, color = colors.ink)
                 Text(period.startTime.toString(), style = QztcTypography.compact, color = colors.mut)
+                Text(period.endTime.toString(), style = QztcTypography.compact, color = colors.mut)
             }
         }
         repeat(7) { index ->
             Box(
                 Modifier
                     .weight(if (compactWeekend && index >= 5) .55f else 1f)
-                    .fillMaxSize()
+                    .height(periodHeight)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(colors.solid.copy(alpha = .34f))
                     .border(.5.dp, colors.line),
             )
@@ -321,46 +409,55 @@ private fun PeriodGridRow(periodNo: Int, compactWeekend: Boolean) {
 @Composable
 private fun LunchGridRow(height: Dp, expanded: Boolean, hasClass: Boolean, onClick: () -> Unit) {
     val colors = LocalQztcColors.current
-    Row(Modifier.fillMaxWidth().height(height).clickable(enabled = !hasClass, onClick = onClick)) {
-        Box(
-            Modifier.size(timeColumnWidth, height).background(colors.solid.copy(alpha = .76f)).border(.5.dp, colors.line),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(if (expanded) "午间\n5-6" else "午间", style = QztcTypography.compact, color = colors.mut, textAlign = TextAlign.Center)
-        }
-        Box(
-            Modifier.weight(1f).fillMaxSize().background(colors.solid.copy(alpha = .44f)).border(.5.dp, colors.line),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!hasClass) Text(if (expanded) "12:20—14:00 · 点击折叠" else "12:00—14:20 · 点击展开", style = QztcTypography.compact, color = colors.faint)
+    GlassSurface(
+        role = GlassRole.CONTENT,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clickable(enabled = !hasClass, onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                if (hasClass) "午间有课" else if (expanded) "午间 12:00 – 14:20 · 点击收起 ▲" else "午间无课 · 点击展开 ▼",
+                style = QztcTypography.compact,
+                color = colors.mut,
+            )
         }
     }
 }
 
 @Composable
-private fun CourseBlock(occurrence: DemoOccurrence, unitWidth: Dp, compactWeekend: Boolean, lunchHeight: Dp) {
+private fun CourseBlock(
+    occurrence: DemoOccurrence,
+    unitWidth: Dp,
+    compactWeekend: Boolean,
+    lunchHeight: Dp,
+    onClick: () -> Unit,
+) {
     val colors = LocalQztcColors.current
     val palette = CoursePalette[occurrence.paletteIndex]
     val y = when {
-        occurrence.periodStart <= 4 -> periodHeight * (occurrence.periodStart - 1)
-        occurrence.periodStart <= 6 -> periodHeight * 4
-        else -> periodHeight * 4 + lunchHeight + periodHeight * (occurrence.periodStart - 7)
+        occurrence.periodStart <= 4 -> (periodHeight + gridGap) * (occurrence.periodStart - 1)
+        else -> (periodHeight + gridGap) * 4 + gridGap + lunchHeight + gridGap +
+            (periodHeight + gridGap) * (occurrence.periodStart - 5)
     }
-    val height = when {
-        occurrence.periodStart <= 4 -> periodHeight * (occurrence.periodEnd - occurrence.periodStart + 1)
-        occurrence.periodStart <= 6 -> lunchHeight
-        else -> periodHeight * (occurrence.periodEnd - occurrence.periodStart + 1)
-    }
+    val periodCount = occurrence.periodEnd - occurrence.periodStart + 1
+    val height = periodHeight * periodCount + gridGap * (periodCount - 1)
     val shape = RoundedCornerShape(QztcCorners.courseBlock)
     val precedingWeight = (1 until occurrence.weekday).sumOf { day ->
         if (compactWeekend && day >= 6) .55 else 1.0
     }.toFloat()
     val dayWeight = if (compactWeekend && occurrence.weekday >= 6) .55f else 1f
     val blockModifier = Modifier
-        .offset(x = timeColumnWidth + unitWidth * precedingWeight, y = y)
-        .padding(2.dp)
-        .size(unitWidth * dayWeight - 1.dp, height - 1.dp)
+        .offset(
+            x = timeColumnWidth + gridGap + unitWidth * precedingWeight + gridGap * (occurrence.weekday - 1),
+            y = y,
+        )
+        .size(unitWidth * dayWeight, height)
         .alpha(if (occurrence.cancelled || occurrence.ghost) .58f else 1f)
+        .clickable(enabled = !occurrence.ghost, onClick = onClick)
+        .pressable()
 
     if (occurrence.ghost) {
         Box(
@@ -375,7 +472,7 @@ private fun CourseBlock(occurrence: DemoOccurrence, unitWidth: Dp, compactWeeken
     GlassSurface(role = GlassRole.CONTENT, modifier = blockModifier, shape = shape) {
         Column(
             Modifier.fillMaxSize().background(palette.bg(colors.isDark).copy(alpha = .82f)).padding(horizontal = 4.dp, vertical = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             if (occurrence.cancelled || occurrence.moved) {
                 Text(
@@ -402,7 +499,7 @@ private fun PreviewPill(locked: Boolean) {
     val colors = LocalQztcColors.current
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center) {
         Text(
-            if (locked) "正在固定显示变化后" else "正在预览变化后",
+            if (locked) "变化后预览已固定" else "变化后预览中 · 松开恢复",
             style = QztcTypography.compact,
             color = colors.warn,
             modifier = Modifier.clip(CircleShape).background(colors.warnSoft).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -436,14 +533,22 @@ private fun PreviewControls(
                             tryAwaitRelease()
                             onPressedChange(false)
                         })
-                    },
+                },
                 contentAlignment = Alignment.Center,
-            ) { Text("按住看变化后", style = QztcTypography.body, color = colors.accentDeep) }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Outlined.Visibility, contentDescription = null, tint = colors.accentDeep, modifier = Modifier.size(18.dp))
+                    Text("按住看变化后", style = QztcTypography.body, color = colors.accentDeep)
+                }
+            }
             Spacer(Modifier.size(8.dp))
             Box(
                 Modifier.height(46.dp).clip(CircleShape).clickable(onClick = onToggleLocked).pressable().padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(if (locked) "恢复" else "切换", style = QztcTypography.body, color = colors.ink) }
+            ) { Text(if (locked) "退出预览" else "切换", style = QztcTypography.body, color = colors.ink) }
         }
     }
 }

@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
@@ -110,6 +111,7 @@ fun QztcApp() {
         val snackbarHostState = remember { SnackbarHostState() }
         val demoScheduleState = remember { DemoScheduleState() }
         var current by remember { mutableStateOf<TopDestination?>(null) }
+        var weekResetRequest by rememberSaveable { mutableStateOf(0) }
         var secondaryPage by rememberSaveable { mutableStateOf(SecondaryPage.NONE) }
         var cropImagePath by rememberSaveable { mutableStateOf<String?>(null) }
         val backgroundImageStore = remember(context) { BackgroundImageStore(context) }
@@ -161,6 +163,12 @@ fun QztcApp() {
                 bottomBar = {
                     if (!showingSecondaryPage) {
                         GlassDock(destination) { dest ->
+                            if (dest == TopDestination.Today) {
+                                demoScheduleState.selectedDay = demoScheduleState.scenario.weekday
+                            }
+                            if (dest == TopDestination.Week) {
+                                weekResetRequest += 1
+                            }
                             current = dest
                             secondaryPage = SecondaryPage.NONE
                         }
@@ -259,9 +267,12 @@ fun QztcApp() {
                             TopDestination.Today -> TodayScreen(
                                 scheduleState = demoScheduleState,
                                 onOpenSync = { secondaryPage = SecondaryPage.SYNC_CENTER },
+                                onOpenChanges = { secondaryPage = SecondaryPage.CHANGE_CENTER },
                             )
                             TopDestination.Week -> WeekScreen(
                                 scheduleState = demoScheduleState,
+                                onOpenSync = { secondaryPage = SecondaryPage.SYNC_CENTER },
+                                resetToCurrentWeekRequest = weekResetRequest,
                                 onOpenDay = { day ->
                                     demoScheduleState.selectedDay = day
                                     current = TopDestination.Today
@@ -327,8 +338,10 @@ private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Un
             Box(
                 Modifier
                     .offset(x = itemWidth * selectedPosition + 8.dp, y = 7.dp)
-                    .size(itemWidth - 16.dp, 38.dp)
-                    .background(colors.accentSoft, CircleShape),
+                    .size(itemWidth - 16.dp, 54.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.accentSoft)
+                    .border(1.dp, colors.accentSoftBorder, RoundedCornerShape(18.dp)),
             )
             Row(Modifier.fillMaxSize()) {
                 TopDestination.entries.forEach { destination ->

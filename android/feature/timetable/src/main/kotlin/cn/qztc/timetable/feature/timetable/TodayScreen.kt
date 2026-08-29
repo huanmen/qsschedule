@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,7 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Alarm
-import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Sync
@@ -101,6 +102,7 @@ private enum class FocusState { BEFORE, IN_CLASS, BETWEEN, AFTER_LAST, NO_CLASS,
 fun TodayScreen(
     scheduleState: DemoScheduleState,
     onOpenSync: () -> Unit = {},
+    onOpenChanges: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
@@ -108,7 +110,6 @@ fun TodayScreen(
     val todayDay = scheduleState.scenario.weekday
     val viewedDay = scheduleState.selectedDay
     var dateSheetOpen by remember { mutableStateOf(false) }
-    var scenarioSheetOpen by remember { mutableStateOf(false) }
     var courseMenu by remember { mutableStateOf(CourseMenuState()) }
     var detailOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     var reminderOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
@@ -151,13 +152,10 @@ fun TodayScreen(
             isToday = isToday,
             pendingCount = scheduleState.pending.size,
             onSyncClick = onOpenSync,
+            onChangesClick = onOpenChanges,
             onDateClick = {
                 courseMenu = courseMenu.dismissMenu()
                 if (isToday) dateSheetOpen = true else scheduleState.selectedDay = todayDay
-            },
-            onScenarioClick = {
-                courseMenu = courseMenu.dismissMenu()
-                scenarioSheetOpen = true
             },
         )
         LazyColumn(
@@ -218,17 +216,6 @@ fun TodayScreen(
             onDismiss = { dateSheetOpen = false },
         )
     }
-    if (scenarioSheetOpen) {
-        ScenarioSheet(
-            selected = scheduleState.scenario,
-            onSelect = {
-                scheduleState.scenario = it
-                scheduleState.selectedDay = it.weekday
-                scenarioSheetOpen = false
-            },
-            onDismiss = { scenarioSheetOpen = false },
-        )
-    }
     reminderOccurrence?.let { occurrence ->
         CourseReminderSheet(occurrence = occurrence, onDismiss = { reminderOccurrence = null })
     }
@@ -244,8 +231,8 @@ private fun TodayTopBar(
     isToday: Boolean,
     pendingCount: Int,
     onSyncClick: () -> Unit,
+    onChangesClick: () -> Unit,
     onDateClick: () -> Unit,
-    onScenarioClick: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
     val date = DemoTimetableRepository.dateFor(week, viewedDay)
@@ -275,19 +262,36 @@ private fun TodayTopBar(
                     )
                 }
             }
-            IconButton(onClick = onScenarioClick) {
-                Icon(Icons.Outlined.BugReport, contentDescription = "切换时间场景", tint = colors.mut)
-            }
+            TopActionButton(Icons.Outlined.Sync, "同步", onSyncClick)
             Box {
-                IconButton(onClick = onSyncClick) { Icon(Icons.Outlined.Sync, contentDescription = "同步", tint = colors.ink) }
+                TopActionButton(Icons.Outlined.Tune, "待处理变化", onChangesClick)
                 if (pendingCount > 0) {
                     Box(
-                        modifier = Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(colors.warn),
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(18.dp).clip(CircleShape).background(colors.warn),
                         contentAlignment = Alignment.Center,
                     ) { Text(pendingCount.toString(), style = QztcTypography.compact, color = Color.White) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TopActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(colors.solid.copy(alpha = if (colors.isDark) .34f else .55f))
+            .pressable(),
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = colors.ink, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -315,8 +319,8 @@ private fun FocusCard(occurrences: List<DemoOccurrence>, now: LocalTime, isToday
                 Text("下一次上课：下周一 08:20 · 操作系统 · 慈山201", style = QztcTypography.meta, color = colors.mut)
             }
         } else {
-            val periodStart = DemoTimetableRepository.periods[focus.periodStart - 1]
-            val periodEnd = DemoTimetableRepository.periods[focus.periodEnd - 1]
+            val periodStart = DemoTimetableRepository.periodFor(focus.periodStart)
+            val periodEnd = DemoTimetableRepository.periodFor(focus.periodEnd)
             val label = when (state) {
                 FocusState.IN_CLASS -> "正在上课"
                 FocusState.BETWEEN -> "课间休息 · 下一节"
@@ -370,8 +374,8 @@ private fun DayProgress(occurrences: List<DemoOccurrence>, now: LocalTime) {
             val total = (end - start).toFloat()
             drawLine(colors.endSoft, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 5.dp.toPx(), StrokeCap.Round)
             occurrences.forEach { occurrence ->
-                val pStart = DemoTimetableRepository.periods[occurrence.periodStart - 1].startTime.toMinutes()
-                val pEnd = DemoTimetableRepository.periods[occurrence.periodEnd - 1].endTime.toMinutes()
+                val pStart = DemoTimetableRepository.periodFor(occurrence.periodStart).startTime.toMinutes()
+                val pEnd = DemoTimetableRepository.periodFor(occurrence.periodEnd).endTime.toMinutes()
                 val x1 = ((pStart - start) / total).coerceIn(0f, 1f) * size.width
                 val x2 = ((pEnd - start) / total).coerceIn(0f, 1f) * size.width
                 drawLine(CoursePalette[occurrence.paletteIndex].bar.copy(alpha = if (occurrence.cancelled) .25f else .85f), Offset(x1, size.height / 2), Offset(x2, size.height / 2), 5.dp.toPx(), StrokeCap.Round)
@@ -442,7 +446,7 @@ private fun CourseRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(QztcSpacing.md),
             ) {
-                val period = DemoTimetableRepository.periods[occurrence.periodStart - 1]
+                val period = DemoTimetableRepository.periodFor(occurrence.periodStart)
                 Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(period.startTime.format(timeFormatter), style = QztcTypography.meta, color = colors.ink)
                     Text("${occurrence.periodStart}-${occurrence.periodEnd}节", style = QztcTypography.compact, color = colors.mut)
@@ -522,7 +526,7 @@ private fun CourseRow(
 }
 
 @Composable
-private fun CourseDetailPage(occurrence: DemoOccurrence, onBack: () -> Unit) {
+internal fun CourseDetailPage(occurrence: DemoOccurrence, onBack: () -> Unit) {
     val colors = LocalQztcColors.current
     val palette = CoursePalette[occurrence.paletteIndex]
     Column(Modifier.fillMaxSize()) {
@@ -660,8 +664,8 @@ private fun ChoiceRow(title: String, value: String, selected: Boolean, onClick: 
 
 private fun DemoOccurrence.statusAt(now: LocalTime): OccurrenceStatus {
     if (cancelled) return OccurrenceStatus.CANCELLED
-    val start = DemoTimetableRepository.periods[periodStart - 1].startTime
-    val end = DemoTimetableRepository.periods[periodEnd - 1].endTime
+    val start = DemoTimetableRepository.periodFor(periodStart).startTime
+    val end = DemoTimetableRepository.periodFor(periodEnd).endTime
     return when {
         !now.isBefore(end) -> OccurrenceStatus.ENDED
         !now.isBefore(start) -> OccurrenceStatus.CURRENT
