@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -13,7 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
+import cn.qztc.timetable.core.ui.motion.pressable
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcTypography
 
 /**
  * 今日页占位壳。最终结构（自上而下）：
@@ -28,27 +29,34 @@ fun TodayScreen(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        GlassSurface(role = GlassRole.FUNCTIONAL, modifier = Modifier.fillMaxWidth()) {
+        GlassSurface(
+            role = GlassRole.FUNCTIONAL,
+            modifier = Modifier.fillMaxWidth().pressable(),
+            pressGlint = true,
+        ) {
             Text(
                 text = "今日 · 顶部功能栏占位（T3）",
-                style = MaterialTheme.typography.titleMedium,
+                style = QztcTypography.courseTitle,
                 color = colors.ink,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             )
         }
-        GlassSurface(role = GlassRole.CONTENT, modifier = Modifier.fillMaxWidth()) {
+        GlassSurface(
+            role = GlassRole.CONTENT,
+            modifier = Modifier.fillMaxWidth().pressable(),
+        ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("下一节聚焦卡占位", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+                Text("下一节聚焦卡占位", style = QztcTypography.pageTitle, color = colors.ink)
                 Text(
                     "内容层玻璃表面：课程名/时间/教室在此，正文对比度优先",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = QztcTypography.body,
                     color = colors.mut,
                 )
             }
         }
         Text(
             "课程列表 · 水滴菜单（T3/T6 实现）",
-            style = MaterialTheme.typography.labelLarge,
+            style = QztcTypography.section,
             color = colors.mut,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )

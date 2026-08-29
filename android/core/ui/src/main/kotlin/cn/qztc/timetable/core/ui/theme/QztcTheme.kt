@@ -2,12 +2,25 @@ package cn.qztc.timetable.core.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import cn.qztc.timetable.core.ui.glass.GlassSettings
 import cn.qztc.timetable.core.ui.glass.LocalGlassSettings
+
+private val QztcMaterialTypography = Typography(
+    headlineSmall = QztcTypography.pageTitle,
+    titleLarge = QztcTypography.pageTitle,
+    titleMedium = QztcTypography.courseTitle,
+    bodyLarge = QztcTypography.body,
+    bodyMedium = QztcTypography.body,
+    bodySmall = QztcTypography.meta,
+    labelLarge = QztcTypography.courseTitle,
+    labelMedium = QztcTypography.meta,
+    labelSmall = QztcTypography.compact,
+)
 
 @Composable
 fun QztcTheme(
@@ -41,6 +54,10 @@ fun QztcTheme(
         LocalQztcColors provides colors,
         LocalGlassSettings provides glassSettings,
     ) {
-        MaterialTheme(colorScheme = materialScheme, content = content)
+        MaterialTheme(
+            colorScheme = materialScheme,
+            typography = QztcMaterialTypography,
+            content = content,
+        )
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcCorners
 
 /**
  * 项目内唯一的玻璃表面入口。业务页面只声明角色与形状，
@@ -23,7 +24,11 @@ import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 fun GlassSurface(
     role: GlassRole,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(if (role == GlassRole.FUNCTIONAL) 22.dp else 20.dp),
+    shape: Shape = RoundedCornerShape(
+        if (role == GlassRole.FUNCTIONAL) QztcCorners.functional else QztcCorners.content,
+    ),
+    /** T5 使用的按压光扫接口，当前阶段只保留调用契约。 */
+    pressGlint: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = LocalQztcColors.current
