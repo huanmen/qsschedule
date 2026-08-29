@@ -66,7 +66,7 @@ fun TodayScreen(scheduleState: DemoScheduleState, modifier: Modifier = Modifier)
     val colors = LocalQztcColors.current
     val week = 2
     val todayDay = scheduleState.scenario.weekday
-    var viewedDay by remember(todayDay) { mutableStateOf(todayDay) }
+    val viewedDay = scheduleState.selectedDay
     var dateSheetOpen by remember { mutableStateOf(false) }
     var scenarioSheetOpen by remember { mutableStateOf(false) }
     val isToday = viewedDay == todayDay
@@ -80,7 +80,7 @@ fun TodayScreen(scheduleState: DemoScheduleState, modifier: Modifier = Modifier)
             viewedDay = viewedDay,
             isToday = isToday,
             pendingCount = scheduleState.pending.size,
-            onDateClick = { if (isToday) dateSheetOpen = true else viewedDay = todayDay },
+            onDateClick = { if (isToday) dateSheetOpen = true else scheduleState.selectedDay = todayDay },
             onScenarioClick = { scenarioSheetOpen = true },
         )
         LazyColumn(
@@ -115,7 +115,7 @@ fun TodayScreen(scheduleState: DemoScheduleState, modifier: Modifier = Modifier)
             week = week,
             selectedDay = viewedDay,
             appliedChanges = scheduleState.applied.toSet(),
-            onSelect = { viewedDay = it; dateSheetOpen = false },
+            onSelect = { scheduleState.selectedDay = it; dateSheetOpen = false },
             onDismiss = { dateSheetOpen = false },
         )
     }
@@ -124,7 +124,7 @@ fun TodayScreen(scheduleState: DemoScheduleState, modifier: Modifier = Modifier)
             selected = scheduleState.scenario,
             onSelect = {
                 scheduleState.scenario = it
-                viewedDay = it.weekday
+                scheduleState.selectedDay = it.weekday
                 scenarioSheetOpen = false
             },
             onDismiss = { scenarioSheetOpen = false },

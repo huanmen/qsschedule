@@ -54,6 +54,7 @@ class DemoScheduleState {
     val applied = mutableStateListOf<String>()
     val ignored = mutableStateListOf<String>()
     var scenario by mutableStateOf(TodayScenario.BREAK)
+    var selectedDay by mutableStateOf(TodayScenario.BREAK.weekday)
     var syncPhase by mutableStateOf<String?>(null)
     var lastSync by mutableStateOf("今天 09:41 · 发现 2 项变化")
 

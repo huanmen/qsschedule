@@ -118,7 +118,13 @@ fun QztcApp() {
                 } else {
                     when (destination) {
                         TopDestination.Today -> TodayScreen(demoScheduleState)
-                        TopDestination.Week -> WeekScreen()
+                        TopDestination.Week -> WeekScreen(
+                            scheduleState = demoScheduleState,
+                            onOpenDay = { day ->
+                                demoScheduleState.selectedDay = day
+                                current = TopDestination.Today
+                            },
+                        )
                         TopDestination.Mine -> MineScreen(
                             state = MineUiState(
                                 homePreference = preferences.homePreference,
