@@ -34,10 +34,16 @@ data class GlassSettings(
     val contentBlur: Dp = 14.dp,
     val outdoorReadable: Boolean = false,
     val reduceMotion: Boolean = false,
+    val apiLevel: Int = Int.MAX_VALUE,
+    val lowMemory: Boolean = false,
 ) {
-    /** 户外高可读强制实色；这是正式可用状态，不是低配版。 */
+    /** 户外、低内存与旧系统只改变材质，不删除功能入口。 */
     val effectiveQuality: GlassQuality
-        get() = if (outdoorReadable) GlassQuality.SOLID_SURFACE else quality
+        get() = when {
+            outdoorReadable || lowMemory || apiLevel < 31 -> GlassQuality.SOLID_SURFACE
+            quality == GlassQuality.FULL_LENS && apiLevel < 33 -> GlassQuality.BLUR_TINT
+            else -> quality
+        }
 }
 
 val LocalGlassSettings = staticCompositionLocalOf { GlassSettings() }

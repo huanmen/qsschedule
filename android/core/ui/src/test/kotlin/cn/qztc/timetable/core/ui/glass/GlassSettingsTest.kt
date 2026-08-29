@@ -25,4 +25,24 @@ class GlassSettingsTest {
             GlassSettings(quality = GlassQuality.BLUR_TINT).effectiveQuality,
         )
     }
+
+    @Test
+    fun fullLensFallsBackByApiLevel() {
+        assertEquals(
+            GlassQuality.BLUR_TINT,
+            GlassSettings(quality = GlassQuality.FULL_LENS, apiLevel = 32).effectiveQuality,
+        )
+        assertEquals(
+            GlassQuality.SOLID_SURFACE,
+            GlassSettings(quality = GlassQuality.FULL_LENS, apiLevel = 30).effectiveQuality,
+        )
+    }
+
+    @Test
+    fun lowMemoryAlwaysUsesSolidSurface() {
+        assertEquals(
+            GlassQuality.SOLID_SURFACE,
+            GlassSettings(quality = GlassQuality.FULL_LENS, lowMemory = true).effectiveQuality,
+        )
+    }
 }

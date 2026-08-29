@@ -1,17 +1,31 @@
 package cn.qztc.timetable
 
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -24,14 +38,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.qztc.timetable.core.domain.model.HomeView
+import cn.qztc.timetable.core.ui.glass.GlassBackdropHost
+import cn.qztc.timetable.core.ui.glass.GlassQuality
+import cn.qztc.timetable.core.ui.glass.GlassRole
+import cn.qztc.timetable.core.ui.glass.GlassSettings
+import cn.qztc.timetable.core.ui.glass.GlassSurface
+import cn.qztc.timetable.core.ui.motion.MotionSpec
+import cn.qztc.timetable.core.ui.motion.pressable
 import cn.qztc.timetable.core.ui.theme.QztcThemeMode
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcTheme
+import cn.qztc.timetable.core.ui.theme.QztcTypography
 import cn.qztc.timetable.feature.settings.MineScreen
 import cn.qztc.timetable.feature.settings.MineUiState
 import cn.qztc.timetable.feature.settings.PersonalizationScreen
@@ -61,8 +86,19 @@ fun QztcApp() {
         QztcThemeMode.LIGHT -> false
         QztcThemeMode.DARK -> true
     }
+    var glassQuality by rememberSaveable { mutableStateOf(GlassQuality.FULL_LENS) }
+    val lowMemory = remember(context) {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+    }
 
-    QztcTheme(darkTheme = darkTheme) {
+    QztcTheme(
+        darkTheme = darkTheme,
+        glassSettings = GlassSettings(
+            quality = glassQuality,
+            apiLevel = Build.VERSION.SDK_INT,
+            lowMemory = lowMemory,
+        ),
+    ) {
         val colors = LocalQztcColors.current
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
@@ -86,68 +122,65 @@ fun QztcApp() {
         val showingSecondaryPage = destination == TopDestination.Mine &&
             secondaryPage == SecondaryPage.PERSONALIZATION
 
-        Scaffold(
-            containerColor = colors.appBg,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                if (!showingSecondaryPage) {
-                    NavigationBar(containerColor = colors.solid) {
-                        TopDestination.entries.forEach { dest ->
-                            NavigationBarItem(
-                                selected = destination == dest,
-                                onClick = {
-                                    current = dest
-                                    secondaryPage = SecondaryPage.NONE
-                                },
-                                icon = { Icon(dest.icon, contentDescription = dest.label) },
-                                label = { Text(dest.label) },
-                            )
+        GlassBackdropHost {
+            Scaffold(
+                containerColor = Color.Transparent,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    if (!showingSecondaryPage) {
+                        GlassDock(destination) { dest ->
+                            current = dest
+                            secondaryPage = SecondaryPage.NONE
                         }
                     }
-                }
-            },
-        ) { padding ->
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(if (destination == TopDestination.Mine) colors.solid2 else colors.appBg)
-                    .padding(padding),
-            ) {
-                if (showingSecondaryPage) {
-                    PersonalizationScreen(onBack = { secondaryPage = SecondaryPage.NONE })
-                } else {
-                    when (destination) {
-                        TopDestination.Today -> TodayScreen(demoScheduleState)
-                        TopDestination.Week -> WeekScreen(
-                            scheduleState = demoScheduleState,
-                            onOpenDay = { day ->
-                                demoScheduleState.selectedDay = day
-                                current = TopDestination.Today
-                            },
+                },
+            ) { padding ->
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(if (destination == TopDestination.Mine) colors.solid2 else Color.Transparent)
+                        .padding(padding),
+                ) {
+                    if (showingSecondaryPage) {
+                        PersonalizationScreen(
+                            glassQuality = glassQuality,
+                            onGlassQualityChange = { glassQuality = it },
+                            onBack = { secondaryPage = SecondaryPage.NONE },
                         )
-                        TopDestination.Mine -> MineScreen(
-                            state = MineUiState(
-                                homePreference = preferences.homePreference,
-                                themeMode = preferences.themeMode,
-                                syncEnabled = preferences.syncEnabled,
-                                pendingChanges = demoScheduleState.pending.size,
-                            ),
-                            onHomePreferenceChange = { value ->
-                                scope.launch { preferencesStore.setHomePreference(value) }
-                            },
-                            onThemeModeChange = { value ->
-                                scope.launch { preferencesStore.setThemeMode(value) }
-                            },
-                            onPersonalizationClick = {
-                                secondaryPage = SecondaryPage.PERSONALIZATION
-                            },
-                            onSyncEnabledChange = { value ->
-                                scope.launch { preferencesStore.setSyncEnabled(value) }
-                            },
-                            onPlaceholderClick = { label ->
-                                scope.launch { snackbarHostState.showSnackbar("${label}将在后续任务接入") }
-                            },
-                        )
+                    } else {
+                        when (destination) {
+                            TopDestination.Today -> TodayScreen(demoScheduleState)
+                            TopDestination.Week -> WeekScreen(
+                                scheduleState = demoScheduleState,
+                                onOpenDay = { day ->
+                                    demoScheduleState.selectedDay = day
+                                    current = TopDestination.Today
+                                },
+                            )
+                            TopDestination.Mine -> MineScreen(
+                                state = MineUiState(
+                                    homePreference = preferences.homePreference,
+                                    themeMode = preferences.themeMode,
+                                    syncEnabled = preferences.syncEnabled,
+                                    pendingChanges = demoScheduleState.pending.size,
+                                ),
+                                onHomePreferenceChange = { value ->
+                                    scope.launch { preferencesStore.setHomePreference(value) }
+                                },
+                                onThemeModeChange = { value ->
+                                    scope.launch { preferencesStore.setThemeMode(value) }
+                                },
+                                onPersonalizationClick = {
+                                    secondaryPage = SecondaryPage.PERSONALIZATION
+                                },
+                                onSyncEnabledChange = { value ->
+                                    scope.launch { preferencesStore.setSyncEnabled(value) }
+                                },
+                                onPlaceholderClick = { label ->
+                                    scope.launch { snackbarHostState.showSnackbar("${label}将在后续任务接入") }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -156,3 +189,55 @@ fun QztcApp() {
 }
 
 private enum class SecondaryPage { NONE, PERSONALIZATION }
+
+@Composable
+private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Unit) {
+    val colors = LocalQztcColors.current
+    GlassSurface(
+        role = GlassRole.FUNCTIONAL,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp).navigationBarsPadding().fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        pressGlint = true,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(68.dp)) {
+            val itemWidth = maxWidth / TopDestination.entries.size
+            val selectedPosition by animateFloatAsState(
+                targetValue = selected.ordinal.toFloat(),
+                animationSpec = tween(360, easing = MotionSpec.DockPill),
+                label = "dock-pill",
+            )
+            Box(
+                Modifier
+                    .offset(x = itemWidth * selectedPosition + 8.dp, y = 7.dp)
+                    .size(itemWidth - 16.dp, 38.dp)
+                    .background(colors.accentSoft, CircleShape),
+            )
+            Row(Modifier.fillMaxSize()) {
+                TopDestination.entries.forEach { destination ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clickable { onSelect(destination) }
+                            .pressable(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
+                            Icon(
+                                destination.icon,
+                                contentDescription = destination.label,
+                                tint = if (destination == selected) colors.accentDeep else colors.mut,
+                                modifier = Modifier.size(23.dp),
+                            )
+                        }
+                        Text(
+                            destination.label,
+                            style = QztcTypography.meta,
+                            color = if (destination == selected) colors.ink else colors.mut,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

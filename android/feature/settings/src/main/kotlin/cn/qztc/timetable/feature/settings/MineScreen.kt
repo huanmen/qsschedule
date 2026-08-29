@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.domain.model.HomePreference
+import cn.qztc.timetable.core.ui.glass.GlassQuality
 import cn.qztc.timetable.core.ui.motion.pressable
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcCorners
@@ -289,6 +290,8 @@ private fun <T> ChoiceSheet(
 
 @Composable
 fun PersonalizationScreen(
+    glassQuality: GlassQuality,
+    onGlassQualityChange: (GlassQuality) -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
 ) {
@@ -331,8 +334,36 @@ fun PersonalizationScreen(
                     )
                 }
             }
+            Text("玻璃档位", style = QztcTypography.section, color = colors.mut)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(QztcCorners.content))
+                    .background(colors.solid)
+                    .padding(QztcSpacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(QztcSpacing.xs),
+            ) {
+                listOf(
+                    GlassQuality.FULL_LENS to "完整",
+                    GlassQuality.BLUR_TINT to "模糊",
+                    GlassQuality.SOLID_SURFACE to "实色",
+                ).forEach { (quality, label) ->
+                    Text(
+                        label,
+                        style = QztcTypography.meta,
+                        color = if (glassQuality == quality) colors.onAccent else colors.mut,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(QztcSpacing.md))
+                            .background(if (glassQuality == quality) colors.accent else colors.solid)
+                            .clickable { onGlassQualityChange(quality) }
+                            .pressable()
+                            .padding(vertical = QztcSpacing.md),
+                    )
+                }
+            }
             Text(
-                "这里保留个性化页的承载位置，背景、玻璃参数和动效选项将在后续任务接入。",
+                "完整档包含背景模糊与光学边缘，模糊档保留色调，实色档提供最高对比度。细节参数将在下一阶段接入。",
                 style = QztcTypography.body,
                 color = colors.mut,
             )
