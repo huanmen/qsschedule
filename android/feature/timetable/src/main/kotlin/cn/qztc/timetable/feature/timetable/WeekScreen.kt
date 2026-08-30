@@ -555,22 +555,42 @@ private fun CourseBlock(
             Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            if (occurrence.cancelled || occurrence.moved) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Text(
-                    if (occurrence.cancelled) "停" else "调",
+                    occurrence.course.name,
+                    style = QztcTypography.compact.copy(textDecoration = if (occurrence.cancelled) TextDecoration.LineThrough else null),
+                    color = palette.tx(colors.isDark),
+                    maxLines = if (periodCount == 1) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (occurrence.cancelled || occurrence.moved) {
+                    Text(
+                        if (occurrence.cancelled) "停" else "调",
+                        style = QztcTypography.compact,
+                        color = if (occurrence.cancelled) colors.danger else colors.warn,
+                        modifier = Modifier.padding(start = 2.dp),
+                    )
+                }
+            }
+            Column {
+                if (occurrence.teacher.isNotBlank()) {
+                    Text(
+                        occurrence.teacher,
+                        style = QztcTypography.compact,
+                        color = palette.tx(colors.isDark).copy(alpha = .84f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    occurrence.room,
                     style = QztcTypography.compact,
-                    color = if (occurrence.cancelled) colors.danger else colors.warn,
-                    modifier = Modifier.align(Alignment.End),
+                    color = palette.tx(colors.isDark).copy(alpha = .72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                occurrence.course.name,
-                style = QztcTypography.compact.copy(textDecoration = if (occurrence.cancelled) TextDecoration.LineThrough else null),
-                color = palette.tx(colors.isDark),
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(occurrence.room, style = QztcTypography.compact, color = palette.tx(colors.isDark).copy(alpha = .78f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
