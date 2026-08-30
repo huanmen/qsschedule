@@ -7,23 +7,34 @@ pluginManagement {
         }
     }
     repositories {
-        // 国内镜像优先，Central/Google 直连在部分网络下会握手失败。
-        maven("https://maven.aliyun.com/repository/gradle-plugin")
-        maven("https://maven.aliyun.com/repository/google")
-        maven("https://maven.aliyun.com/repository/public")
-        google()
-        mavenCentral()
-        gradlePluginPortal()
+        if (System.getenv("GITHUB_ACTIONS") == "true") {
+            gradlePluginPortal()
+            google()
+            mavenCentral()
+        } else {
+            // 国内镜像优先，Central/Google 直连在部分网络下会握手失败。
+            maven("https://maven.aliyun.com/repository/gradle-plugin")
+            maven("https://maven.aliyun.com/repository/google")
+            maven("https://maven.aliyun.com/repository/public")
+            google()
+            mavenCentral()
+            gradlePluginPortal()
+        }
     }
 }
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        maven("https://maven.aliyun.com/repository/google")
-        maven("https://maven.aliyun.com/repository/public")
-        google()
-        mavenCentral()
+        if (System.getenv("GITHUB_ACTIONS") == "true") {
+            google()
+            mavenCentral()
+        } else {
+            maven("https://maven.aliyun.com/repository/google")
+            maven("https://maven.aliyun.com/repository/public")
+            google()
+            mavenCentral()
+        }
     }
 }
 
