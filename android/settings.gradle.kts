@@ -1,4 +1,11 @@
 pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == "com.google.devtools.ksp") {
+                useModule("com.google.devtools.ksp:symbol-processing-gradle-plugin:${requested.version}")
+            }
+        }
+    }
     repositories {
         // 国内镜像优先，Central/Google 直连在部分网络下会握手失败。
         maven("https://maven.aliyun.com/repository/gradle-plugin")
