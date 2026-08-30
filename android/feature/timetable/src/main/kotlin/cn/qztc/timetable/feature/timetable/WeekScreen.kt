@@ -511,11 +511,11 @@ private fun CourseBlock(
     if (occurrence.weekday !in visibleDays) return
     val colors = LocalQztcColors.current
     val palette = CoursePalette[occurrence.paletteIndex]
-    val y = when {
-        occurrence.layoutPeriodStart <= 4 -> (periodHeight + gridGap) * (occurrence.layoutPeriodStart - 1)
-        occurrence.layoutPeriodStart in 5..6 -> (periodHeight + gridGap) * 4 + gridGap +
-            (periodHeight + gridGap) * (occurrence.layoutPeriodStart - 5)
-        else -> (periodHeight + gridGap) * 4 + gridGap + lunchHeight + gridGap +
+    val y = when (occurrence.weekGridSegment()) {
+        WeekGridSegment.MORNING -> (periodHeight + gridGap) * (occurrence.periodStart - 1)
+        WeekGridSegment.NOON -> (periodHeight + gridGap) * 4 + gridGap +
+            (periodHeight + gridGap) * (occurrence.periodStart - 5)
+        WeekGridSegment.AFTERNOON -> (periodHeight + gridGap) * 4 + gridGap + lunchHeight + gridGap +
             (periodHeight + gridGap) * (occurrence.layoutPeriodStart - 5)
     }
     val periodCount = occurrence.layoutPeriodEnd - occurrence.layoutPeriodStart + 1

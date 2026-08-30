@@ -103,6 +103,7 @@ class DemoTimetableRepositoryTest {
         assertEquals(8, occurrence.periodEnd)
         assertEquals(5, occurrence.layoutPeriodStart)
         assertEquals(6, occurrence.layoutPeriodEnd)
+        assertEquals(WeekGridSegment.AFTERNOON, occurrence.weekGridSegment())
         assertEquals(7, state.periodFor(5).no)
         assertEquals("12:20", state.actualPeriodFor(5).startTime.toString())
     }

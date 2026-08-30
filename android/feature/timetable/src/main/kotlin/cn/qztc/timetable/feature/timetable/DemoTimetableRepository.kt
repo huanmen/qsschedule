@@ -40,6 +40,23 @@ data class DemoOccurrence(
     val id: String = "${course.id}-$weekday-$periodStart"
 }
 
+/**
+ * The grid hides the two lunch periods behind a separate band. `layoutPeriodStart`
+ * is therefore a display row, while this segment always comes from the original
+ * teaching period so the first afternoon row cannot be mistaken for lunch.
+ */
+internal enum class WeekGridSegment {
+    MORNING,
+    NOON,
+    AFTERNOON,
+}
+
+internal fun DemoOccurrence.weekGridSegment(): WeekGridSegment = when (periodStart) {
+    in 1..4 -> WeekGridSegment.MORNING
+    in 5..6 -> WeekGridSegment.NOON
+    else -> WeekGridSegment.AFTERNOON
+}
+
 data class DemoChange(
     val id: String,
     val type: String,
