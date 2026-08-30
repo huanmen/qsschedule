@@ -2,11 +2,17 @@ package cn.qztc.timetable
 
 import cn.qztc.timetable.core.domain.model.HomePreference
 import cn.qztc.timetable.core.domain.model.HomeView
+import cn.qztc.timetable.core.domain.model.WeekendDisplayMode
 import cn.qztc.timetable.core.ui.glass.GlassQuality
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AppPreferencesTest {
+    @Test
+    fun `weekend columns default to folded when empty`() {
+        assertEquals(WeekendDisplayMode.FOLD_EMPTY, AppPreferences().weekendDisplayMode)
+    }
+
     @Test
     fun `today preference starts on today`() {
         assertEquals(

@@ -42,11 +42,11 @@ class QnuTimetableImporterTest {
     @Test
     fun `week rules resolved to concrete weeks`() {
         val evenMeeting = standard.state.meetings.single {
-            it.courseId == "qnu:示例课程04#5"
+            it.courseId == "qnu:s1:示例课程04#5"
         }
         assertEquals(listOf(2, 4, 6, 8, 10, 12, 14, 16), evenMeeting.weekRule.weeks)
 
-        val singleWeek = standard.state.meetings.single { it.courseId == "qnu:示例课程24#7" }
+        val singleWeek = standard.state.meetings.single { it.courseId == "qnu:s1:示例课程24#7" }
         assertEquals(listOf(7), singleWeek.weekRule.weeks)
     }
 
@@ -72,7 +72,7 @@ class QnuTimetableImporterTest {
 
     @Test
     fun `regular meeting mapped with teacher and room`() {
-        val meeting = standard.state.meetings.single { it.courseId == "qnu:示例课程01#2" }
+        val meeting = standard.state.meetings.single { it.courseId == "qnu:s1:示例课程01#2" }
         assertEquals(1, meeting.weekday)
         assertEquals(1, meeting.periodStart)
         assertEquals("示例教师02", meeting.teacher)
@@ -155,6 +155,14 @@ class QnuTimetableImporterTest {
         assertEquals(13, standard.periods.size)
         assertEquals("第1节", standard.periods.first().label)
         assertEquals("08:20", standard.periods.first().startText)
+    }
+
+    @Test
+    fun `course identifiers are isolated between semesters`() {
+        val first = QnuTimetableImporter.import(standardBytes, "qnu-2024-autumn")
+        val second = QnuTimetableImporter.import(standardBytes, "qnu-2025-autumn")
+
+        assertTrue(first.state.courses.map { it.id }.toSet().intersect(second.state.courses.map { it.id }.toSet()).isEmpty())
     }
 
     @Test

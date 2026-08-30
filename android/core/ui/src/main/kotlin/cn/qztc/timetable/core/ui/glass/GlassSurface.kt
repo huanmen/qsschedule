@@ -77,6 +77,7 @@ fun GlassSurface(
     val settings = LocalGlassSettings.current
     val quality = settings.effectiveQuality
     val hazeState = LocalGlassHazeState.current
+    val effectsSuspended = LocalGlassEffectsSuspended.current
     val glintProgress = remember { Animatable(-1f) }
     var glintTrigger by remember { mutableIntStateOf(0) }
 
@@ -92,7 +93,7 @@ fun GlassSurface(
     val alpha = if (role == GlassRole.FUNCTIONAL) settings.functionalAlpha else settings.contentAlpha
     val blur = if (role == GlassRole.FUNCTIONAL) settings.functionalBlur else settings.contentBlur
     val fallback = if (quality == GlassQuality.SOLID_SURFACE) colors.solid else base.copy(alpha = alpha.coerceIn(.12f, .92f))
-    val usesBackdrop = role == GlassRole.FUNCTIONAL && quality != GlassQuality.SOLID_SURFACE && hazeState != null
+    val usesBackdrop = !effectsSuspended && role == GlassRole.FUNCTIONAL && quality != GlassQuality.SOLID_SURFACE && hazeState != null
     val hazeModifier = if (usesBackdrop) {
         Modifier.hazeEffect(
             state = hazeState,
@@ -104,12 +105,13 @@ fun GlassSurface(
                 fallbackTint = HazeTint(fallback),
             ),
         ) {
-            inputScale = HazeInputScale.Auto
+            // A fixed 0.66 scale keeps backdrop blur responsive on phone GPUs.
+            inputScale = HazeInputScale.Fixed(.66f)
         }
     } else {
         Modifier.background(fallback)
     }
-    val pointerModifier = if (pressGlint && quality == GlassQuality.FULL_LENS && !settings.reduceMotion) {
+    val pointerModifier = if (pressGlint && !effectsSuspended && quality == GlassQuality.FULL_LENS && !settings.reduceMotion) {
         Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false)
@@ -122,7 +124,7 @@ fun GlassSurface(
     }
 
     val opticalModifier = Modifier.drawWithCache {
-        val fullOptics = quality == GlassQuality.FULL_LENS && role == GlassRole.FUNCTIONAL
+        val fullOptics = !effectsSuspended && quality == GlassQuality.FULL_LENS && role == GlassRole.FUNCTIONAL
         val borderWidth = if (fullOptics) 1.4.dp.toPx() else 1.dp.toPx()
         val opticalCorner = (if (role == GlassRole.FUNCTIONAL) QztcCorners.functional else QztcCorners.content).toPx()
         val borderBrush = when (quality) {

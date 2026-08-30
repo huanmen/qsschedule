@@ -2,14 +2,21 @@ package cn.qztc.timetable.feature.timetable
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
+import cn.qztc.timetable.core.domain.calendar.SemesterCalendar
 import cn.qztc.timetable.core.domain.model.Course
 import cn.qztc.timetable.core.domain.model.CourseMeeting
+import cn.qztc.timetable.core.domain.model.OccurrenceState
+import cn.qztc.timetable.core.domain.model.Period
 import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
+import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.domain.model.SourceType
 import cn.qztc.timetable.core.domain.model.WeekRule
+import cn.qztc.timetable.core.domain.schedule.OccurrenceExpander
+import cn.qztc.timetable.core.domain.schedule.TimetableState
+import cn.qztc.timetable.core.ui.theme.CoursePalette
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -26,6 +33,9 @@ data class DemoOccurrence(
     val cancelled: Boolean = false,
     val moved: Boolean = false,
     val ghost: Boolean = false,
+    /** 页面投影后的格子编号；课程详情仍使用真实教务节次。 */
+    val layoutPeriodStart: Int = periodStart,
+    val layoutPeriodEnd: Int = periodEnd,
 ) {
     val id: String = "${course.id}-$weekday-$periodStart"
 }
@@ -37,6 +47,12 @@ data class DemoChange(
     val before: String,
     val after: String,
     val note: String,
+)
+
+data class ImportedSchedule(
+    val semester: Semester,
+    val periods: List<Period>,
+    val state: TimetableState,
 )
 
 enum class TodayScenario(val label: String, val time: LocalTime, val weekday: Int) {
@@ -58,6 +74,76 @@ class DemoScheduleState {
     var syncPhase by mutableStateOf<String?>(null)
     var lastSync by mutableStateOf("今天 09:41 · 发现 2 项变化")
     var syncResult by mutableStateOf("上次同步发现 2 项变化")
+    var importedSchedule by mutableStateOf<ImportedSchedule?>(null)
+
+    val currentWeek: Int
+        get() = importedSchedule?.let { schedule ->
+            SemesterCalendar.weekOf(schedule.semester, LocalDate.now()) ?: 1
+        } ?: DEMO_CURRENT_WEEK
+
+    /** 原型的第 5 个显示格对应教务第 7 节，午间独立显示。 */
+    fun periodFor(displayNo: Int): Period = importedSchedule?.let { schedule ->
+        val actualNo = if (displayNo <= 4) displayNo else displayNo + 2
+        schedule.periods.firstOrNull { it.no == actualNo }
+    } ?: DemoTimetableRepository.periodFor(displayNo)
+
+    fun actualPeriodFor(no: Int): Period =
+        importedSchedule?.periods?.firstOrNull { it.no == no }
+            ?: DemoTimetableRepository.periods.firstOrNull { it.no == no }
+            ?: DemoTimetableRepository.periodFor(no)
+
+    fun dateFor(week: Int, weekday: Int): LocalDate =
+        importedSchedule?.let { SemesterCalendar.dateOf(it.semester, week, weekday) }
+            ?: DemoTimetableRepository.dateFor(week, weekday)
+
+    fun occurrences(
+        week: Int,
+        appliedChanges: Set<String> = emptySet(),
+        includeMovedGhost: Boolean = false,
+    ): List<DemoOccurrence> = importedSchedule?.let { schedule ->
+        val courses = schedule.state.courses.associateBy { it.id }
+        OccurrenceExpander.expand(schedule.semester, schedule.state)
+            .filter { it.week == week }
+            .mapNotNull { occurrence ->
+                val course = courses[occurrence.courseId] ?: return@mapNotNull null
+                val layoutStart = occurrence.periodStart.toLayoutPeriod()
+                val layoutEnd = occurrence.periodEnd.toLayoutPeriod()
+                DemoOccurrence(
+                    course = course,
+                    paletteIndex = course.id.hashCode().and(Int.MAX_VALUE) % CoursePalette.size,
+                    weekday = occurrence.weekday,
+                    periodStart = occurrence.periodStart,
+                    periodEnd = occurrence.periodEnd,
+                    room = occurrence.room.orEmpty(),
+                    teacher = occurrence.teacher.orEmpty(),
+                    cancelled = occurrence.state == OccurrenceState.CANCELLED,
+                    moved = occurrence.state == OccurrenceState.MOVED_IN,
+                    layoutPeriodStart = layoutStart,
+                    layoutPeriodEnd = layoutEnd,
+                )
+            }
+            .sortedWith(compareBy(DemoOccurrence::weekday, DemoOccurrence::periodStart))
+    } ?: DemoTimetableRepository.occurrences(week, appliedChanges, includeMovedGhost)
+
+    fun loadImported(schedule: ImportedSchedule) {
+        importedSchedule = schedule
+        pending.clear()
+        applied.clear()
+        ignored.clear()
+        syncResult = "已加载本机课表"
+        lastSync = "已导入 · ${schedule.state.courses.size} 门课程"
+    }
+
+    private fun Int.toLayoutPeriod(): Int = when (this) {
+        in 1..4 -> this
+        in 5..6 -> this
+        7 -> 5
+        8 -> 6
+        9 -> 7
+        10 -> 8
+        11 -> 9
+        else -> 10
+    }
 
     fun apply(ids: Collection<String>) {
         ids.forEach { id ->
@@ -168,6 +254,9 @@ object DemoTimetableRepository {
             Slot(2, 5, 6, weeks(1, 16), "1-16周")),
         course("hmlab", "鸿蒙应用开发实验", "廖作斌", "慈山机房3", 0,
             Slot(3, 7, 8, weeks(2, 14), "2-14周")),
+        // 只在第 3 周周六出现，用于验收“有周末课时恢复七列”的布局。
+        course("weekend-demo", "周末实践课（示例）", "陈老师", "实验楼A201", 4,
+            Slot(6, 3, 4, weeks(3, 3), "第3周")),
     )
 
     val changes = listOf(
@@ -224,3 +313,5 @@ object DemoTimetableRepository {
         return output.sortedWith(compareBy(DemoOccurrence::weekday, DemoOccurrence::periodStart))
     }
 }
+
+private const val DEMO_CURRENT_WEEK = 2

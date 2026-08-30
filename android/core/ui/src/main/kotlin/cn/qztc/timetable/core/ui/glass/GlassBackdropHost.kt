@@ -12,22 +12,27 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
 internal val LocalGlassHazeState = staticCompositionLocalOf<HazeState?> { null }
+internal val LocalGlassEffectsSuspended = staticCompositionLocalOf { false }
 
 /** A single source layer keeps backdrop capture bounded regardless of the number of glass controls. */
 @Composable
 fun GlassBackdropHost(
     background: @Composable BoxScope.() -> Unit,
     content: @Composable () -> Unit,
+    suspendEffects: Boolean = false,
 ) {
     val hazeState = remember { HazeState() }
-    CompositionLocalProvider(LocalGlassHazeState provides hazeState) {
+    CompositionLocalProvider(
+        LocalGlassHazeState provides if (suspendEffects) null else hazeState,
+        LocalGlassEffectsSuspended provides suspendEffects,
+    ) {
         Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .hazeSource(state = hazeState),
-                content = background,
-            )
+            val sourceModifier = if (suspendEffects) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier.fillMaxSize().hazeSource(state = hazeState)
+            }
+            Box(sourceModifier, content = background)
             content()
         }
     }

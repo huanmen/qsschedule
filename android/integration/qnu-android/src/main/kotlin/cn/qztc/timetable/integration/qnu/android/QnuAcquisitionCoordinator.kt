@@ -8,6 +8,7 @@ import cn.qztc.timetable.integration.qnu.QnuTimetableImporter
 enum class QnuAcquisitionFailure {
     FETCH_FAILED,
     INVALID_PAGE,
+    EMPTY_TIMETABLE,
 }
 
 sealed interface QnuAcquisitionResult {
@@ -37,7 +38,9 @@ class QnuAcquisitionCoordinator(private val fetcher: QnuPageFetcher) {
                 QnuPageKind.UNKNOWN -> QnuAcquisitionResult.Failed(QnuAcquisitionFailure.INVALID_PAGE)
                 QnuPageKind.TIMETABLE -> {
                     val imported = QnuTimetableImporter.import(fetched.bytes, semesterId)
-                    if (imported.hasErrors) {
+                    if (imported.diagnostics.any { it.code == "EMPTY_GRID" }) {
+                        QnuAcquisitionResult.Failed(QnuAcquisitionFailure.EMPTY_TIMETABLE)
+                    } else if (imported.hasErrors) {
                         QnuAcquisitionResult.Failed(QnuAcquisitionFailure.INVALID_PAGE)
                     } else {
                         QnuAcquisitionResult.Ready(imported)

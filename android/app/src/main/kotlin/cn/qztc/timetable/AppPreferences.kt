@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import cn.qztc.timetable.core.domain.model.HomePreference
 import cn.qztc.timetable.core.domain.model.HomeView
+import cn.qztc.timetable.core.domain.model.WeekendDisplayMode
 import cn.qztc.timetable.core.ui.theme.QztcThemeMode
 import cn.qztc.timetable.core.ui.background.BackgroundMotion
 import cn.qztc.timetable.core.ui.background.BackgroundSource
@@ -41,6 +42,7 @@ data class AppPreferences(
     val functionalBlur: Float = 13f,
     val contentAlpha: Float = .50f,
     val contentBlur: Float = 14f,
+    val weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.FOLD_EMPTY,
 ) {
     fun startDestination(): TopDestination = when (homePreference) {
         HomePreference.TODAY -> TopDestination.Today
@@ -78,6 +80,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
         val functionalBlur = floatPreferencesKey("glass_functional_blur")
         val contentAlpha = floatPreferencesKey("glass_content_alpha")
         val contentBlur = floatPreferencesKey("glass_content_blur")
+        val weekendDisplayMode = stringPreferencesKey("weekend_display_mode")
     }
 
     val preferences: Flow<AppPreferences> = dataStore.data
@@ -100,6 +103,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
                 functionalBlur = values[Keys.functionalBlur]?.coerceIn(0f, 30f) ?: 13f,
                 contentAlpha = values[Keys.contentAlpha]?.coerceIn(.20f, .95f) ?: .50f,
                 contentBlur = values[Keys.contentBlur]?.coerceIn(0f, 30f) ?: 14f,
+                weekendDisplayMode = values[Keys.weekendDisplayMode].toWeekendDisplayMode(),
             )
         }
 
@@ -160,6 +164,10 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.contentBlur] = value.coerceIn(0f, 30f) }
     }
 
+    suspend fun setWeekendDisplayMode(value: WeekendDisplayMode) {
+        dataStore.edit { it[Keys.weekendDisplayMode] = value.name.lowercase() }
+    }
+
     suspend fun resetGlassParameters() {
         dataStore.edit {
             it[Keys.functionalAlpha] = .45f
@@ -202,4 +210,10 @@ private fun String?.toGlassQuality(): GlassQuality = when (this) {
     "blur_tint" -> GlassQuality.BLUR_TINT
     "solid_surface" -> GlassQuality.SOLID_SURFACE
     else -> GlassQuality.FULL_LENS
+}
+
+private fun String?.toWeekendDisplayMode(): WeekendDisplayMode = when (this) {
+    "show_all" -> WeekendDisplayMode.SHOW_ALL
+    "hide_empty" -> WeekendDisplayMode.HIDE_EMPTY
+    else -> WeekendDisplayMode.FOLD_EMPTY
 }

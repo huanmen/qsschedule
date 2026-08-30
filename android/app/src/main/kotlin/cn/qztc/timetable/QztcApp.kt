@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +52,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.qztc.timetable.core.domain.model.HomeView
+import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
+import cn.qztc.timetable.core.domain.model.Semester
+import cn.qztc.timetable.core.data.db.TimetableDatabase
+import cn.qztc.timetable.core.data.repository.ImportOutcome
+import cn.qztc.timetable.core.data.repository.TimetableRepository
 import cn.qztc.timetable.background.BackgroundCropScreen
 import cn.qztc.timetable.background.BackgroundImageStore
 import cn.qztc.timetable.background.CropPosition
@@ -68,13 +75,20 @@ import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcTheme
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 import cn.qztc.timetable.feature.settings.MineScreen
+import cn.qztc.timetable.feature.settings.MineSemesterOption
 import cn.qztc.timetable.feature.settings.MineUiState
 import cn.qztc.timetable.feature.settings.PersonalizationScreen
 import cn.qztc.timetable.feature.timetable.DemoScheduleState
+import cn.qztc.timetable.feature.timetable.ImportedSchedule
 import cn.qztc.timetable.feature.timetable.ChangeCenterScreen
 import cn.qztc.timetable.feature.timetable.SyncCenterScreen
 import cn.qztc.timetable.feature.timetable.TodayScreen
 import cn.qztc.timetable.feature.timetable.WeekScreen
+import cn.qztc.timetable.qnu.QnuAccountSettingsScreen
+import cn.qztc.timetable.qnu.QnuCredentialStore
+import cn.qztc.timetable.qnu.QnuImportScreen
+import cn.qztc.timetable.qnu.QnuSemesterFactory
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 一级目的地。启动首页可配置为今日/周课表/记住上次（T2），“我的”不可为首页。 */
@@ -88,6 +102,9 @@ enum class TopDestination(val label: String, val icon: ImageVector) {
 fun QztcApp() {
     val context = LocalContext.current
     val preferencesStore = remember { AppPreferencesStore(context.qztcDataStore) }
+    val credentialStore = remember(context) { QnuCredentialStore(context) }
+    val timetableDatabase = remember(context) { TimetableDatabase.build(context) }
+    val timetableRepository = remember(timetableDatabase) { TimetableRepository(timetableDatabase) }
     val loadedPreferences by preferencesStore.preferences.collectAsStateWithLifecycle(
         initialValue = null,
     )
@@ -111,9 +128,15 @@ fun QztcApp() {
         val snackbarHostState = remember { SnackbarHostState() }
         val demoScheduleState = remember { DemoScheduleState() }
         var current by remember { mutableStateOf<TopDestination?>(null) }
+        var suspendVisualEffects by remember { mutableStateOf(false) }
+        var visualTransitionToken by remember { mutableIntStateOf(0) }
         var weekResetRequest by rememberSaveable { mutableStateOf(0) }
         var secondaryPage by rememberSaveable { mutableStateOf(SecondaryPage.NONE) }
+        var credentialRevision by rememberSaveable { mutableIntStateOf(0) }
         var cropImagePath by rememberSaveable { mutableStateOf<String?>(null) }
+        var importedSemesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
+        var activeSemesterId by rememberSaveable { mutableStateOf<String?>(null) }
+        val savedCredentials = remember(credentialStore, credentialRevision) { credentialStore.load() }
         val backgroundImageStore = remember(context) { BackgroundImageStore(context) }
         val photoPicker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
             if (uri != null) {
@@ -124,6 +147,21 @@ fun QztcApp() {
                     } catch (error: Exception) {
                         snackbarHostState.showSnackbar(error.message ?: "无法读取所选图片")
                     }
+                }
+            }
+        }
+
+        LaunchedEffect(timetableRepository) {
+            val settings = timetableRepository.settings()
+            val available = timetableRepository.semestersWithCourses()
+            importedSemesters = available
+            val semester = available.firstOrNull { it.id == settings.activeSemesterId }
+                ?: available.firstOrNull()
+            if (semester != null) {
+                demoScheduleState.loadImported(timetableRepository.importedSchedule(semester))
+                activeSemesterId = semester.id
+                if (settings.activeSemesterId != semester.id) {
+                    timetableRepository.updateSettings(settings.copy(activeSemesterId = semester.id))
                 }
             }
         }
@@ -140,6 +178,18 @@ fun QztcApp() {
             }
         }
 
+        LaunchedEffect(visualTransitionToken) {
+            if (visualTransitionToken == 0) return@LaunchedEffect
+            val token = visualTransitionToken
+            delay(260)
+            if (visualTransitionToken == token) suspendVisualEffects = false
+        }
+
+        val pauseVisualEffects = {
+            suspendVisualEffects = true
+            visualTransitionToken += 1
+        }
+
         val destination = current ?: TopDestination.Today
         val showingSecondaryPage = secondaryPage != SecondaryPage.NONE
         val glassSettings = LocalGlassSettings.current
@@ -150,19 +200,21 @@ fun QztcApp() {
                     PageBackground(
                         preferences = preferences,
                         darkTheme = darkTheme,
-                        reduceMotion = glassSettings.reduceMotion,
+                        reduceMotion = glassSettings.reduceMotion || suspendVisualEffects,
                     )
                 } else {
                     Box(Modifier.fillMaxSize().background(colors.solid2))
                 }
             },
-        ) {
+            suspendEffects = suspendVisualEffects,
+            content = {
             Scaffold(
                 containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     if (!showingSecondaryPage) {
                         GlassDock(destination) { dest ->
+                            pauseVisualEffects()
                             if (dest == TopDestination.Today) {
                                 demoScheduleState.selectedDay = demoScheduleState.scenario.weekday
                             }
@@ -260,6 +312,64 @@ fun QztcApp() {
                                 onBack = { secondaryPage = SecondaryPage.NONE },
                             )
 
+                            SecondaryPage.QNU_ACCOUNT -> QnuAccountSettingsScreen(
+                                initialCredentials = savedCredentials,
+                                onSave = { credentials ->
+                                    runCatching { credentialStore.save(credentials) }
+                                        .onSuccess {
+                                            credentialRevision += 1
+                                            scope.launch { snackbarHostState.showSnackbar("教务账号已加密保存") }
+                                        }
+                                        .onFailure { error ->
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(error.message ?: "教务账号保存失败")
+                                            }
+                                        }
+                                },
+                                onClear = {
+                                    credentialStore.clear()
+                                    credentialRevision += 1
+                                    scope.launch { snackbarHostState.showSnackbar("已清除保存的教务账号") }
+                                },
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                            )
+
+                            SecondaryPage.QNU_IMPORT -> QnuImportScreen(
+                                savedCredentials = savedCredentials,
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                                onImported = { candidate ->
+                                    scope.launch {
+                                        runCatching {
+                                            val semester = QnuSemesterFactory.from(candidate)
+                                            timetableRepository.upsertSemester(semester)
+                                            val outcome = timetableRepository.importCandidate(semester, candidate)
+                                            if (outcome !is ImportOutcome.Failed) {
+                                                val imported = timetableRepository.importedSchedule(semester)
+                                                if (imported.state.courses.isNotEmpty()) {
+                                                    demoScheduleState.loadImported(imported)
+                                                    activeSemesterId = semester.id
+                                                    importedSemesters = timetableRepository.semestersWithCourses()
+                                                    val settings = timetableRepository.settings()
+                                                    timetableRepository.updateSettings(
+                                                        settings.copy(activeSemesterId = semester.id),
+                                                    )
+                                                }
+                                            }
+                                            secondaryPage = SecondaryPage.NONE
+                                            val message = when (outcome) {
+                                                is ImportOutcome.Applied -> "已导入 ${candidate.state.courses.size} 门课程"
+                                                is ImportOutcome.NoChange -> "课表没有变化"
+                                                is ImportOutcome.Pending -> "发现课表变化，请确认后应用"
+                                                is ImportOutcome.Failed -> "课表解析失败，原课表未改变"
+                                            }
+                                            snackbarHostState.showSnackbar(message)
+                                        }.onFailure { error ->
+                                            snackbarHostState.showSnackbar(error.message ?: "课表导入失败，原课表未改变")
+                                        }
+                                    }
+                                },
+                            )
+
                             SecondaryPage.NONE -> Unit
                         }
                     } else {
@@ -273,6 +383,8 @@ fun QztcApp() {
                                 scheduleState = demoScheduleState,
                                 onOpenSync = { secondaryPage = SecondaryPage.SYNC_CENTER },
                                 resetToCurrentWeekRequest = weekResetRequest,
+                                weekendDisplayMode = preferences.weekendDisplayMode,
+                                onVisualTransition = pauseVisualEffects,
                                 onOpenDay = { day ->
                                     demoScheduleState.selectedDay = day
                                     current = TopDestination.Today
@@ -283,6 +395,7 @@ fun QztcApp() {
                                     homePreference = preferences.homePreference,
                                     themeMode = preferences.themeMode,
                                     syncEnabled = preferences.syncEnabled,
+                                    weekendDisplayMode = preferences.weekendDisplayMode,
                                     pendingChanges = demoScheduleState.pending.size,
                                     backgroundLabel = when {
                                         preferences.backgroundMotion == BackgroundMotion.OFF -> "已关闭"
@@ -290,12 +403,25 @@ fun QztcApp() {
                                         else -> "内置场景"
                                     },
                                     glassLabel = "功能 ${(preferences.functionalAlpha * 100).toInt()}% · 内容 ${(preferences.contentAlpha * 100).toInt()}%",
+                                    eduAccountConfigured = savedCredentials != null,
+                                    activeSemesterId = activeSemesterId,
+                                    activeSemesterLabel = importedSemesters
+                                        .firstOrNull { it.id == activeSemesterId }?.name ?: "尚未导入",
+                                    activeSemesterStartDateLabel = importedSemesters
+                                        .firstOrNull { it.id == activeSemesterId }
+                                        ?.startDate
+                                        ?.let { "${it.year}年${it.monthValue}月${it.dayOfMonth}日" }
+                                        ?: "未设置",
+                                    semesters = importedSemesters.map { MineSemesterOption(it.id, it.name) },
                                 ),
                                 onHomePreferenceChange = { value ->
                                     scope.launch { preferencesStore.setHomePreference(value) }
                                 },
                                 onThemeModeChange = { value ->
                                     scope.launch { preferencesStore.setThemeMode(value) }
+                                },
+                                onWeekendDisplayModeChange = { value ->
+                                    scope.launch { preferencesStore.setWeekendDisplayMode(value) }
                                 },
                                 onPersonalizationClick = {
                                     secondaryPage = SecondaryPage.PERSONALIZATION
@@ -304,6 +430,24 @@ fun QztcApp() {
                                 onSyncCenterClick = { secondaryPage = SecondaryPage.SYNC_CENTER },
                                 onSyncEnabledChange = { value ->
                                     scope.launch { preferencesStore.setSyncEnabled(value) }
+                                },
+                                onEduAccountClick = { secondaryPage = SecondaryPage.QNU_ACCOUNT },
+                                onEduImportClick = { secondaryPage = SecondaryPage.QNU_IMPORT },
+                                onSemesterSelect = { semesterId ->
+                                    scope.launch {
+                                        runCatching {
+                                            val semester = checkNotNull(timetableRepository.semester(semesterId))
+                                            demoScheduleState.loadImported(timetableRepository.importedSchedule(semester))
+                                            activeSemesterId = semester.id
+                                            val settings = timetableRepository.settings()
+                                            timetableRepository.updateSettings(
+                                                settings.copy(activeSemesterId = semester.id),
+                                            )
+                                            snackbarHostState.showSnackbar("已切换到 ${semester.name}")
+                                        }.onFailure { error ->
+                                            snackbarHostState.showSnackbar(error.message ?: "切换学期失败")
+                                        }
+                                    }
                                 },
                                 onPlaceholderClick = { label ->
                                     scope.launch { snackbarHostState.showSnackbar("${label}将在后续任务接入") }
@@ -314,10 +458,29 @@ fun QztcApp() {
                 }
             }
         }
+        )
     }
 }
 
-private enum class SecondaryPage { NONE, PERSONALIZATION, BACKGROUND_CROP, CHANGE_CENTER, SYNC_CENTER }
+private enum class SecondaryPage {
+    NONE,
+    PERSONALIZATION,
+    BACKGROUND_CROP,
+    CHANGE_CENTER,
+    SYNC_CENTER,
+    QNU_ACCOUNT,
+    QNU_IMPORT,
+}
+
+private suspend fun TimetableRepository.importedSchedule(semester: Semester): ImportedSchedule =
+    ImportedSchedule(
+        semester = semester,
+        periods = periodScheme(semester.id)?.periods ?: QnuPeriodDefaults.periods(),
+        state = state(semester.id),
+    )
+
+private suspend fun TimetableRepository.semestersWithCourses(): List<Semester> =
+    semesters().filter { state(it.id).courses.isNotEmpty() }
 
 @Composable
 private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Unit) {
@@ -328,7 +491,7 @@ private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Un
         shape = RoundedCornerShape(24.dp),
         pressGlint = true,
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(68.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(62.dp)) {
             val itemWidth = maxWidth / TopDestination.entries.size
             val selectedPosition by animateFloatAsState(
                 targetValue = selected.ordinal.toFloat(),
@@ -337,8 +500,8 @@ private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Un
             )
             Box(
                 Modifier
-                    .offset(x = itemWidth * selectedPosition + 8.dp, y = 7.dp)
-                    .size(itemWidth - 16.dp, 54.dp)
+                    .offset(x = itemWidth * selectedPosition + 8.dp, y = 5.dp)
+                    .size(itemWidth - 16.dp, 52.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(colors.accentSoft)
                     .border(1.dp, colors.accentSoftBorder, RoundedCornerShape(18.dp)),
@@ -352,19 +515,19 @@ private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Un
                             .clickable { onSelect(destination) }
                             .pressable(),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                destination.icon,
-                                contentDescription = destination.label,
-                                tint = if (destination == selected) colors.accentDeep else colors.mut,
-                                modifier = Modifier.size(23.dp),
-                            )
-                        }
+                        Icon(
+                            destination.icon,
+                            contentDescription = destination.label,
+                            tint = if (destination == selected) colors.accentDeep else colors.mut,
+                            modifier = Modifier.size(28.dp),
+                        )
                         Text(
                             destination.label,
                             style = QztcTypography.meta,
                             color = if (destination == selected) colors.ink else colors.mut,
+                            modifier = Modifier.padding(top = 1.dp),
                         )
                     }
                 }

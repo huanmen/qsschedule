@@ -51,7 +51,10 @@ object QnuTimetableParser {
         val changeDetails = parseChangeDetails(document, diagnostics)
 
         if (gridEntries.isEmpty()) {
-            diagnostics += ImportDiagnostic.warning("EMPTY_GRID", "主网格中未找到任何课程记录")
+            diagnostics += ImportDiagnostic.error(
+                "EMPTY_GRID",
+                "主网格中未找到任何课程记录；为避免误清空现有课表，本次导入已拒绝",
+            )
         }
 
         return QnuParsedPage(

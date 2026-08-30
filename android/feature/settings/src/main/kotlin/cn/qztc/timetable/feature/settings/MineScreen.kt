@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.domain.model.HomePreference
+import cn.qztc.timetable.core.domain.model.WeekendDisplayMode
 import cn.qztc.timetable.core.ui.background.BackgroundMotion
 import cn.qztc.timetable.core.ui.background.BackgroundSource
 import cn.qztc.timetable.core.ui.glass.GlassQuality
@@ -68,7 +70,15 @@ data class MineUiState(
     val pendingChanges: Int = 0,
     val backgroundLabel: String = "内置场景",
     val glassLabel: String = "功能 45% · 内容 50%",
+    val weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.FOLD_EMPTY,
+    val eduAccountConfigured: Boolean = false,
+    val activeSemesterId: String? = null,
+    val activeSemesterLabel: String = "尚未导入",
+    val activeSemesterStartDateLabel: String = "未设置",
+    val semesters: List<MineSemesterOption> = emptyList(),
 )
+
+data class MineSemesterOption(val id: String, val label: String)
 
 private data class SettingItem(
     val title: String,
@@ -86,15 +96,21 @@ fun MineScreen(
     modifier: Modifier = Modifier,
     onHomePreferenceChange: (HomePreference) -> Unit,
     onThemeModeChange: (QztcThemeMode) -> Unit,
+    onWeekendDisplayModeChange: (WeekendDisplayMode) -> Unit,
     onPersonalizationClick: () -> Unit,
     onChangeCenterClick: () -> Unit,
     onSyncCenterClick: () -> Unit,
     onSyncEnabledChange: (Boolean) -> Unit,
+    onEduAccountClick: () -> Unit,
+    onEduImportClick: () -> Unit,
+    onSemesterSelect: (String) -> Unit,
     onPlaceholderClick: (String) -> Unit,
 ) {
     val colors = LocalQztcColors.current
     var homeSheetOpen by remember { mutableStateOf(false) }
     var themeSheetOpen by remember { mutableStateOf(false) }
+    var weekendSheetOpen by remember { mutableStateOf(false) }
+    var semesterSheetOpen by remember { mutableStateOf(false) }
 
     val homeLabel = when (state.homePreference) {
         HomePreference.TODAY -> "今日"
@@ -106,14 +122,40 @@ fun MineScreen(
         QztcThemeMode.LIGHT -> "浅色"
         QztcThemeMode.DARK -> "深色"
     }
+    val weekendLabel = when (state.weekendDisplayMode) {
+        WeekendDisplayMode.SHOW_ALL -> "始终显示"
+        WeekendDisplayMode.FOLD_EMPTY -> "无课时收窄"
+        WeekendDisplayMode.HIDE_EMPTY -> "无课时隐藏"
+    }
 
     val groups = listOf(
         "学期" to listOf(
-            SettingItem("当前学期", "当前学期与周次计算", Icons.Outlined.CalendarMonth, value = "2026-2027-1", onClick = { onPlaceholderClick("学期设置") }),
-            SettingItem("开学日期", "用于计算当前周次", Icons.Outlined.Schedule, value = "2026年8月17日", onClick = { onPlaceholderClick("开学日期") }),
+            SettingItem(
+                "当前学期",
+                "切换已导入的课表",
+                Icons.Outlined.CalendarMonth,
+                value = state.activeSemesterLabel,
+                onClick = {
+                    if (state.semesters.isEmpty()) onEduImportClick() else semesterSheetOpen = true
+                },
+            ),
+            SettingItem(
+                "开学日期",
+                "用于计算当前周次",
+                Icons.Outlined.Schedule,
+                value = state.activeSemesterStartDateLabel,
+                onClick = { onPlaceholderClick("开学日期") },
+            ),
         ),
         "导入与同步" to listOf(
-            SettingItem("教务导入", "打开泉师教务页面导入课表", Icons.Outlined.ImportExport, onClick = { onPlaceholderClick("教务导入") }),
+            SettingItem(
+                "教务账号",
+                "用于登录页自动填充",
+                Icons.Outlined.Lock,
+                value = if (state.eduAccountConfigured) "已加密保存" else "未保存",
+                onClick = onEduAccountClick,
+            ),
+            SettingItem("教务导入", "打开泉师教务页面导入课表", Icons.Outlined.ImportExport, onClick = onEduImportClick),
             SettingItem(
                 "自动同步",
                 "定期检查课表是否有变化",
@@ -133,6 +175,9 @@ fun MineScreen(
         "作息与提醒" to listOf(
             SettingItem("节次与作息", "设置每天的上课时间", Icons.Outlined.Schedule, onClick = { onPlaceholderClick("节次与作息") }),
             SettingItem("提醒设置", "默认提前 15 分钟提醒", Icons.Outlined.Notifications, value = "15 分钟", onClick = { onPlaceholderClick("提醒设置") }),
+        ),
+        "课表显示" to listOf(
+            SettingItem("周末列显示", "周六、周日无课时的显示方式", Icons.Outlined.CalendarMonth, value = weekendLabel, onClick = { weekendSheetOpen = true }),
         ),
         "个性化" to listOf(
             SettingItem("首页视图", "启动时先打开的页面", Icons.Outlined.CalendarMonth, value = homeLabel, onClick = { homeSheetOpen = true }),
@@ -197,6 +242,36 @@ fun MineScreen(
                 onThemeModeChange(value)
             },
             onDismiss = { themeSheetOpen = false },
+        )
+    }
+
+    if (weekendSheetOpen) {
+        ChoiceSheet(
+            title = "周末列显示",
+            options = listOf(
+                WeekendDisplayMode.SHOW_ALL to "始终显示",
+                WeekendDisplayMode.FOLD_EMPTY to "无课时收窄",
+                WeekendDisplayMode.HIDE_EMPTY to "无课时隐藏",
+            ),
+            selected = state.weekendDisplayMode,
+            onSelect = { value ->
+                weekendSheetOpen = false
+                onWeekendDisplayModeChange(value)
+            },
+            onDismiss = { weekendSheetOpen = false },
+        )
+    }
+
+    if (semesterSheetOpen && state.semesters.isNotEmpty()) {
+        ChoiceSheet(
+            title = "切换查看学期",
+            options = state.semesters.map { it.id to it.label },
+            selected = state.activeSemesterId.orEmpty(),
+            onSelect = { semesterId ->
+                semesterSheetOpen = false
+                onSemesterSelect(semesterId)
+            },
+            onDismiss = { semesterSheetOpen = false },
         )
     }
 }

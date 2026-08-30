@@ -1,5 +1,14 @@
 package cn.qztc.timetable.feature.timetable
 
+import cn.qztc.timetable.core.domain.model.Course
+import cn.qztc.timetable.core.domain.model.CourseMeeting
+import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
+import cn.qztc.timetable.core.domain.model.Semester
+import cn.qztc.timetable.core.domain.model.SourceType
+import cn.qztc.timetable.core.domain.model.Term
+import cn.qztc.timetable.core.domain.model.WeekRule
+import cn.qztc.timetable.core.domain.schedule.TimetableState
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,6 +17,13 @@ class DemoTimetableRepositoryTest {
     @Test
     fun `week two friday has four course blocks before applying changes`() {
         assertEquals(4, DemoTimetableRepository.occurrences(2).count { it.weekday == 5 })
+    }
+
+    @Test
+    fun `week three includes a weekend sample to validate full seven column layout`() {
+        val weekend = DemoTimetableRepository.occurrences(3).filter { it.weekday >= 6 }
+        assertEquals(1, weekend.size)
+        assertEquals("weekend-demo", weekend.single().course.id)
     }
 
     @Test
@@ -51,5 +67,43 @@ class DemoTimetableRepositoryTest {
         assertEquals("刚刚 · 发现 2 项待处理变化", state.syncResult)
         assertEquals(null, state.syncPhase)
         assertEquals(2, state.pending.size)
+    }
+
+    @Test
+    fun `imported qnu periods keep real times while mapping afternoon to prototype slots`() {
+        val course = Course(
+            id = "real-course",
+            semesterId = "real-semester",
+            sourceType = SourceType.QNU_EDU,
+            sourceKey = "real-course",
+            name = "真实课程",
+        )
+        val meeting = CourseMeeting(
+            id = "real-meeting",
+            courseId = course.id,
+            weekday = 1,
+            periodStart = 7,
+            periodEnd = 8,
+            weekRule = WeekRule.of(listOf(1)),
+            teacher = "老师",
+            room = "教室",
+            sourceType = SourceType.QNU_EDU,
+        )
+        val state = DemoScheduleState()
+        state.loadImported(
+            ImportedSchedule(
+                semester = Semester("real-semester", "真实学期", 2026, Term.AUTUMN, LocalDate.of(2026, 8, 17)),
+                periods = QnuPeriodDefaults.periods(),
+                state = TimetableState(listOf(course), listOf(meeting)),
+            ),
+        )
+
+        val occurrence = state.occurrences(1).single()
+        assertEquals(7, occurrence.periodStart)
+        assertEquals(8, occurrence.periodEnd)
+        assertEquals(5, occurrence.layoutPeriodStart)
+        assertEquals(6, occurrence.layoutPeriodEnd)
+        assertEquals(7, state.periodFor(5).no)
+        assertEquals("12:20", state.actualPeriodFor(5).startTime.toString())
     }
 }

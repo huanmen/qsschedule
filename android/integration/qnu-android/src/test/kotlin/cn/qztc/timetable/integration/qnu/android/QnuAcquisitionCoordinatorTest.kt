@@ -53,6 +53,24 @@ class QnuAcquisitionCoordinatorTest {
     }
 
     @Test
+    fun `empty semester is reported separately without clearing data`() = runTest {
+        val emptySemester = """
+            <html><head><meta charset="GBK"></head><body>
+            <div id="title">2026 秋 学生课表</div>
+            <table id="timetable"><tr><th></th><th>周一</th></tr></table>
+            </body></html>
+        """.trimIndent().toByteArray(charset("GBK"))
+        val coordinator = QnuAcquisitionCoordinator {
+            QnuFetchResult.Page(emptySemester, "text/html; charset=GBK")
+        }
+
+        assertEquals(
+            QnuAcquisitionResult.Failed(QnuAcquisitionFailure.EMPTY_TIMETABLE),
+            coordinator.acquire(session, "qnu-2026-autumn"),
+        )
+    }
+
+    @Test
     fun `session string never exposes URL or cookie`() {
         val rendered = session.toString()
         assertEquals("QnuSessionSnapshot(redacted)", rendered)

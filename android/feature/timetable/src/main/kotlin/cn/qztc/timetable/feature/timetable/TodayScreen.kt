@@ -106,7 +106,7 @@ fun TodayScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
-    val week = 2
+    val week = scheduleState.currentWeek
     val todayDay = scheduleState.scenario.weekday
     val viewedDay = scheduleState.selectedDay
     var dateSheetOpen by remember { mutableStateOf(false) }
@@ -117,8 +117,11 @@ fun TodayScreen(
     val listState = rememberLazyListState()
     val isToday = viewedDay == todayDay
     val now = scheduleState.scenario.time
-    val occurrences = DemoTimetableRepository.occurrences(week, scheduleState.applied.toSet())
-        .filter { it.weekday == viewedDay && !it.ghost }
+    val appliedChanges = scheduleState.applied.toSet()
+    val occurrences = remember(week, viewedDay, appliedChanges, scheduleState.importedSchedule) {
+        scheduleState.occurrences(week, appliedChanges)
+            .filter { it.weekday == viewedDay && !it.ghost }
+    }
 
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
@@ -148,6 +151,7 @@ fun TodayScreen(
     ) {
         TodayTopBar(
             week = week,
+            dateFor = scheduleState::dateFor,
             viewedDay = viewedDay,
             isToday = isToday,
             pendingCount = scheduleState.pending.size,
@@ -164,8 +168,8 @@ fun TodayScreen(
             contentPadding = PaddingValues(bottom = QztcSpacing.xxl),
             verticalArrangement = Arrangement.spacedBy(QztcSpacing.md),
         ) {
-            item { FocusCard(occurrences = occurrences, now = now, isToday = isToday) }
-            if (isToday && occurrences.isNotEmpty()) item { DayProgress(occurrences, now) }
+            item { FocusCard(occurrences = occurrences, now = now, isToday = isToday, periodFor = scheduleState::actualPeriodFor) }
+            if (isToday && occurrences.isNotEmpty()) item { DayProgress(occurrences, now, scheduleState::actualPeriodFor) }
             if (occurrences.isNotEmpty()) {
                 item {
                     Text(
@@ -179,7 +183,8 @@ fun TodayScreen(
                     Column(Modifier.padding(horizontal = QztcSpacing.lg)) {
                         CourseRow(
                             occurrence = occurrence,
-                            status = occurrence.statusAt(if (isToday) now else LocalTime.MIN),
+                            status = occurrence.statusAt(if (isToday) now else LocalTime.MIN, scheduleState::actualPeriodFor),
+                            periodFor = scheduleState::actualPeriodFor,
                             selected = courseMenu.selectedId == occurrence.id,
                             onTap = { fraction -> courseMenu = courseMenu.tap(occurrence.id, fraction) },
                             onOpenMenu = { courseMenu = courseMenu.open(occurrence.id) },
@@ -212,6 +217,9 @@ fun TodayScreen(
             week = week,
             selectedDay = viewedDay,
             appliedChanges = scheduleState.applied.toSet(),
+            semesterLabel = scheduleState.importedSchedule?.semester?.name ?: DemoTimetableRepository.semesterId,
+            dateFor = scheduleState::dateFor,
+            occurrencesFor = { selectedWeek, changes -> scheduleState.occurrences(selectedWeek, changes) },
             onSelect = { scheduleState.selectedDay = it; dateSheetOpen = false },
             onDismiss = { dateSheetOpen = false },
         )
@@ -227,6 +235,7 @@ fun TodayScreen(
 @Composable
 private fun TodayTopBar(
     week: Int,
+    dateFor: (Int, Int) -> java.time.LocalDate,
     viewedDay: Int,
     isToday: Boolean,
     pendingCount: Int,
@@ -235,7 +244,7 @@ private fun TodayTopBar(
     onDateClick: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
-    val date = DemoTimetableRepository.dateFor(week, viewedDay)
+    val date = dateFor(week, viewedDay)
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
     GlassSurface(
         role = GlassRole.FUNCTIONAL,
@@ -296,18 +305,23 @@ private fun TopActionButton(
 }
 
 @Composable
-private fun FocusCard(occurrences: List<DemoOccurrence>, now: LocalTime, isToday: Boolean) {
+private fun FocusCard(
+    occurrences: List<DemoOccurrence>,
+    now: LocalTime,
+    isToday: Boolean,
+    periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
+) {
     val colors = LocalQztcColors.current
     val active = occurrences.filterNot { it.cancelled }
-    val current = active.firstOrNull { it.statusAt(now) == OccurrenceStatus.CURRENT }
-    val next = active.firstOrNull { it.statusAt(now) == OccurrenceStatus.UPCOMING }
+    val current = active.firstOrNull { it.statusAt(now, periodFor) == OccurrenceStatus.CURRENT }
+    val next = active.firstOrNull { it.statusAt(now, periodFor) == OccurrenceStatus.UPCOMING }
     val focus = if (isToday) current ?: next else active.firstOrNull()
     val state = when {
         active.isEmpty() -> FocusState.NO_CLASS
         !isToday -> FocusState.PREVIEW
         current != null -> FocusState.IN_CLASS
         next == null -> FocusState.AFTER_LAST
-        active.any { it.statusAt(now) == OccurrenceStatus.ENDED } -> FocusState.BETWEEN
+        active.any { it.statusAt(now, periodFor) == OccurrenceStatus.ENDED } -> FocusState.BETWEEN
         else -> FocusState.BEFORE
     }
 
@@ -319,8 +333,8 @@ private fun FocusCard(occurrences: List<DemoOccurrence>, now: LocalTime, isToday
                 Text("下一次上课：下周一 08:20 · 操作系统 · 慈山201", style = QztcTypography.meta, color = colors.mut)
             }
         } else {
-            val periodStart = DemoTimetableRepository.periodFor(focus.periodStart)
-            val periodEnd = DemoTimetableRepository.periodFor(focus.periodEnd)
+            val periodStart = periodFor(focus.periodStart)
+            val periodEnd = periodFor(focus.periodEnd)
             val label = when (state) {
                 FocusState.IN_CLASS -> "正在上课"
                 FocusState.BETWEEN -> "课间休息 · 下一节"
@@ -355,12 +369,16 @@ private fun FocusCard(occurrences: List<DemoOccurrence>, now: LocalTime, isToday
 }
 
 @Composable
-private fun DayProgress(occurrences: List<DemoOccurrence>, now: LocalTime) {
+private fun DayProgress(
+    occurrences: List<DemoOccurrence>,
+    now: LocalTime,
+    periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
+) {
     val colors = LocalQztcColors.current
     val status = when {
-        occurrences.any { it.statusAt(now) == OccurrenceStatus.CURRENT } -> "上课中"
-        occurrences.any { it.statusAt(now) == OccurrenceStatus.UPCOMING } && occurrences.any { it.statusAt(now) == OccurrenceStatus.ENDED } -> "课间休息"
-        occurrences.any { it.statusAt(now) == OccurrenceStatus.UPCOMING } -> "还没开始上课"
+        occurrences.any { it.statusAt(now, periodFor) == OccurrenceStatus.CURRENT } -> "上课中"
+        occurrences.any { it.statusAt(now, periodFor) == OccurrenceStatus.UPCOMING } && occurrences.any { it.statusAt(now, periodFor) == OccurrenceStatus.ENDED } -> "课间休息"
+        occurrences.any { it.statusAt(now, periodFor) == OccurrenceStatus.UPCOMING } -> "还没开始上课"
         else -> "今日课程已结束"
     }
     Column(Modifier.padding(horizontal = QztcSpacing.xl)) {
@@ -374,8 +392,8 @@ private fun DayProgress(occurrences: List<DemoOccurrence>, now: LocalTime) {
             val total = (end - start).toFloat()
             drawLine(colors.endSoft, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 5.dp.toPx(), StrokeCap.Round)
             occurrences.forEach { occurrence ->
-                val pStart = DemoTimetableRepository.periodFor(occurrence.periodStart).startTime.toMinutes()
-                val pEnd = DemoTimetableRepository.periodFor(occurrence.periodEnd).endTime.toMinutes()
+                val pStart = periodFor(occurrence.periodStart).startTime.toMinutes()
+                val pEnd = periodFor(occurrence.periodEnd).endTime.toMinutes()
                 val x1 = ((pStart - start) / total).coerceIn(0f, 1f) * size.width
                 val x2 = ((pEnd - start) / total).coerceIn(0f, 1f) * size.width
                 drawLine(CoursePalette[occurrence.paletteIndex].bar.copy(alpha = if (occurrence.cancelled) .25f else .85f), Offset(x1, size.height / 2), Offset(x2, size.height / 2), 5.dp.toPx(), StrokeCap.Round)
@@ -391,6 +409,7 @@ private fun DayProgress(occurrences: List<DemoOccurrence>, now: LocalTime) {
 private fun CourseRow(
     occurrence: DemoOccurrence,
     status: OccurrenceStatus,
+    periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
     selected: Boolean,
     onTap: (Float) -> Unit,
     onOpenMenu: () -> Unit,
@@ -446,7 +465,7 @@ private fun CourseRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(QztcSpacing.md),
             ) {
-                val period = DemoTimetableRepository.periodFor(occurrence.periodStart)
+                val period = periodFor(occurrence.periodStart)
                 Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(period.startTime.format(timeFormatter), style = QztcTypography.meta, color = colors.ink)
                     Text("${occurrence.periodStart}-${occurrence.periodEnd}节", style = QztcTypography.compact, color = colors.mut)
@@ -625,14 +644,23 @@ private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateChoiceSheet(week: Int, selectedDay: Int, appliedChanges: Set<String>, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun DateChoiceSheet(
+    week: Int,
+    selectedDay: Int,
+    appliedChanges: Set<String>,
+    semesterLabel: String,
+    dateFor: (Int, Int) -> java.time.LocalDate,
+    occurrencesFor: (Int, Set<String>) -> List<DemoOccurrence>,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val names = listOf("一", "二", "三", "四", "五", "六", "日")
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
-            Text("选择日期 · 第${week}周 · ${DemoTimetableRepository.semesterId}", style = QztcTypography.pageTitle, modifier = Modifier.padding(horizontal = QztcSpacing.xxl, vertical = QztcSpacing.sm))
+            Text("选择日期 · 第${week}周 · $semesterLabel", style = QztcTypography.pageTitle, modifier = Modifier.padding(horizontal = QztcSpacing.xxl, vertical = QztcSpacing.sm))
             (1..7).forEach { day ->
-                val date = DemoTimetableRepository.dateFor(week, day)
-                val count = DemoTimetableRepository.occurrences(week, appliedChanges).count { it.weekday == day && !it.ghost }
+                val date = dateFor(week, day)
+                val count = occurrencesFor(week, appliedChanges).count { it.weekday == day && !it.ghost }
                 ChoiceRow("周${names[day - 1]} · ${date.monthValue}月${date.dayOfMonth}日", if (count == 0) "无课" else "$count 节课", selectedDay == day) { onSelect(day) }
             }
         }
@@ -662,10 +690,13 @@ private fun ChoiceRow(title: String, value: String, selected: Boolean, onClick: 
     }
 }
 
-private fun DemoOccurrence.statusAt(now: LocalTime): OccurrenceStatus {
+private fun DemoOccurrence.statusAt(
+    now: LocalTime,
+    periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
+): OccurrenceStatus {
     if (cancelled) return OccurrenceStatus.CANCELLED
-    val start = DemoTimetableRepository.periodFor(periodStart).startTime
-    val end = DemoTimetableRepository.periodFor(periodEnd).endTime
+    val start = periodFor(periodStart).startTime
+    val end = periodFor(periodEnd).endTime
     return when {
         !now.isBefore(end) -> OccurrenceStatus.ENDED
         !now.isBefore(start) -> OccurrenceStatus.CURRENT

@@ -88,8 +88,10 @@ internal fun WaterDropCourseMenu(
 
     if (height > 0.dp) {
         val liquid = CoursePalette[occurrence.paletteIndex].bar
-        val reveal = phase(progress.value, .54f, .86f)
-        val actions = phase(progress.value, .77f, 1f)
+        // These phase boundaries mirror the prototype: the menu begins to show as
+        // the drop spreads, then its actions settle in a short stagger.
+        val reveal = phase(progress.value, .54f, .80f)
+        val actions = phase(progress.value, .70f, .90f)
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -160,34 +162,36 @@ private fun DrawScope.drawLiquidDrop(
     liquidColor: Color,
 ) {
     val anchorX = size.width * anchorFraction.coerceIn(.12f, .88f)
-    val condense = phase(progress, 0f, .22f)
+    val appear = phase(progress, 0f, .22f)
     val fall = phase(progress, .20f, .54f)
     val spread = phase(progress, .54f, .86f)
+    val fade = phase(progress, .54f, .72f)
     val top = 2.dp.toPx()
     val floor = size.height - 11.dp.toPx()
     val centerY = top + (floor - top) * easeIn(fall)
-    val radius = 10.5.dp.toPx() * condense * (1f + .24f * fall)
-    if (radius > .5f && spread < .98f) {
+    val radius = 10.5.dp.toPx() * appear * (1f + .24f * fall)
+    if (radius > .5f && fade < 1f) {
         val stretchY = 1f + .38f * fall - .65f * spread
         val stretchX = 1f - .10f * fall + .88f * spread
         val rX = radius * stretchX
         val rY = radius * stretchY.coerceAtLeast(.35f)
         val drop = Path().apply {
-            moveTo(anchorX, centerY - rY * 1.36f)
-            cubicTo(anchorX - rX * .16f, centerY - rY, anchorX - rX, centerY - rY * .52f, anchorX - rX, centerY)
+            // A rounded diamond gives the drop the pointed top used by the prototype.
+            moveTo(anchorX, centerY - rY * 1.45f)
+            cubicTo(anchorX - rX * .12f, centerY - rY * 1.08f, anchorX - rX, centerY - rY * .52f, anchorX - rX, centerY)
             cubicTo(anchorX - rX, centerY + rY * .72f, anchorX - rX * .45f, centerY + rY, anchorX, centerY + rY)
             cubicTo(anchorX + rX * .45f, centerY + rY, anchorX + rX, centerY + rY * .72f, anchorX + rX, centerY)
-            cubicTo(anchorX + rX, centerY - rY * .52f, anchorX + rX * .16f, centerY - rY, anchorX, centerY - rY * 1.36f)
+            cubicTo(anchorX + rX, centerY - rY * .52f, anchorX + rX * .12f, centerY - rY * 1.08f, anchorX, centerY - rY * 1.45f)
             close()
         }
-        drawPath(drop, liquidColor.copy(alpha = liquidColor.alpha * (1f - spread)))
+        drawPath(drop, liquidColor.copy(alpha = liquidColor.alpha * (1f - fade)))
     }
 
     if (spread > 0f) {
         val poolWidth = 26.dp.toPx() + (size.width - 30.dp.toPx()) * spread
         val poolHeight = 12.dp.toPx() + (size.height - 22.dp.toPx()) * spread
         drawRoundRect(
-            color = liquidColor.copy(alpha = .74f * (1f - phase(spread, .70f, 1f))),
+            color = liquidColor.copy(alpha = .80f),
             topLeft = androidx.compose.ui.geometry.Offset(anchorX - poolWidth / 2f, floor - poolHeight),
             size = androidx.compose.ui.geometry.Size(poolWidth, poolHeight),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()),

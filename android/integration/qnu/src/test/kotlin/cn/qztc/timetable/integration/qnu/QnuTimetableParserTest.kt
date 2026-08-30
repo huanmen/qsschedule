@@ -149,4 +149,22 @@ class QnuTimetableParserTest {
         assertTrue(result.diagnostics.any { it.code == "NO_TIMETABLE" })
         assertTrue(result.gridEntries.isEmpty())
     }
+
+    @Test
+    fun `empty timetable grid is rejected instead of clearing existing data`() {
+        val html = """
+            <html><head><meta charset="GBK"></head><body>
+            <div id="title">2026 秋 学生课表</div>
+            <table id="timetable"><tr><th></th><th>周一</th></tr></table>
+            </body></html>
+        """.trimIndent().toByteArray(charset("GBK"))
+
+        val result = QnuTimetableParser.parse(html)
+
+        assertTrue(
+            result.diagnostics.any {
+                it.code == "EMPTY_GRID" && it.severity == DiagnosticSeverity.ERROR
+            },
+        )
+    }
 }
