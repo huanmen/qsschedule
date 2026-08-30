@@ -25,9 +25,8 @@ references/ 保存历史研究、设计探索和代理协作资料。它们只�
 
 ## 构建
 
-    cd android
-    .\gradlew.bat test lint assembleDebug
+    powershell -ExecutionPolicy Bypass -File scripts/Verify-Android.ps1
 
-提交前也可执行：
+提交前也可单独执行仓库敏感信息检查：
 
     powershell -ExecutionPolicy Bypass -File scripts/Verify-Repository.ps1

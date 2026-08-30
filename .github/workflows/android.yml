@@ -21,10 +21,11 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - name: Check tracked files
-        working-directory: .
-        run: pwsh ./scripts/Verify-Repository.ps1
+        working-directory: ${{ github.workspace }}
+        shell: pwsh
+        run: ./scripts/Verify-Repository.ps1
       - name: Test, lint and assemble
-        run: ./gradlew test lint :app:assembleDebug --stacktrace
+        run: ./gradlew test lint :app:assembleDebug :app:assembleRelease --stacktrace
       - name: Upload verification reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -33,4 +34,5 @@ jobs:
           path: |
             android/**/build/reports/
             android/**/build/test-results/
+            android/**/build/outputs/apk/release/*.apk
           if-no-files-found: ignore

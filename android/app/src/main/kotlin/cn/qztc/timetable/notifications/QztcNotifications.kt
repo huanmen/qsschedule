@@ -20,7 +20,6 @@ object QztcNotifications {
     private const val CHANGE_CHANNEL = "schedule_changes"
 
     fun ensureChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(REMINDER_CHANNEL, "上课提醒", NotificationManager.IMPORTANCE_DEFAULT),
@@ -35,10 +34,8 @@ object QztcNotifications {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     fun notifyCourseReminder(context: Context, title: String, detail: String, notificationId: Int) {
-        if (!canPost(context)) return
         ensureChannels(context)
-        NotificationManagerCompat.from(context).notify(
-            notificationId,
+        post(context, notificationId,
             builder(context, REMINDER_CHANNEL)
                 .setContentTitle("即将上课：$title")
                 .setContentText(detail)
@@ -48,17 +45,28 @@ object QztcNotifications {
     }
 
     fun notifyScheduleChange(context: Context, count: Int, notificationId: Int) {
-        if (!canPost(context)) return
         ensureChannels(context)
         val text = "检测到 $count 项课表变化，原课表已保留，请打开 App 查看并决定是否采用。"
-        NotificationManagerCompat.from(context).notify(
-            notificationId,
+        post(context, notificationId,
             builder(context, CHANGE_CHANNEL)
                 .setContentTitle("发现课表变化")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .build(),
         )
+    }
+
+    /** Permission can be revoked between the check and notify; keep notifications optional. */
+    private fun post(context: Context, notificationId: Int, notification: android.app.Notification) {
+        if (!canPost(context)) return
+        try {
+            NotificationManagerCompat.from(context).notify(
+                notificationId,
+                notification,
+            )
+        } catch (_: SecurityException) {
+            // A permission change can race this call. The in-app state remains authoritative.
+        }
     }
 
     private fun builder(context: Context, channelId: String): NotificationCompat.Builder =

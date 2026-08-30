@@ -4,12 +4,12 @@
 
 ## 当前内容
 
-- app/：应用入口，当前没有完整产品页面；
+- app/：可运行的 Compose 应用入口，包含今日、周课表、我的、导入、同步、变化、提醒、快照和导出流程；
 - core/domain/：课程、课次、周次和变化等领域基础；
 - core/data/：Room 数据基础与仓储测试；
 - integration/qnu/：泉师页面导入、解析和脱敏 fixture；
 - integration/qnu-android/：Android 侧课表地址校验、WebView 会话读取、HTTPS 获取和页面状态识别；
-- core/ui/、feature/：后续实现可以使用的工程边界，是否保留或调整由实现方根据职责决定。
+- core/ui/、feature/：共享视觉基础与课程、设置功能模块。
 
 当前目录不是最终页面实现，也不规定后续视觉或液态玻璃技术。产品目标以 ../docs/产品规划.md 为准，研究和设计探索见 ../references/。
 
@@ -20,7 +20,7 @@
 前置条件：JDK 17 或更高版本，以及 Android SDK Platform 34 / Build Tools 34.0.0。
 
     cd android
-    .\gradlew.bat test lint assembleDebug
+    .\gradlew.bat test lint :app:assembleDebug :app:assembleRelease
 
 ## 安全边界
 

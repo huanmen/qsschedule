@@ -18,6 +18,13 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildTypes {
+        release {
+            // Release verification is intentionally unsigned; signing stays outside the repository.
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures {
         compose = true
     }

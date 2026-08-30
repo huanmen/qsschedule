@@ -1,6 +1,7 @@
 package cn.qztc.timetable.qnu
 
 import android.graphics.Bitmap
+import android.annotation.SuppressLint
 import android.content.pm.ApplicationInfo
 import android.net.http.SslError
 import android.webkit.CookieManager
@@ -77,6 +78,7 @@ import org.json.JSONObject
  * 仅用于后续受限同步，绝不写入数据库、日志或导出文件。
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun QnuImportScreen(
     savedCredentials: QnuSavedCredentials?,

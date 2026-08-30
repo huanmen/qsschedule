@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
 failed=0
 
-if git ls-files | grep -Eiq '(^|/)(local\.properties|.*\.(apk|aab|jks|keystore|p12|mht|mhtml)|1\.txt)$'; then
+if git ls-files | grep -Eiq '(^|/)(local\.properties|.*\.(apk|aab|jks|keystore|p12|pem|der|mht|mhtml)|1\.txt|google-services\.json)$'; then
   echo 'Tracked files include a local, credential, capture, signing, or build artifact.' >&2
-  git ls-files | grep -Ei '(^|/)(local\.properties|.*\.(apk|aab|jks|keystore|p12|mht|mhtml)|1\.txt)$' >&2 || true
+  git ls-files | grep -Ei '(^|/)(local\.properties|.*\.(apk|aab|jks|keystore|p12|pem|der|mht|mhtml)|1\.txt|google-services\.json)$' >&2 || true
   failed=1
 fi
 

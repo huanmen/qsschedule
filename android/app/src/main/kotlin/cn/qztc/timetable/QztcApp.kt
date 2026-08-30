@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.qztc.timetable.core.domain.model.HomeView
 import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
@@ -144,7 +145,7 @@ fun QztcApp() {
         var current by remember { mutableStateOf<TopDestination?>(null) }
         var suspendVisualEffects by remember { mutableStateOf(false) }
         var visualTransitionToken by remember { mutableIntStateOf(0) }
-        var weekResetRequest by rememberSaveable { mutableStateOf(0) }
+        var weekResetRequest by rememberSaveable { mutableIntStateOf(0) }
         var secondaryPage by rememberSaveable { mutableStateOf(SecondaryPage.NONE) }
         var credentialRevision by rememberSaveable { mutableIntStateOf(0) }
         var cropImagePath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -730,7 +731,12 @@ private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Un
             )
             Box(
                 Modifier
-                    .offset(x = itemWidth * selectedPosition + 8.dp, y = 5.dp)
+                    .offset {
+                        IntOffset(
+                            x = (itemWidth * selectedPosition + 8.dp).roundToPx(),
+                            y = 5.dp.roundToPx(),
+                        )
+                    }
                     .size(itemWidth - 16.dp, 52.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(colors.accentSoft)
