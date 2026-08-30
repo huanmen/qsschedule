@@ -67,6 +67,8 @@ data class MineUiState(
     val homePreference: HomePreference = HomePreference.TODAY,
     val themeMode: QztcThemeMode = QztcThemeMode.SYSTEM,
     val syncEnabled: Boolean = false,
+    val remindersEnabled: Boolean = true,
+    val reminderMinutes: Int = 15,
     val pendingChanges: Int = 0,
     val backgroundLabel: String = "内置场景",
     val glassLabel: String = "功能 45% · 内容 50%",
@@ -101,6 +103,9 @@ fun MineScreen(
     onChangeCenterClick: () -> Unit,
     onSyncCenterClick: () -> Unit,
     onSyncEnabledChange: (Boolean) -> Unit,
+    onReminderSettingsClick: () -> Unit,
+    onRemindersEnabledChange: (Boolean) -> Unit,
+    onReminderMinutesChange: (Int) -> Unit,
     onEduAccountClick: () -> Unit,
     onEduImportClick: () -> Unit,
     onSemesterSelect: (String) -> Unit,
@@ -111,6 +116,7 @@ fun MineScreen(
     var themeSheetOpen by remember { mutableStateOf(false) }
     var weekendSheetOpen by remember { mutableStateOf(false) }
     var semesterSheetOpen by remember { mutableStateOf(false) }
+    var reminderSheetOpen by remember { mutableStateOf(false) }
 
     val homeLabel = when (state.homePreference) {
         HomePreference.TODAY -> "今日"
@@ -126,6 +132,10 @@ fun MineScreen(
         WeekendDisplayMode.SHOW_ALL -> "始终显示"
         WeekendDisplayMode.FOLD_EMPTY -> "无课时收窄"
         WeekendDisplayMode.HIDE_EMPTY -> "无课时隐藏"
+    }
+    val reminderLabel = when {
+        !state.remindersEnabled || state.reminderMinutes == 0 -> "已关闭"
+        else -> "提前 ${state.reminderMinutes} 分钟"
     }
 
     val groups = listOf(
@@ -174,7 +184,18 @@ fun MineScreen(
         ),
         "作息与提醒" to listOf(
             SettingItem("节次与作息", "设置每天的上课时间", Icons.Outlined.Schedule, onClick = { onPlaceholderClick("节次与作息") }),
-            SettingItem("提醒设置", "默认提前 15 分钟提醒", Icons.Outlined.Notifications, value = "15 分钟", onClick = { onPlaceholderClick("提醒设置") }),
+            SettingItem(
+                "提醒设置",
+                "仅安排未来 7 天的本机提醒",
+                Icons.Outlined.Notifications,
+                value = reminderLabel,
+                switchValue = state.remindersEnabled,
+                onClick = {
+                    onReminderSettingsClick()
+                    reminderSheetOpen = true
+                },
+                onSwitch = onRemindersEnabledChange,
+            ),
         ),
         "课表显示" to listOf(
             SettingItem("周末列显示", "周六、周日无课时的显示方式", Icons.Outlined.CalendarMonth, value = weekendLabel, onClick = { weekendSheetOpen = true }),
@@ -272,6 +293,20 @@ fun MineScreen(
                 onSemesterSelect(semesterId)
             },
             onDismiss = { semesterSheetOpen = false },
+        )
+    }
+
+    if (reminderSheetOpen) {
+        ChoiceSheet(
+            title = "上课提醒",
+            options = listOf(5, 10, 15, 30, 60).map { it to "提前 $it 分钟" },
+            selected = state.reminderMinutes.takeIf { it > 0 } ?: 15,
+            onSelect = { minutes ->
+                reminderSheetOpen = false
+                onReminderMinutesChange(minutes)
+                if (!state.remindersEnabled) onRemindersEnabledChange(true)
+            },
+            onDismiss = { reminderSheetOpen = false },
         )
     }
 }

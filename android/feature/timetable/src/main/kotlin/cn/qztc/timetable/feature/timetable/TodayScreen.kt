@@ -103,6 +103,9 @@ fun TodayScreen(
     scheduleState: DemoScheduleState,
     onOpenSync: () -> Unit = {},
     onOpenChanges: () -> Unit = {},
+    reminderMinutes: Int = 15,
+    reminderOverrideFor: (String) -> Int? = { null },
+    onReminderOverrideChange: (String, Int?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
@@ -130,7 +133,11 @@ fun TodayScreen(
     }
 
     detailOccurrence?.let { occurrence ->
-        CourseDetailPage(occurrence = occurrence, onBack = { detailOccurrence = null })
+        CourseDetailPage(
+            occurrence = occurrence,
+            reminderLabel = occurrence.reminderLabel(reminderMinutes, reminderOverrideFor(occurrence.course.id)),
+            onBack = { detailOccurrence = null },
+        )
         return
     }
 
@@ -225,7 +232,16 @@ fun TodayScreen(
         )
     }
     reminderOccurrence?.let { occurrence ->
-        CourseReminderSheet(occurrence = occurrence, onDismiss = { reminderOccurrence = null })
+        CourseReminderSheet(
+            occurrence = occurrence,
+            globalMinutes = reminderMinutes,
+            overrideMinutes = reminderOverrideFor(occurrence.course.id),
+            onSelect = { minutes ->
+                onReminderOverrideChange(occurrence.course.id, minutes)
+                reminderOccurrence = null
+            },
+            onDismiss = { reminderOccurrence = null },
+        )
     }
     navigationOccurrence?.let { occurrence ->
         CourseNavigationSheet(occurrence = occurrence, onDismiss = { navigationOccurrence = null })
@@ -545,7 +561,11 @@ private fun CourseRow(
 }
 
 @Composable
-internal fun CourseDetailPage(occurrence: DemoOccurrence, onBack: () -> Unit) {
+internal fun CourseDetailPage(
+    occurrence: DemoOccurrence,
+    reminderLabel: String = "跟随全局 · 提前 15 分钟",
+    onBack: () -> Unit,
+) {
     val colors = LocalQztcColors.current
     val palette = CoursePalette[occurrence.paletteIndex]
     Column(Modifier.fillMaxSize()) {
@@ -567,7 +587,7 @@ internal fun CourseDetailPage(occurrence: DemoOccurrence, onBack: () -> Unit) {
                     DetailLine("时间", "周${listOf("一", "二", "三", "四", "五", "六", "日")[occurrence.weekday - 1]} · 第${occurrence.periodStart}-${occurrence.periodEnd}节")
                     DetailLine("教室", occurrence.room)
                     DetailLine("教师", occurrence.teacher)
-                    DetailLine("提醒", "跟随全局 · 提前 15 分钟")
+                    DetailLine("提醒", reminderLabel)
                 }
             }
         }
@@ -585,8 +605,14 @@ private fun DetailLine(label: String, value: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CourseReminderSheet(occurrence: DemoOccurrence, onDismiss: () -> Unit) {
-    var selected by remember(occurrence.id) { mutableStateOf(15) }
+private fun CourseReminderSheet(
+    occurrence: DemoOccurrence,
+    globalMinutes: Int,
+    overrideMinutes: Int?,
+    onSelect: (Int?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember(occurrence.id, globalMinutes, overrideMinutes) { mutableStateOf(overrideMinutes ?: -1) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
             Row(Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -597,12 +623,19 @@ private fun CourseReminderSheet(occurrence: DemoOccurrence, onDismiss: () -> Uni
                     Text(occurrence.course.name, style = QztcTypography.meta)
                 }
             }
-            listOf(5, 10, 15, 30, 60, 0).forEach { minutes ->
+            listOf(-1, 5, 10, 15, 30, 60, 0).forEach { minutes ->
                 ChoiceRow(
-                    title = if (minutes == 0) "本课不提醒" else "提前 $minutes 分钟",
-                    value = if (minutes == 15) "全局默认" else "",
+                    title = when (minutes) {
+                        -1 -> "跟随全局"
+                        0 -> "本课不提醒"
+                        else -> "提前 $minutes 分钟"
+                    },
+                    value = if (minutes == -1) "当前：提前 $globalMinutes 分钟" else "",
                     selected = selected == minutes,
-                ) { selected = minutes; onDismiss() }
+                ) {
+                    selected = minutes
+                    onSelect(minutes.takeIf { it >= 0 })
+                }
             }
         }
     }
@@ -706,3 +739,9 @@ private fun DemoOccurrence.statusAt(
 
 private fun LocalTime.toMinutes(): Int = hour * 60 + minute
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+private fun DemoOccurrence.reminderLabel(globalMinutes: Int, overrideMinutes: Int?): String = when (overrideMinutes) {
+    null -> "跟随全局 · 提前 $globalMinutes 分钟"
+    0 -> "本课不提醒"
+    else -> "本课覆盖 · 提前 $overrideMinutes 分钟"
+}

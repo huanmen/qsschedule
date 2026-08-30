@@ -32,6 +32,10 @@ data class AppPreferences(
     val lastDestination: HomeView = HomeView.TODAY,
     val themeMode: QztcThemeMode = QztcThemeMode.SYSTEM,
     val syncEnabled: Boolean = false,
+    val remindersEnabled: Boolean = true,
+    val reminderMinutes: Int = 15,
+    /** Per-course override in minutes; zero means this course does not notify. */
+    val courseReminderOverrides: Map<String, Int> = emptyMap(),
     val backgroundSource: BackgroundSource = BackgroundSource.SCENE,
     val backgroundMotion: BackgroundMotion = BackgroundMotion.DYNAMIC,
     val backgroundImagePath: String? = null,
@@ -70,6 +74,9 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
         val lastDestination = stringPreferencesKey("last_destination")
         val themeMode = stringPreferencesKey("theme_mode")
         val syncEnabled = booleanPreferencesKey("sync_enabled")
+        val remindersEnabled = booleanPreferencesKey("reminders_enabled")
+        val reminderMinutes = androidx.datastore.preferences.core.intPreferencesKey("reminder_minutes")
+        val courseReminderOverrides = stringPreferencesKey("course_reminder_overrides")
         val backgroundSource = stringPreferencesKey("background_source")
         val backgroundMotion = stringPreferencesKey("background_motion")
         val backgroundImagePath = stringPreferencesKey("background_image_path")
@@ -93,6 +100,9 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
                 lastDestination = values[Keys.lastDestination].toHomeView(),
                 themeMode = values[Keys.themeMode].toThemeMode(),
                 syncEnabled = values[Keys.syncEnabled] ?: false,
+                remindersEnabled = values[Keys.remindersEnabled] ?: true,
+                reminderMinutes = (values[Keys.reminderMinutes] ?: 15).coerceIn(0, 60),
+                courseReminderOverrides = values[Keys.courseReminderOverrides].toCourseReminderOverrides(),
                 backgroundSource = values[Keys.backgroundSource].toBackgroundSource(),
                 backgroundMotion = values[Keys.backgroundMotion].toBackgroundMotion(),
                 backgroundImagePath = values[Keys.backgroundImagePath],
@@ -122,6 +132,23 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setSyncEnabled(value: Boolean) {
         dataStore.edit { it[Keys.syncEnabled] = value }
+    }
+
+    suspend fun setRemindersEnabled(value: Boolean) {
+        dataStore.edit { it[Keys.remindersEnabled] = value }
+    }
+
+    suspend fun setReminderMinutes(value: Int) {
+        dataStore.edit { it[Keys.reminderMinutes] = value.coerceIn(0, 60) }
+    }
+
+    suspend fun setCourseReminderOverride(courseId: String, minutes: Int?) {
+        if (courseId.isBlank()) return
+        dataStore.edit { values ->
+            val overrides = values[Keys.courseReminderOverrides].toCourseReminderOverrides().toMutableMap()
+            if (minutes == null) overrides.remove(courseId) else overrides[courseId] = minutes.coerceIn(0, 60)
+            values[Keys.courseReminderOverrides] = overrides.toCourseReminderOverrideText()
+        }
     }
 
     suspend fun setBackgroundSource(value: BackgroundSource) {
@@ -217,3 +244,21 @@ private fun String?.toWeekendDisplayMode(): WeekendDisplayMode = when (this) {
     "hide_empty" -> WeekendDisplayMode.HIDE_EMPTY
     else -> WeekendDisplayMode.FOLD_EMPTY
 }
+
+private fun String?.toCourseReminderOverrides(): Map<String, Int> =
+    this.orEmpty()
+        .lineSequence()
+        .mapNotNull { line ->
+            val divider = line.lastIndexOf('\t')
+            if (divider <= 0) return@mapNotNull null
+            val courseId = line.take(divider)
+            val minutes = line.drop(divider + 1).toIntOrNull()?.takeIf { it in 0..60 } ?: return@mapNotNull null
+            courseId to minutes
+        }
+        .toMap()
+
+private fun Map<String, Int>.toCourseReminderOverrideText(): String =
+    entries
+        .filter { (courseId, minutes) -> courseId.isNotBlank() && minutes in 0..60 && '\t' !in courseId && '\n' !in courseId }
+        .sortedBy { it.key }
+        .joinToString("\n") { "${it.key}\t${it.value}" }

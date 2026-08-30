@@ -28,6 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +63,9 @@ import cn.qztc.timetable.integration.qnu.android.QnuSessionCaptureResult
 import cn.qztc.timetable.integration.qnu.android.QnuSessionSnapshot
 import cn.qztc.timetable.integration.qnu.android.QnuSessionStore
 import cn.qztc.timetable.integration.qnu.android.QnuWebSessionCapture
+import cn.qztc.timetable.snapshot.SnapshotStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import org.json.JSONTokener
@@ -68,7 +73,8 @@ import org.json.JSONObject
 
 /**
  * 前台教务登录与首次导入页面。WebView 只负责学校网页交互，解析和持久化由原生层完成。
- * 页面外跳被限制在泉师教务和统一身份认证域名内，Cookie 只在本次导入链路的内存中传递。
+ * 页面外跳被限制在泉师教务和统一身份认证域名内。用户已授权的课表 Cookie 可加密保留在本机，
+ * 仅用于后续受限同步，绝不写入数据库、日志或导出文件。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,10 +90,12 @@ fun QnuImportScreen(
     val capture = remember { QnuWebSessionCapture() }
     val sessionStore = remember(context) { QnuSessionStore(context) }
     val coordinator = remember { QnuAcquisitionCoordinator(HttpsQnuPageFetcher()) }
+    val snapshotStore = remember(context) { SnapshotStore(context) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var currentUrl by remember { mutableStateOf(QnuEndpointPolicy.INITIAL_WEBVIEW_URL) }
     var status by remember { mutableStateOf("正在打开泉师教务系统…") }
     var sessionToAcquire by remember { mutableStateOf<QnuSessionSnapshot?>(null) }
+    var capturedSession by remember { mutableStateOf<QnuSessionSnapshot?>(null) }
     var importStarted by remember { mutableStateOf(false) }
     var semesterCatalog by remember { mutableStateOf<QnuSchoolSemesterCatalog?>(null) }
     var selectedSemester by remember { mutableStateOf<QnuSchoolSemester?>(null) }
@@ -167,6 +175,36 @@ fun QnuImportScreen(
                 enabled = !importStarted && semesterCatalog != null,
             ) {
                 Icon(Icons.Outlined.CalendarMonth, contentDescription = "选择导入学期", tint = colors.ink)
+            }
+            IconButton(
+                onClick = {
+                    val view = webView ?: return@IconButton
+                    if (!QnuEndpointPolicy.isTimetableUrl(currentUrl) || view.width <= 0 || view.height <= 0) {
+                        status = "请先打开个人课表页面再截图"
+                        return@IconButton
+                    }
+                    val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                    view.draw(android.graphics.Canvas(bitmap))
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) { snapshotStore.saveWebPage(bitmap) }
+                        }.onSuccess {
+                            status = "已保存当前教务课表截图"
+                        }.onFailure { error ->
+                            bitmap.recycle()
+                            status = error.message ?: "截图保存失败"
+                        }
+                    }
+                },
+                enabled = !importStarted && QnuEndpointPolicy.isTimetableUrl(currentUrl),
+            ) {
+                Icon(Icons.Outlined.CameraAlt, contentDescription = "保存教务课表截图", tint = colors.ink)
+            }
+            IconButton(
+                onClick = { sessionToAcquire = capturedSession },
+                enabled = !importStarted && capturedSession != null,
+            ) {
+                Icon(Icons.Outlined.FileDownload, contentDescription = "导入当前课表", tint = colors.ink)
             }
             IconButton(
                 onClick = { webView?.reload() },
@@ -282,13 +320,13 @@ fun QnuImportScreen(
                                         }
                                     }
                                     QnuEndpointPolicy.isTimetableUrl(url) -> {
-                                        status = "已到达个人课表页面，准备导入…"
-                                        if (!importStarted) {
+                                        if (!importStarted && capturedSession == null) {
                                             when (val result = capture.capture(url)) {
                                                 is QnuSessionCaptureResult.Captured -> {
                                                     runCatching { sessionStore.save(result.session) }
                                                         .onFailure { status = "无法安全保存本次教务会话，请重新登录后再试" }
-                                                    sessionToAcquire = result.session
+                                                    capturedSession = result.session
+                                                    status = "已到达个人课表，可先保存截图，再点右上角导入"
                                                 }
                                                 QnuSessionCaptureResult.NoActiveSession -> status = "未找到登录会话，请重新登录"
                                                 QnuSessionCaptureResult.RejectedUrl -> status = "当前页面地址不受信任"
@@ -340,6 +378,7 @@ fun QnuImportScreen(
                     pendingSemester = semester
                     selectedSemester = semester
                     importStarted = false
+                    capturedSession = null
                     status = "正在查询 ${semester.label}…"
                     webView?.loadUrl(selectionUrl)
                 }

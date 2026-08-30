@@ -12,11 +12,14 @@ import androidx.work.Constraints
 import androidx.work.OneTimeWorkRequestBuilder
 import cn.qztc.timetable.core.data.db.TimetableDatabase
 import cn.qztc.timetable.core.data.repository.TimetableRepository
+import cn.qztc.timetable.core.data.repository.ImportOutcome
 import cn.qztc.timetable.integration.qnu.android.HttpsQnuPageFetcher
 import cn.qztc.timetable.integration.qnu.android.QnuAcquisitionCoordinator
 import cn.qztc.timetable.integration.qnu.android.QnuAcquisitionFailure
 import cn.qztc.timetable.integration.qnu.android.QnuAcquisitionResult
 import cn.qztc.timetable.integration.qnu.android.QnuSessionStore
+import cn.qztc.timetable.notifications.QztcNotifications
+import cn.qztc.timetable.snapshot.SnapshotStore
 import java.util.concurrent.TimeUnit
 
 /** Performs a background comparison only while a previously authorized session remains valid. */
@@ -35,7 +38,17 @@ class QnuSyncWorker(
             val session = sessionStore.load() ?: return Result.success()
             return when (val result = QnuAcquisitionCoordinator(HttpsQnuPageFetcher()).acquire(session, semesterId)) {
                 is QnuAcquisitionResult.Ready -> {
-                    repository.importCandidate(semester, result.timetable)
+                    when (val outcome = repository.importCandidate(semester, result.timetable)) {
+                        is ImportOutcome.Pending -> {
+                            SnapshotStore(applicationContext).saveChangePreview(outcome.changeSetId, outcome.diff)
+                            QztcNotifications.notifyScheduleChange(
+                                applicationContext,
+                                outcome.diff.addedCount + outcome.diff.changedCount + outcome.diff.removedCount,
+                                outcome.changeSetId.hashCode(),
+                            )
+                        }
+                        else -> Unit
+                    }
                     Result.success()
                 }
                 QnuAcquisitionResult.ReauthenticationRequired -> {

@@ -1,11 +1,13 @@
 package cn.qztc.timetable
 
 import android.app.ActivityManager
+import android.Manifest
 import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -64,6 +66,7 @@ import cn.qztc.timetable.background.BackgroundCropScreen
 import cn.qztc.timetable.background.BackgroundImageStore
 import cn.qztc.timetable.background.CropPosition
 import cn.qztc.timetable.background.PageBackground
+import cn.qztc.timetable.export.ScheduleExportStore
 import cn.qztc.timetable.core.ui.background.BackgroundMotion
 import cn.qztc.timetable.core.ui.background.BackgroundSource
 import cn.qztc.timetable.core.ui.glass.GlassBackdropHost
@@ -91,9 +94,16 @@ import cn.qztc.timetable.qnu.QnuAccountSettingsScreen
 import cn.qztc.timetable.qnu.QnuCredentialStore
 import cn.qztc.timetable.qnu.QnuImportScreen
 import cn.qztc.timetable.qnu.QnuSemesterFactory
+import cn.qztc.timetable.reminder.CourseReminderScheduler
+import cn.qztc.timetable.notifications.QztcNotifications
+import cn.qztc.timetable.snapshot.SnapshotGalleryScreen
+import cn.qztc.timetable.snapshot.SnapshotRecord
+import cn.qztc.timetable.snapshot.SnapshotStore
 import cn.qztc.timetable.sync.QnuSyncScheduler
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 一级目的地。启动首页可配置为今日/周课表/记住上次（T2），“我的”不可为首页。 */
 enum class TopDestination(val label: String, val icon: ImageVector) {
@@ -142,8 +152,16 @@ fun QztcApp() {
         var activeSemesterId by rememberSaveable { mutableStateOf<String?>(null) }
         var changeSets by remember { mutableStateOf<List<ChangeSetRecord>>(emptyList()) }
         var syncRuns by remember { mutableStateOf<List<SyncRunEntity>>(emptyList()) }
+        var snapshots by remember { mutableStateOf<List<SnapshotRecord>>(emptyList()) }
         val savedCredentials = remember(credentialStore, credentialRevision) { credentialStore.load() }
         val backgroundImageStore = remember(context) { BackgroundImageStore(context) }
+        val snapshotStore = remember(context) { SnapshotStore(context) }
+        val exportStore = remember(context) { ScheduleExportStore(context) }
+        val notificationPermission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+            scope.launch {
+                snackbarHostState.showSnackbar(if (granted) "已允许通知提醒" else "未允许通知，课表仍会在 App 内保留")
+            }
+        }
         val photoPicker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
             if (uri != null) {
                 scope.launch {
@@ -167,11 +185,23 @@ fun QztcApp() {
             }
         }
 
+        fun refreshSnapshots() {
+            snapshots = snapshotStore.records()
+        }
+
         suspend fun refreshSchedule(semesterId: String) {
             val semester = checkNotNull(timetableRepository.semester(semesterId))
-            demoScheduleState.loadImported(timetableRepository.importedSchedule(semester))
+            val imported = timetableRepository.importedSchedule(semester)
+            demoScheduleState.loadImported(imported)
             activeSemesterId = semester.id
             refreshSyncState(semester.id)
+            CourseReminderScheduler.reschedule(
+                context = context,
+                schedule = imported,
+                enabled = preferences.remindersEnabled,
+                minutesBefore = preferences.reminderMinutes,
+                courseOverrides = preferences.courseReminderOverrides,
+            )
         }
 
         LaunchedEffect(timetableRepository) {
@@ -190,6 +220,25 @@ fun QztcApp() {
 
         LaunchedEffect(preferences.syncEnabled) {
             if (preferences.syncEnabled) QnuSyncScheduler.schedule(context) else QnuSyncScheduler.cancel(context)
+        }
+
+        LaunchedEffect(context) {
+            QztcNotifications.ensureChannels(context)
+        }
+
+        LaunchedEffect(
+            preferences.remindersEnabled,
+            preferences.reminderMinutes,
+            preferences.courseReminderOverrides,
+            activeSemesterId,
+        ) {
+            CourseReminderScheduler.reschedule(
+                context = context,
+                schedule = demoScheduleState.importedSchedule,
+                enabled = preferences.remindersEnabled,
+                minutesBefore = preferences.reminderMinutes,
+                courseOverrides = preferences.courseReminderOverrides,
+            )
         }
 
         LaunchedEffect(loadedPreferences) {
@@ -334,6 +383,8 @@ fun QztcApp() {
                                     scope.launch {
                                         try {
                                             timetableRepository.applyChangeSet(id)
+                                            snapshotStore.markChangeResolved(id)
+                                            refreshSnapshots()
                                             activeSemesterId?.let { refreshSchedule(it) }
                                             snackbarHostState.showSnackbar("已应用课表变化")
                                         } catch (error: Exception) {
@@ -345,6 +396,8 @@ fun QztcApp() {
                                     scope.launch {
                                         try {
                                             timetableRepository.ignoreChangeSet(id)
+                                            snapshotStore.markChangeResolved(id)
+                                            refreshSnapshots()
                                             refreshSyncState()
                                             snackbarHostState.showSnackbar("已忽略这次变化")
                                         } catch (error: Exception) {
@@ -356,10 +409,56 @@ fun QztcApp() {
                                     scope.launch {
                                         try {
                                             timetableRepository.revertChangeSet(id)
+                                            refreshSnapshots()
                                             activeSemesterId?.let { refreshSchedule(it) }
                                             snackbarHostState.showSnackbar("已恢复到变更前课表")
                                         } catch (error: Exception) {
                                             snackbarHostState.showSnackbar(error.message ?: "恢复变化失败")
+                                        }
+                                    }
+                                },
+                            )
+
+                            SecondaryPage.SNAPSHOTS -> SnapshotGalleryScreen(
+                                records = snapshots,
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                                onShare = { record -> snapshotStore.share(record) },
+                                onSave = { record ->
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { snapshotStore.saveToGallery(record) }
+                                        snackbarHostState.showSnackbar(
+                                            if (result.isSuccess) "已保存到相册" else result.exceptionOrNull()?.message ?: "保存到相册失败",
+                                        )
+                                    }
+                                },
+                                onDelete = { record ->
+                                    snapshotStore.remove(record)
+                                    refreshSnapshots()
+                                },
+                                hasSchedule = demoScheduleState.importedSchedule != null,
+                                onExportJson = {
+                                    demoScheduleState.importedSchedule?.let { schedule ->
+                                        scope.launch {
+                                            runCatching {
+                                                withContext(Dispatchers.IO) { exportStore.writeJson(schedule) }
+                                            }.onSuccess { file ->
+                                                exportStore.share(file, "application/json")
+                                            }.onFailure { error ->
+                                                snackbarHostState.showSnackbar(error.message ?: "导出 JSON 失败")
+                                            }
+                                        }
+                                    }
+                                },
+                                onExportIcs = {
+                                    demoScheduleState.importedSchedule?.let { schedule ->
+                                        scope.launch {
+                                            runCatching {
+                                                withContext(Dispatchers.IO) { exportStore.writeIcs(schedule) }
+                                            }.onSuccess { file ->
+                                                exportStore.share(file, "text/calendar")
+                                            }.onFailure { error ->
+                                                snackbarHostState.showSnackbar(error.message ?: "导出 ICS 失败")
+                                            }
                                         }
                                     }
                                 },
@@ -408,6 +507,17 @@ fun QztcApp() {
                                             val semester = QnuSemesterFactory.from(candidate)
                                             timetableRepository.upsertSemester(semester)
                                             val outcome = timetableRepository.importCandidate(semester, candidate)
+                                            if (outcome is ImportOutcome.Pending) {
+                                                withContext(Dispatchers.IO) {
+                                                    snapshotStore.saveChangePreview(outcome.changeSetId, outcome.diff)
+                                                }
+                                                QztcNotifications.notifyScheduleChange(
+                                                    context,
+                                                    outcome.diff.addedCount + outcome.diff.changedCount + outcome.diff.removedCount,
+                                                    outcome.changeSetId.hashCode(),
+                                                )
+                                                refreshSnapshots()
+                                            }
                                             if (outcome !is ImportOutcome.Failed) {
                                                 val imported = timetableRepository.importedSchedule(semester)
                                                 if (imported.state.courses.isNotEmpty()) {
@@ -442,6 +552,11 @@ fun QztcApp() {
                         when (destination) {
                             TopDestination.Today -> TodayScreen(
                                 scheduleState = demoScheduleState,
+                                reminderMinutes = preferences.reminderMinutes,
+                                reminderOverrideFor = { courseId -> preferences.courseReminderOverrides[courseId] },
+                                onReminderOverrideChange = { courseId, minutes ->
+                                    scope.launch { preferencesStore.setCourseReminderOverride(courseId, minutes) }
+                                },
                                 onOpenSync = {
                                     scope.launch {
                                         refreshSyncState()
@@ -476,6 +591,8 @@ fun QztcApp() {
                                     homePreference = preferences.homePreference,
                                     themeMode = preferences.themeMode,
                                     syncEnabled = preferences.syncEnabled,
+                                    remindersEnabled = preferences.remindersEnabled,
+                                    reminderMinutes = preferences.reminderMinutes,
                                     weekendDisplayMode = preferences.weekendDisplayMode,
                                     pendingChanges = changeSets.count { it.status == ChangeSetStatus.PENDING },
                                     backgroundLabel = when {
@@ -522,6 +639,23 @@ fun QztcApp() {
                                 onSyncEnabledChange = { value ->
                                     scope.launch { preferencesStore.setSyncEnabled(value) }
                                 },
+                                onReminderSettingsClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !QztcNotifications.canPost(context)) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
+                                onRemindersEnabledChange = { value ->
+                                    if (value && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !QztcNotifications.canPost(context)) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    scope.launch { preferencesStore.setRemindersEnabled(value) }
+                                },
+                                onReminderMinutesChange = { minutes ->
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !QztcNotifications.canPost(context)) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    scope.launch { preferencesStore.setReminderMinutes(minutes) }
+                                },
                                 onEduAccountClick = { secondaryPage = SecondaryPage.QNU_ACCOUNT },
                                 onEduImportClick = { secondaryPage = SecondaryPage.QNU_IMPORT },
                                 onSemesterSelect = { semesterId ->
@@ -540,7 +674,12 @@ fun QztcApp() {
                                     }
                                 },
                                 onPlaceholderClick = { label ->
-                                    scope.launch { snackbarHostState.showSnackbar("${label}将在后续任务接入") }
+                                    if (label == "数据与快照") {
+                                        refreshSnapshots()
+                                        secondaryPage = SecondaryPage.SNAPSHOTS
+                                    } else {
+                                        scope.launch { snackbarHostState.showSnackbar("${label}将在后续任务接入") }
+                                    }
                                 },
                             )
                         }
@@ -558,6 +697,7 @@ private enum class SecondaryPage {
     BACKGROUND_CROP,
     CHANGE_CENTER,
     SYNC_CENTER,
+    SNAPSHOTS,
     QNU_ACCOUNT,
     QNU_IMPORT,
 }
