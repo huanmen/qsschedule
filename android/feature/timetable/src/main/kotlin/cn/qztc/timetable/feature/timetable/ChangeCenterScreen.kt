@@ -1,13 +1,11 @@
 package cn.qztc.timetable.feature.timetable
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,48 +18,53 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import cn.qztc.timetable.core.data.repository.ChangeSetRecord
+import cn.qztc.timetable.core.data.repository.ChangeSetStatus
+import cn.qztc.timetable.core.domain.diff.MeetingChange
+import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
-import cn.qztc.timetable.core.ui.motion.pressable
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
-import cn.qztc.timetable.core.ui.theme.QztcCorners
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
-import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
-private data class ChangeConfirmation(val ids: List<String>, val apply: Boolean)
+private data class ChangeConfirmation(val id: String, val action: ChangeAction)
+private enum class ChangeAction { APPLY, IGNORE, REVERT }
 
 @Composable
 fun ChangeCenterScreen(
-    state: DemoScheduleState,
+    changeSets: List<ChangeSetRecord>,
     onBack: () -> Unit,
-    snackbarHostState: SnackbarHostState,
+    onApply: (String) -> Unit,
+    onIgnore: (String) -> Unit,
+    onRevert: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
+    val pending = changeSets.filter { it.status == ChangeSetStatus.PENDING }
+    // 首次导入的快照是空课表；它属于导入记录，不应提供一个会清空全部课程的“恢复”按钮。
+    val history = changeSets.filter { it.status != ChangeSetStatus.PENDING && !it.snapshot.isEmpty }
     var confirmation by remember { mutableStateOf<ChangeConfirmation?>(null) }
-    val scope = rememberCoroutineScope()
     Column(modifier.fillMaxSize().background(colors.appBg)) {
         Row(Modifier.fillMaxWidth().padding(QztcSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", tint = colors.ink) }
             Column(Modifier.weight(1f)) {
                 Text("变化中心", style = QztcTypography.pageTitle, color = colors.ink)
-                Text("逐项确认课表变化", style = QztcTypography.meta, color = colors.mut)
+                Text("确认后才会改动本机课表", style = QztcTypography.meta, color = colors.mut)
             }
             Icon(Icons.Outlined.History, "处理记录", tint = colors.mut, modifier = Modifier.padding(end = 16.dp))
         }
@@ -73,73 +76,60 @@ fun ChangeCenterScreen(
             item {
                 GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth()) {
                     Row(Modifier.fillMaxWidth().padding(QztcSpacing.lg), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Summary("待处理", state.pending.size.toString(), colors.warn)
-                        Summary("调课", state.pending.count { id -> DemoTimetableRepository.changes.first { it.id == id }.type == "调课" }.toString(), colors.accent)
-                        Summary("停课", state.pending.count { id -> DemoTimetableRepository.changes.first { it.id == id }.type == "停课" }.toString(), colors.mut)
+                        Summary("待处理", pending.size.toString(), colors.warn)
+                        Summary("改动", pending.sumOf { it.changedCount }.toString(), colors.accent)
+                        Summary("增减", pending.sumOf { it.addedCount + it.removedCount }.toString(), colors.mut)
                     }
                 }
             }
-            if (state.pending.isEmpty()) {
-                item {
-                    Text("没有待确认的变化", style = QztcTypography.courseTitle, color = colors.mut, modifier = Modifier.padding(vertical = 32.dp))
-                }
+            if (pending.isEmpty()) {
+                item { Text("没有待确认的变化", style = QztcTypography.courseTitle, color = colors.mut, modifier = Modifier.padding(vertical = 28.dp)) }
             } else {
-                items(state.pending.toList(), key = { it }) { id ->
-                    val change = DemoTimetableRepository.changes.first { it.id == id }
-                    GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(QztcSpacing.lg), verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(change.type, style = QztcTypography.meta, color = colors.warn)
-                                Text("  ${change.courseId}", style = QztcTypography.courseTitle, color = colors.ink, modifier = Modifier.weight(1f))
-                            }
-                            Text(change.before, style = QztcTypography.body, color = colors.mut, textDecoration = TextDecoration.LineThrough)
-                            Text(change.after, style = QztcTypography.body, color = colors.warn)
-                            Text(change.note, style = QztcTypography.meta, color = colors.mut)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
-                                OutlinedButton(onClick = { confirmation = ChangeConfirmation(listOf(id), false) }, modifier = Modifier.weight(1f)) { Text("忽略") }
-                                Button(onClick = { confirmation = ChangeConfirmation(listOf(id), true) }, modifier = Modifier.weight(1f)) { Text("应用") }
-                            }
-                        }
-                    }
+                items(pending, key = { it.id }) { record ->
+                    ChangeSetCard(
+                        record = record,
+                        onApply = { confirmation = ChangeConfirmation(record.id, ChangeAction.APPLY) },
+                        onIgnore = { confirmation = ChangeConfirmation(record.id, ChangeAction.IGNORE) },
+                    )
                 }
             }
-            if (state.pending.size > 1) {
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
-                        OutlinedButton(onClick = { confirmation = ChangeConfirmation(state.pending.toList(), false) }, modifier = Modifier.weight(1f)) { Text("全部忽略") }
-                        Button(onClick = { confirmation = ChangeConfirmation(state.pending.toList(), true) }, modifier = Modifier.weight(1f)) { Text("全部应用") }
-                    }
-                }
-            }
-            if (state.applied.isNotEmpty() || state.ignored.isNotEmpty()) {
-                item { Text("处理记录", style = QztcTypography.section, color = colors.mut, modifier = Modifier.padding(top = 16.dp)) }
-                items((state.applied + state.ignored).distinct(), key = { "history-$it" }) { id ->
-                    val change = DemoTimetableRepository.changes.first { it.id == id }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable {
-                        state.restorePending(listOf(id))
-                    }.pressable().padding(horizontal = QztcSpacing.lg), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Outlined.Undo, "撤销处理", tint = colors.mut)
-                        Text("${change.type} · ${if (id in state.applied) "已应用" else "已忽略"}", style = QztcTypography.body, color = colors.ink, modifier = Modifier.padding(start = 12.dp))
-                    }
+            if (history.isNotEmpty()) {
+                item { Text("处理记录", style = QztcTypography.section, color = colors.mut, modifier = Modifier.padding(top = 8.dp)) }
+                items(history, key = { "history-${it.id}" }) { record ->
+                    HistoryCard(
+                        record = record,
+                        onRevert = { confirmation = ChangeConfirmation(record.id, ChangeAction.REVERT) },
+                        onApplyAgain = { confirmation = ChangeConfirmation(record.id, ChangeAction.APPLY) },
+                    )
                 }
             }
         }
     }
     confirmation?.let { request ->
+        val copy = when (request.action) {
+            ChangeAction.APPLY -> "应用后，今日页和周课表会按变化后的安排显示。"
+            ChangeAction.IGNORE -> "忽略后会保留当前课表，之后仍可在处理记录中应用。"
+            ChangeAction.REVERT -> "恢复后会回到这次变更应用前的课表。"
+        }
         AlertDialog(
             onDismissRequest = { confirmation = null },
-            title = { Text(if (request.apply) "应用这些变化？" else "忽略这些变化？") },
-            text = { Text(if (request.apply) "应用后今日页和周课表会立即按变化后的安排显示。" else "忽略后保留当前课表，可在处理记录中撤销。") },
+            title = {
+                Text(
+                    when (request.action) {
+                        ChangeAction.APPLY -> "应用这次变化？"
+                        ChangeAction.IGNORE -> "忽略这次变化？"
+                        ChangeAction.REVERT -> "恢复变更前课表？"
+                    },
+                )
+            },
+            text = { Text(copy) },
             confirmButton = {
                 Button(onClick = {
-                    if (request.apply) {
-                        state.apply(request.ids)
-                        scope.launch {
-                            if (snackbarHostState.showSnackbar("已应用 ${request.ids.size} 项变化", "撤销") == SnackbarResult.ActionPerformed) {
-                                state.restorePending(request.ids)
-                            }
-                        }
-                    } else state.ignore(request.ids)
+                    when (request.action) {
+                        ChangeAction.APPLY -> onApply(request.id)
+                        ChangeAction.IGNORE -> onIgnore(request.id)
+                        ChangeAction.REVERT -> onRevert(request.id)
+                    }
                     confirmation = null
                 }) { Text("确认") }
             },
@@ -149,9 +139,97 @@ fun ChangeCenterScreen(
 }
 
 @Composable
+private fun ChangeSetCard(record: ChangeSetRecord, onApply: () -> Unit, onIgnore: () -> Unit) {
+    val colors = LocalQztcColors.current
+    GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(QztcSpacing.lg), verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+            Text("教务系统 · ${formatTime(record.createdAt)}", style = QztcTypography.meta, color = colors.mut)
+            DiffRows(record)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+                OutlinedButton(onClick = onIgnore, modifier = Modifier.weight(1f)) { Text("忽略") }
+                Button(onClick = onApply, modifier = Modifier.weight(1f)) { Text("应用") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryCard(record: ChangeSetRecord, onRevert: () -> Unit, onApplyAgain: () -> Unit) {
+    val colors = LocalQztcColors.current
+    GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(QztcSpacing.lg), verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+            Text("${record.statusLabel()} · ${formatTime(record.resolvedAt ?: record.createdAt)}", style = QztcTypography.courseTitle, color = colors.ink)
+            Text("${record.addedCount} 项新增 · ${record.changedCount} 项修改 · ${record.removedCount} 项移除", style = QztcTypography.meta, color = colors.mut)
+            when (record.status) {
+                ChangeSetStatus.APPLIED -> OutlinedButton(onClick = onRevert, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.AutoMirrored.Outlined.Undo, null)
+                    Text("恢复到变更前", modifier = Modifier.padding(start = 8.dp))
+                }
+                ChangeSetStatus.IGNORED -> Button(onClick = onApplyAgain, modifier = Modifier.fillMaxWidth()) { Text("重新应用") }
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiffRows(record: ChangeSetRecord) {
+    val colors = LocalQztcColors.current
+    val addedCourses = record.diff.addedCourses.associateBy { it.id }
+    record.diff.changedMeetings.forEach { change -> ChangedMeetingRow(change) }
+    record.diff.addedMeetings.forEach { meeting ->
+        Text("新增 · ${addedCourses[meeting.courseId]?.name ?: meeting.courseId}", style = QztcTypography.courseTitle, color = colors.ink)
+        Text(meeting.describe(), style = QztcTypography.body, color = colors.warn)
+    }
+    record.diff.removedMeetings.forEach { meeting ->
+        Text("取消原排课", style = QztcTypography.courseTitle, color = colors.ink)
+        Text(meeting.describe(), style = QztcTypography.body, color = colors.mut, textDecoration = TextDecoration.LineThrough)
+    }
+    if (record.diff.addedExceptions.isNotEmpty() || record.diff.removedExceptions.isNotEmpty()) {
+        Text("调停补课明细已变更", style = QztcTypography.body, color = colors.warn)
+    }
+    if (record.diff.changedMeetings.isEmpty() && record.diff.addedMeetings.isEmpty() && record.diff.removedMeetings.isEmpty() && record.diff.addedExceptions.isEmpty() && record.diff.removedExceptions.isEmpty()) {
+        Text("课程条目发生变化，请查看导入后的课表。", style = QztcTypography.body, color = colors.mut)
+    }
+}
+
+@Composable
+private fun ChangedMeetingRow(change: MeetingChange) {
+    val colors = LocalQztcColors.current
+    Text("课程安排更新", style = QztcTypography.courseTitle, color = colors.ink)
+    Text(change.old.describe(), style = QztcTypography.body, color = colors.mut, textDecoration = TextDecoration.LineThrough)
+    val fields = change.fields.joinToString("、") { "${it.field.label}：${it.oldValue.orEmpty()}→${it.newValue.orEmpty()}" }
+    Text("${change.new.describe()}${if (fields.isBlank()) "" else "\n$fields"}", style = QztcTypography.body, color = colors.warn)
+}
+
+private val cn.qztc.timetable.core.domain.model.MeetingField.label: String
+    get() = when (this) {
+        cn.qztc.timetable.core.domain.model.MeetingField.TEACHER -> "教师"
+        cn.qztc.timetable.core.domain.model.MeetingField.ROOM -> "教室"
+        cn.qztc.timetable.core.domain.model.MeetingField.WEEKS -> "周次"
+    }
+
+private fun CourseMeeting.describe(): String {
+    val day = listOf("", "周一", "周二", "周三", "周四", "周五", "周六", "周日").getOrElse(weekday) { "星期$weekday" }
+    return "$day 第${periodStart}-${periodEnd}节 · ${room ?: "教室待定"}${teacher?.let { " · $it" }.orEmpty()}"
+}
+
+private fun ChangeSetRecord.statusLabel(): String = when (status) {
+    ChangeSetStatus.APPLIED -> "已应用"
+    ChangeSetStatus.IGNORED -> "已忽略"
+    ChangeSetStatus.REVERTED -> "已恢复"
+    ChangeSetStatus.SUPERSEDED -> "已被新变化替代"
+    ChangeSetStatus.PENDING -> "待处理"
+}
+
+@Composable
 private fun Summary(label: String, value: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = QztcTypography.pageTitle, color = color)
         Text(label, style = QztcTypography.meta, color = LocalQztcColors.current.mut)
     }
 }
+
+private fun formatTime(epochMillis: Long): String = Instant.ofEpochMilli(epochMillis)
+    .atZone(ZoneId.systemDefault())
+    .format(DateTimeFormatter.ofPattern("M月d日 HH:mm"))

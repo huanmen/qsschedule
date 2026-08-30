@@ -59,6 +59,7 @@ import cn.qztc.timetable.integration.qnu.android.QnuAcquisitionResult
 import cn.qztc.timetable.integration.qnu.android.QnuEndpointPolicy
 import cn.qztc.timetable.integration.qnu.android.QnuSessionCaptureResult
 import cn.qztc.timetable.integration.qnu.android.QnuSessionSnapshot
+import cn.qztc.timetable.integration.qnu.android.QnuSessionStore
 import cn.qztc.timetable.integration.qnu.android.QnuWebSessionCapture
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,6 +82,7 @@ fun QnuImportScreen(
     val colors = LocalQztcColors.current
     val scope = rememberCoroutineScope()
     val capture = remember { QnuWebSessionCapture() }
+    val sessionStore = remember(context) { QnuSessionStore(context) }
     val coordinator = remember { QnuAcquisitionCoordinator(HttpsQnuPageFetcher()) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var currentUrl by remember { mutableStateOf(QnuEndpointPolicy.INITIAL_WEBVIEW_URL) }
@@ -283,7 +285,11 @@ fun QnuImportScreen(
                                         status = "已到达个人课表页面，准备导入…"
                                         if (!importStarted) {
                                             when (val result = capture.capture(url)) {
-                                                is QnuSessionCaptureResult.Captured -> sessionToAcquire = result.session
+                                                is QnuSessionCaptureResult.Captured -> {
+                                                    runCatching { sessionStore.save(result.session) }
+                                                        .onFailure { status = "无法安全保存本次教务会话，请重新登录后再试" }
+                                                    sessionToAcquire = result.session
+                                                }
                                                 QnuSessionCaptureResult.NoActiveSession -> status = "未找到登录会话，请重新登录"
                                                 QnuSessionCaptureResult.RejectedUrl -> status = "当前页面地址不受信任"
                                             }

@@ -55,6 +55,9 @@ import cn.qztc.timetable.core.domain.model.HomeView
 import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
 import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.data.db.TimetableDatabase
+import cn.qztc.timetable.core.data.db.SyncRunEntity
+import cn.qztc.timetable.core.data.repository.ChangeSetRecord
+import cn.qztc.timetable.core.data.repository.ChangeSetStatus
 import cn.qztc.timetable.core.data.repository.ImportOutcome
 import cn.qztc.timetable.core.data.repository.TimetableRepository
 import cn.qztc.timetable.background.BackgroundCropScreen
@@ -88,6 +91,7 @@ import cn.qztc.timetable.qnu.QnuAccountSettingsScreen
 import cn.qztc.timetable.qnu.QnuCredentialStore
 import cn.qztc.timetable.qnu.QnuImportScreen
 import cn.qztc.timetable.qnu.QnuSemesterFactory
+import cn.qztc.timetable.sync.QnuSyncScheduler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -136,6 +140,8 @@ fun QztcApp() {
         var cropImagePath by rememberSaveable { mutableStateOf<String?>(null) }
         var importedSemesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
         var activeSemesterId by rememberSaveable { mutableStateOf<String?>(null) }
+        var changeSets by remember { mutableStateOf<List<ChangeSetRecord>>(emptyList()) }
+        var syncRuns by remember { mutableStateOf<List<SyncRunEntity>>(emptyList()) }
         val savedCredentials = remember(credentialStore, credentialRevision) { credentialStore.load() }
         val backgroundImageStore = remember(context) { BackgroundImageStore(context) }
         val photoPicker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
@@ -151,6 +157,23 @@ fun QztcApp() {
             }
         }
 
+        suspend fun refreshSyncState(semesterId: String? = activeSemesterId) {
+            if (semesterId == null) {
+                changeSets = emptyList()
+                syncRuns = emptyList()
+            } else {
+                changeSets = timetableRepository.changeSets(semesterId)
+                syncRuns = timetableRepository.syncRuns(semesterId)
+            }
+        }
+
+        suspend fun refreshSchedule(semesterId: String) {
+            val semester = checkNotNull(timetableRepository.semester(semesterId))
+            demoScheduleState.loadImported(timetableRepository.importedSchedule(semester))
+            activeSemesterId = semester.id
+            refreshSyncState(semester.id)
+        }
+
         LaunchedEffect(timetableRepository) {
             val settings = timetableRepository.settings()
             val available = timetableRepository.semestersWithCourses()
@@ -158,12 +181,15 @@ fun QztcApp() {
             val semester = available.firstOrNull { it.id == settings.activeSemesterId }
                 ?: available.firstOrNull()
             if (semester != null) {
-                demoScheduleState.loadImported(timetableRepository.importedSchedule(semester))
-                activeSemesterId = semester.id
+                refreshSchedule(semester.id)
                 if (settings.activeSemesterId != semester.id) {
                     timetableRepository.updateSettings(settings.copy(activeSemesterId = semester.id))
                 }
             }
+        }
+
+        LaunchedEffect(preferences.syncEnabled) {
+            if (preferences.syncEnabled) QnuSyncScheduler.schedule(context) else QnuSyncScheduler.cancel(context)
         }
 
         LaunchedEffect(loadedPreferences) {
@@ -302,14 +328,53 @@ fun QztcApp() {
                             }
 
                             SecondaryPage.CHANGE_CENTER -> ChangeCenterScreen(
-                                state = demoScheduleState,
+                                changeSets = changeSets,
                                 onBack = { secondaryPage = SecondaryPage.NONE },
-                                snackbarHostState = snackbarHostState,
+                                onApply = { id ->
+                                    scope.launch {
+                                        try {
+                                            timetableRepository.applyChangeSet(id)
+                                            activeSemesterId?.let { refreshSchedule(it) }
+                                            snackbarHostState.showSnackbar("已应用课表变化")
+                                        } catch (error: Exception) {
+                                            snackbarHostState.showSnackbar(error.message ?: "应用变化失败")
+                                        }
+                                    }
+                                },
+                                onIgnore = { id ->
+                                    scope.launch {
+                                        try {
+                                            timetableRepository.ignoreChangeSet(id)
+                                            refreshSyncState()
+                                            snackbarHostState.showSnackbar("已忽略这次变化")
+                                        } catch (error: Exception) {
+                                            snackbarHostState.showSnackbar(error.message ?: "忽略变化失败")
+                                        }
+                                    }
+                                },
+                                onRevert = { id ->
+                                    scope.launch {
+                                        try {
+                                            timetableRepository.revertChangeSet(id)
+                                            activeSemesterId?.let { refreshSchedule(it) }
+                                            snackbarHostState.showSnackbar("已恢复到变更前课表")
+                                        } catch (error: Exception) {
+                                            snackbarHostState.showSnackbar(error.message ?: "恢复变化失败")
+                                        }
+                                    }
+                                },
                             )
 
                             SecondaryPage.SYNC_CENTER -> SyncCenterScreen(
-                                state = demoScheduleState,
+                                syncEnabled = preferences.syncEnabled,
+                                pendingCount = changeSets.count { it.status == ChangeSetStatus.PENDING },
+                                syncRuns = syncRuns,
                                 onBack = { secondaryPage = SecondaryPage.NONE },
+                                onOpenForegroundCheck = { secondaryPage = SecondaryPage.QNU_IMPORT },
+                                onRunBackgroundCheck = {
+                                    QnuSyncScheduler.runNow(context)
+                                    scope.launch { snackbarHostState.showSnackbar("已安排后台检查，完成后可重新打开此页查看记录") }
+                                },
                             )
 
                             SecondaryPage.QNU_ACCOUNT -> QnuAccountSettingsScreen(
@@ -346,13 +411,14 @@ fun QztcApp() {
                                             if (outcome !is ImportOutcome.Failed) {
                                                 val imported = timetableRepository.importedSchedule(semester)
                                                 if (imported.state.courses.isNotEmpty()) {
-                                                    demoScheduleState.loadImported(imported)
                                                     activeSemesterId = semester.id
+                                                    demoScheduleState.loadImported(imported)
                                                     importedSemesters = timetableRepository.semestersWithCourses()
                                                     val settings = timetableRepository.settings()
                                                     timetableRepository.updateSettings(
                                                         settings.copy(activeSemesterId = semester.id),
                                                     )
+                                                    refreshSyncState(semester.id)
                                                 }
                                             }
                                             secondaryPage = SecondaryPage.NONE
@@ -376,12 +442,27 @@ fun QztcApp() {
                         when (destination) {
                             TopDestination.Today -> TodayScreen(
                                 scheduleState = demoScheduleState,
-                                onOpenSync = { secondaryPage = SecondaryPage.SYNC_CENTER },
-                                onOpenChanges = { secondaryPage = SecondaryPage.CHANGE_CENTER },
+                                onOpenSync = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.SYNC_CENTER
+                                    }
+                                },
+                                onOpenChanges = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.CHANGE_CENTER
+                                    }
+                                },
                             )
                             TopDestination.Week -> WeekScreen(
                                 scheduleState = demoScheduleState,
-                                onOpenSync = { secondaryPage = SecondaryPage.SYNC_CENTER },
+                                onOpenSync = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.SYNC_CENTER
+                                    }
+                                },
                                 resetToCurrentWeekRequest = weekResetRequest,
                                 weekendDisplayMode = preferences.weekendDisplayMode,
                                 onVisualTransition = pauseVisualEffects,
@@ -396,7 +477,7 @@ fun QztcApp() {
                                     themeMode = preferences.themeMode,
                                     syncEnabled = preferences.syncEnabled,
                                     weekendDisplayMode = preferences.weekendDisplayMode,
-                                    pendingChanges = demoScheduleState.pending.size,
+                                    pendingChanges = changeSets.count { it.status == ChangeSetStatus.PENDING },
                                     backgroundLabel = when {
                                         preferences.backgroundMotion == BackgroundMotion.OFF -> "已关闭"
                                         preferences.backgroundSource == BackgroundSource.IMAGE -> "自定义图片"
@@ -426,8 +507,18 @@ fun QztcApp() {
                                 onPersonalizationClick = {
                                     secondaryPage = SecondaryPage.PERSONALIZATION
                                 },
-                                onChangeCenterClick = { secondaryPage = SecondaryPage.CHANGE_CENTER },
-                                onSyncCenterClick = { secondaryPage = SecondaryPage.SYNC_CENTER },
+                                onChangeCenterClick = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.CHANGE_CENTER
+                                    }
+                                },
+                                onSyncCenterClick = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.SYNC_CENTER
+                                    }
+                                },
                                 onSyncEnabledChange = { value ->
                                     scope.launch { preferencesStore.setSyncEnabled(value) }
                                 },
@@ -437,8 +528,7 @@ fun QztcApp() {
                                     scope.launch {
                                         runCatching {
                                             val semester = checkNotNull(timetableRepository.semester(semesterId))
-                                            demoScheduleState.loadImported(timetableRepository.importedSchedule(semester))
-                                            activeSemesterId = semester.id
+                                            refreshSchedule(semester.id)
                                             val settings = timetableRepository.settings()
                                             timetableRepository.updateSettings(
                                                 settings.copy(activeSemesterId = semester.id),
