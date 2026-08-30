@@ -28,6 +28,7 @@ include(
     ":core:data",
     ":core:ui",
     ":integration:qnu",
+    ":integration:qnu-android",
     ":feature:timetable",
     ":feature:settings",
 )

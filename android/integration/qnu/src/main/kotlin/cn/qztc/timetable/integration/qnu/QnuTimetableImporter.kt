@@ -307,7 +307,8 @@ object QnuTimetableImporter {
         fun courseId(name: String, sequence: String?): String {
             val key = Key(name, sequence)
             val code = codeByKey[key]
-            val id = "qnu:${code ?: name}#${sequence ?: "-"}"
+            val semesterPrefix = semesterId.takeIf(String::isNotBlank)?.let { "$it:" }.orEmpty()
+            val id = "qnu:$semesterPrefix${code ?: name}#${sequence ?: "-"}"
             courses.getOrPut(id) {
                 Course(
                     id = id,

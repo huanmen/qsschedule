@@ -1,31 +1,27 @@
 # Android 工程
 
-泉州师范学院课程表 Android 客户端的可编译工程骨架。工程采用 Kotlin、Jetpack Compose 和多模块结构，只建立开发边界，不实现业务页面、数据读写或教务系统接入。
+这是泉州师范学院课程表 App 的 Android Studio 工程入口，使用 Kotlin、Jetpack Compose 和 Gradle。工程可以直接在 Android Studio 中打开、运行和构建。
 
-## 模块
+## 当前内容
 
-- `app`：应用入口和后续功能装配位置；当前启动后不渲染业务内容。
-- `core:domain`：预留领域模型与用例边界。
-- `core:data`：预留本地数据、仓储和同步实现。
-- `core:ui`：预留主题、通用组件和动效基础设施。
-- `integration:qnu`：预留泉师教务系统适配实现。
-- `feature:timetable`：预留今日页、周课表和课程详情功能。
-- `feature:settings`：预留个人页与设置功能。
+- app/：可运行的 Compose 应用入口，包含今日、周课表、我的、导入、同步、变化、提醒、快照和导出流程；
+- core/domain/：课程、课次、周次和变化等领域基础；
+- core/data/：Room 数据基础与仓储测试；
+- integration/qnu/：泉师页面导入、解析和脱敏 fixture；
+- integration/qnu-android/：Android 侧课表地址校验、WebView 会话读取、HTTPS 获取和页面状态识别；
+- core/ui/、feature/：共享视觉基础与课程、设置功能模块。
+
+当前目录不是最终页面实现，也不规定后续视觉或液态玻璃技术。产品目标以 ../docs/产品规划.md 为准，研究和设计探索见 ../references/。
+
+教务获取链路已通过合成 Cookie、脱敏 GBK 页面和 Android 模拟器测试。真实登录、验证码、会话过期、后台调度和教务页面变化仍需在用户自己的账号与设备上验证；测试与日志不得保存真实凭据或完整个人课表。
 
 ## 本地构建
 
 前置条件：JDK 17 或更高版本，以及 Android SDK Platform 34 / Build Tools 34.0.0。
 
-```powershell
-cd android
-.\gradlew.bat test lint assembleDebug
-```
+    cd android
+    .\gradlew.bat test lint :app:assembleDebug :app:assembleRelease
 
-通常情况下，Debug APK 输出到 `app/build/outputs/apk/debug/app-debug.apk`。当 Windows 工程路径包含中文时，构建脚本会把生成物转移到 `%USERPROFILE%/.gradle/qztc-timetable-build/`，以避开 Java 测试进程的路径编码问题；Gradle 日志会显示实际输出位置。
+## 安全边界
 
-## 当前边界
-
-- 没有实现今日页、周课表、课程详情或个人页。
-- 没有领域模型、数据库、仓储、网络请求、教务解析和后台任务实现。
-- 没有加入演示数据、视觉主题或液态玻璃组件。
-- 业务实现应按仓库中的任务包逐项完成，每个任务独立验证和提交。
+不得把真实账号、密码、Cookie、Token、个人课表、签名文件、local.properties 或构建产物提交到仓库。

@@ -1,0 +1,773 @@
+package cn.qztc.timetable
+
+import android.app.ActivityManager
+import android.Manifest
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cn.qztc.timetable.core.domain.model.HomeView
+import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
+import cn.qztc.timetable.core.domain.model.Semester
+import cn.qztc.timetable.core.data.db.TimetableDatabase
+import cn.qztc.timetable.core.data.db.SyncRunEntity
+import cn.qztc.timetable.core.data.repository.ChangeSetRecord
+import cn.qztc.timetable.core.data.repository.ChangeSetStatus
+import cn.qztc.timetable.core.data.repository.ImportOutcome
+import cn.qztc.timetable.core.data.repository.TimetableRepository
+import cn.qztc.timetable.background.BackgroundCropScreen
+import cn.qztc.timetable.background.BackgroundImageStore
+import cn.qztc.timetable.background.CropPosition
+import cn.qztc.timetable.background.PageBackground
+import cn.qztc.timetable.export.ScheduleExportStore
+import cn.qztc.timetable.core.ui.background.BackgroundMotion
+import cn.qztc.timetable.core.ui.background.BackgroundSource
+import cn.qztc.timetable.core.ui.glass.GlassBackdropHost
+import cn.qztc.timetable.core.ui.glass.GlassQuality
+import cn.qztc.timetable.core.ui.glass.GlassRole
+import cn.qztc.timetable.core.ui.glass.GlassSurface
+import cn.qztc.timetable.core.ui.glass.LocalGlassSettings
+import cn.qztc.timetable.core.ui.motion.MotionSpec
+import cn.qztc.timetable.core.ui.motion.pressable
+import cn.qztc.timetable.core.ui.theme.QztcThemeMode
+import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcTheme
+import cn.qztc.timetable.core.ui.theme.QztcTypography
+import cn.qztc.timetable.feature.settings.MineScreen
+import cn.qztc.timetable.feature.settings.MineSemesterOption
+import cn.qztc.timetable.feature.settings.MineUiState
+import cn.qztc.timetable.feature.settings.PersonalizationScreen
+import cn.qztc.timetable.feature.timetable.DemoScheduleState
+import cn.qztc.timetable.feature.timetable.ImportedSchedule
+import cn.qztc.timetable.feature.timetable.ChangeCenterScreen
+import cn.qztc.timetable.feature.timetable.SyncCenterScreen
+import cn.qztc.timetable.feature.timetable.TodayScreen
+import cn.qztc.timetable.feature.timetable.WeekScreen
+import cn.qztc.timetable.qnu.QnuAccountSettingsScreen
+import cn.qztc.timetable.qnu.QnuCredentialStore
+import cn.qztc.timetable.qnu.QnuImportScreen
+import cn.qztc.timetable.qnu.QnuSemesterFactory
+import cn.qztc.timetable.reminder.CourseReminderScheduler
+import cn.qztc.timetable.notifications.QztcNotifications
+import cn.qztc.timetable.snapshot.SnapshotGalleryScreen
+import cn.qztc.timetable.snapshot.SnapshotRecord
+import cn.qztc.timetable.snapshot.SnapshotStore
+import cn.qztc.timetable.sync.QnuSyncScheduler
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 一级目的地。启动首页可配置为今日/周课表/记住上次（T2），“我的”不可为首页。 */
+enum class TopDestination(val label: String, val icon: ImageVector) {
+    Today("今日", Icons.Outlined.Schedule),
+    Week("周课表", Icons.Outlined.CalendarMonth),
+    Mine("我的", Icons.Outlined.Person),
+}
+
+@Composable
+fun QztcApp() {
+    val context = LocalContext.current
+    val preferencesStore = remember { AppPreferencesStore(context.qztcDataStore) }
+    val credentialStore = remember(context) { QnuCredentialStore(context) }
+    val timetableDatabase = remember(context) { TimetableDatabase.build(context) }
+    val timetableRepository = remember(timetableDatabase) { TimetableRepository(timetableDatabase) }
+    val loadedPreferences by preferencesStore.preferences.collectAsStateWithLifecycle(
+        initialValue = null,
+    )
+    val preferences = loadedPreferences ?: AppPreferences()
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (preferences.themeMode) {
+        QztcThemeMode.SYSTEM -> systemDark
+        QztcThemeMode.LIGHT -> false
+        QztcThemeMode.DARK -> true
+    }
+    val lowMemory = remember(context) {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+    }
+
+    QztcTheme(
+        darkTheme = darkTheme,
+        glassSettings = preferences.glassSettings(Build.VERSION.SDK_INT, lowMemory),
+    ) {
+        val colors = LocalQztcColors.current
+        val scope = rememberCoroutineScope()
+        val snackbarHostState = remember { SnackbarHostState() }
+        val demoScheduleState = remember { DemoScheduleState() }
+        var current by remember { mutableStateOf<TopDestination?>(null) }
+        var suspendVisualEffects by remember { mutableStateOf(false) }
+        var visualTransitionToken by remember { mutableIntStateOf(0) }
+        var weekResetRequest by rememberSaveable { mutableIntStateOf(0) }
+        var secondaryPage by rememberSaveable { mutableStateOf(SecondaryPage.NONE) }
+        var credentialRevision by rememberSaveable { mutableIntStateOf(0) }
+        var cropImagePath by rememberSaveable { mutableStateOf<String?>(null) }
+        var importedSemesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
+        var activeSemesterId by rememberSaveable { mutableStateOf<String?>(null) }
+        var changeSets by remember { mutableStateOf<List<ChangeSetRecord>>(emptyList()) }
+        var syncRuns by remember { mutableStateOf<List<SyncRunEntity>>(emptyList()) }
+        var snapshots by remember { mutableStateOf<List<SnapshotRecord>>(emptyList()) }
+        val savedCredentials = remember(credentialStore, credentialRevision) { credentialStore.load() }
+        val backgroundImageStore = remember(context) { BackgroundImageStore(context) }
+        val snapshotStore = remember(context) { SnapshotStore(context) }
+        val exportStore = remember(context) { ScheduleExportStore(context) }
+        val notificationPermission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+            scope.launch {
+                snackbarHostState.showSnackbar(if (granted) "已允许通知提醒" else "未允许通知，课表仍会在 App 内保留")
+            }
+        }
+        val photoPicker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    try {
+                        cropImagePath = backgroundImageStore.import(uri)
+                        secondaryPage = SecondaryPage.BACKGROUND_CROP
+                    } catch (error: Exception) {
+                        snackbarHostState.showSnackbar(error.message ?: "无法读取所选图片")
+                    }
+                }
+            }
+        }
+
+        suspend fun refreshSyncState(semesterId: String? = activeSemesterId) {
+            if (semesterId == null) {
+                changeSets = emptyList()
+                syncRuns = emptyList()
+            } else {
+                changeSets = timetableRepository.changeSets(semesterId)
+                syncRuns = timetableRepository.syncRuns(semesterId)
+            }
+        }
+
+        fun refreshSnapshots() {
+            snapshots = snapshotStore.records()
+        }
+
+        suspend fun refreshSchedule(semesterId: String) {
+            val semester = checkNotNull(timetableRepository.semester(semesterId))
+            val imported = timetableRepository.importedSchedule(semester)
+            demoScheduleState.loadImported(imported)
+            activeSemesterId = semester.id
+            refreshSyncState(semester.id)
+            CourseReminderScheduler.reschedule(
+                context = context,
+                schedule = imported,
+                enabled = preferences.remindersEnabled,
+                minutesBefore = preferences.reminderMinutes,
+                courseOverrides = preferences.courseReminderOverrides,
+            )
+        }
+
+        LaunchedEffect(timetableRepository) {
+            val settings = timetableRepository.settings()
+            val available = timetableRepository.semestersWithCourses()
+            importedSemesters = available
+            val semester = available.firstOrNull { it.id == settings.activeSemesterId }
+                ?: available.firstOrNull()
+            if (semester != null) {
+                refreshSchedule(semester.id)
+                if (settings.activeSemesterId != semester.id) {
+                    timetableRepository.updateSettings(settings.copy(activeSemesterId = semester.id))
+                }
+            }
+        }
+
+        LaunchedEffect(preferences.syncEnabled) {
+            if (preferences.syncEnabled) QnuSyncScheduler.schedule(context) else QnuSyncScheduler.cancel(context)
+        }
+
+        LaunchedEffect(context) {
+            QztcNotifications.ensureChannels(context)
+        }
+
+        LaunchedEffect(
+            preferences.remindersEnabled,
+            preferences.reminderMinutes,
+            preferences.courseReminderOverrides,
+            activeSemesterId,
+        ) {
+            CourseReminderScheduler.reschedule(
+                context = context,
+                schedule = demoScheduleState.importedSchedule,
+                enabled = preferences.remindersEnabled,
+                minutesBefore = preferences.reminderMinutes,
+                courseOverrides = preferences.courseReminderOverrides,
+            )
+        }
+
+        LaunchedEffect(loadedPreferences) {
+            if (current == null) current = loadedPreferences?.startDestination()
+        }
+
+        LaunchedEffect(current) {
+            when (current) {
+                TopDestination.Today -> preferencesStore.setLastDestination(HomeView.TODAY)
+                TopDestination.Week -> preferencesStore.setLastDestination(HomeView.WEEK)
+                else -> Unit
+            }
+        }
+
+        LaunchedEffect(visualTransitionToken) {
+            if (visualTransitionToken == 0) return@LaunchedEffect
+            val token = visualTransitionToken
+            delay(260)
+            if (visualTransitionToken == token) suspendVisualEffects = false
+        }
+
+        val pauseVisualEffects = {
+            suspendVisualEffects = true
+            visualTransitionToken += 1
+        }
+
+        val destination = current ?: TopDestination.Today
+        val showingSecondaryPage = secondaryPage != SecondaryPage.NONE
+        val glassSettings = LocalGlassSettings.current
+
+        GlassBackdropHost(
+            background = {
+                if (destination != TopDestination.Mine && secondaryPage == SecondaryPage.NONE) {
+                    PageBackground(
+                        preferences = preferences,
+                        darkTheme = darkTheme,
+                        reduceMotion = glassSettings.reduceMotion || suspendVisualEffects,
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize().background(colors.solid2))
+                }
+            },
+            suspendEffects = suspendVisualEffects,
+            content = {
+            Scaffold(
+                containerColor = Color.Transparent,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    if (!showingSecondaryPage) {
+                        GlassDock(destination) { dest ->
+                            pauseVisualEffects()
+                            if (dest == TopDestination.Today) {
+                                demoScheduleState.selectedDay = demoScheduleState.scenario.weekday
+                            }
+                            if (dest == TopDestination.Week) {
+                                weekResetRequest += 1
+                            }
+                            current = dest
+                            secondaryPage = SecondaryPage.NONE
+                        }
+                    }
+                },
+            ) { padding ->
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(if (destination == TopDestination.Mine) colors.solid2 else Color.Transparent)
+                        .padding(padding),
+                ) {
+                    if (showingSecondaryPage) {
+                        when (secondaryPage) {
+                            SecondaryPage.PERSONALIZATION -> PersonalizationScreen(
+                                glassQuality = preferences.glassQuality,
+                                onGlassQualityChange = { quality ->
+                                    scope.launch { preferencesStore.setGlassQuality(quality) }
+                                },
+                                functionalAlpha = preferences.functionalAlpha,
+                                functionalBlur = preferences.functionalBlur,
+                                contentAlpha = preferences.contentAlpha,
+                                contentBlur = preferences.contentBlur,
+                                onFunctionalAlphaChange = { value ->
+                                    scope.launch { preferencesStore.setFunctionalAlpha(value) }
+                                },
+                                onFunctionalBlurChange = { value ->
+                                    scope.launch { preferencesStore.setFunctionalBlur(value) }
+                                },
+                                onContentAlphaChange = { value ->
+                                    scope.launch { preferencesStore.setContentAlpha(value) }
+                                },
+                                onContentBlurChange = { value ->
+                                    scope.launch { preferencesStore.setContentBlur(value) }
+                                },
+                                onResetGlassParameters = {
+                                    scope.launch { preferencesStore.resetGlassParameters() }
+                                },
+                                backgroundSource = preferences.backgroundSource,
+                                backgroundMotion = preferences.backgroundMotion,
+                                hasCustomBackground = preferences.backgroundImagePath != null,
+                                onBackgroundSourceChange = { source ->
+                                    scope.launch {
+                                        preferencesStore.setBackgroundSource(source)
+                                        if (preferences.backgroundMotion == BackgroundMotion.OFF) {
+                                            preferencesStore.setBackgroundMotion(BackgroundMotion.STATIC)
+                                        }
+                                    }
+                                },
+                                onBackgroundMotionChange = { motion ->
+                                    scope.launch { preferencesStore.setBackgroundMotion(motion) }
+                                },
+                                onChooseBackgroundImage = {
+                                    photoPicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                                },
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                            )
+
+                            SecondaryPage.BACKGROUND_CROP -> cropImagePath?.let { path ->
+                                BackgroundCropScreen(
+                                    path = path,
+                                    initialPosition = CropPosition(
+                                        preferences.backgroundPositionX,
+                                        preferences.backgroundPositionY,
+                                    ),
+                                    onCancel = {
+                                        backgroundImageStore.discardCandidate(path)
+                                        cropImagePath = null
+                                        secondaryPage = SecondaryPage.PERSONALIZATION
+                                    },
+                                    onApply = { position ->
+                                        scope.launch {
+                                            preferencesStore.setBackgroundImage(path, position.x, position.y)
+                                            cropImagePath = null
+                                            secondaryPage = SecondaryPage.PERSONALIZATION
+                                        }
+                                    },
+                                )
+                            }
+
+                            SecondaryPage.CHANGE_CENTER -> ChangeCenterScreen(
+                                changeSets = changeSets,
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                                onApply = { id ->
+                                    scope.launch {
+                                        try {
+                                            timetableRepository.applyChangeSet(id)
+                                            snapshotStore.markChangeResolved(id)
+                                            refreshSnapshots()
+                                            activeSemesterId?.let { refreshSchedule(it) }
+                                            snackbarHostState.showSnackbar("已应用课表变化")
+                                        } catch (error: Exception) {
+                                            snackbarHostState.showSnackbar(error.message ?: "应用变化失败")
+                                        }
+                                    }
+                                },
+                                onIgnore = { id ->
+                                    scope.launch {
+                                        try {
+                                            timetableRepository.ignoreChangeSet(id)
+                                            snapshotStore.markChangeResolved(id)
+                                            refreshSnapshots()
+                                            refreshSyncState()
+                                            snackbarHostState.showSnackbar("已忽略这次变化")
+                                        } catch (error: Exception) {
+                                            snackbarHostState.showSnackbar(error.message ?: "忽略变化失败")
+                                        }
+                                    }
+                                },
+                                onRevert = { id ->
+                                    scope.launch {
+                                        try {
+                                            timetableRepository.revertChangeSet(id)
+                                            refreshSnapshots()
+                                            activeSemesterId?.let { refreshSchedule(it) }
+                                            snackbarHostState.showSnackbar("已恢复到变更前课表")
+                                        } catch (error: Exception) {
+                                            snackbarHostState.showSnackbar(error.message ?: "恢复变化失败")
+                                        }
+                                    }
+                                },
+                            )
+
+                            SecondaryPage.SNAPSHOTS -> SnapshotGalleryScreen(
+                                records = snapshots,
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                                onShare = { record -> snapshotStore.share(record) },
+                                onSave = { record ->
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { snapshotStore.saveToGallery(record) }
+                                        snackbarHostState.showSnackbar(
+                                            if (result.isSuccess) "已保存到相册" else result.exceptionOrNull()?.message ?: "保存到相册失败",
+                                        )
+                                    }
+                                },
+                                onDelete = { record ->
+                                    snapshotStore.remove(record)
+                                    refreshSnapshots()
+                                },
+                                hasSchedule = demoScheduleState.importedSchedule != null,
+                                onExportJson = {
+                                    demoScheduleState.importedSchedule?.let { schedule ->
+                                        scope.launch {
+                                            runCatching {
+                                                withContext(Dispatchers.IO) { exportStore.writeJson(schedule) }
+                                            }.onSuccess { file ->
+                                                exportStore.share(file, "application/json")
+                                            }.onFailure { error ->
+                                                snackbarHostState.showSnackbar(error.message ?: "导出 JSON 失败")
+                                            }
+                                        }
+                                    }
+                                },
+                                onExportIcs = {
+                                    demoScheduleState.importedSchedule?.let { schedule ->
+                                        scope.launch {
+                                            runCatching {
+                                                withContext(Dispatchers.IO) { exportStore.writeIcs(schedule) }
+                                            }.onSuccess { file ->
+                                                exportStore.share(file, "text/calendar")
+                                            }.onFailure { error ->
+                                                snackbarHostState.showSnackbar(error.message ?: "导出 ICS 失败")
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+
+                            SecondaryPage.SYNC_CENTER -> SyncCenterScreen(
+                                syncEnabled = preferences.syncEnabled,
+                                pendingCount = changeSets.count { it.status == ChangeSetStatus.PENDING },
+                                syncRuns = syncRuns,
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                                onOpenForegroundCheck = { secondaryPage = SecondaryPage.QNU_IMPORT },
+                                onRunBackgroundCheck = {
+                                    QnuSyncScheduler.runNow(context)
+                                    scope.launch { snackbarHostState.showSnackbar("已安排后台检查，完成后可重新打开此页查看记录") }
+                                },
+                            )
+
+                            SecondaryPage.QNU_ACCOUNT -> QnuAccountSettingsScreen(
+                                initialCredentials = savedCredentials,
+                                onSave = { credentials ->
+                                    runCatching { credentialStore.save(credentials) }
+                                        .onSuccess {
+                                            credentialRevision += 1
+                                            scope.launch { snackbarHostState.showSnackbar("教务账号已加密保存") }
+                                        }
+                                        .onFailure { error ->
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(error.message ?: "教务账号保存失败")
+                                            }
+                                        }
+                                },
+                                onClear = {
+                                    credentialStore.clear()
+                                    credentialRevision += 1
+                                    scope.launch { snackbarHostState.showSnackbar("已清除保存的教务账号") }
+                                },
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                            )
+
+                            SecondaryPage.QNU_IMPORT -> QnuImportScreen(
+                                savedCredentials = savedCredentials,
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                                onImported = { candidate ->
+                                    scope.launch {
+                                        runCatching {
+                                            val semester = QnuSemesterFactory.from(candidate)
+                                            timetableRepository.upsertSemester(semester)
+                                            val outcome = timetableRepository.importCandidate(semester, candidate)
+                                            if (outcome is ImportOutcome.Pending) {
+                                                withContext(Dispatchers.IO) {
+                                                    snapshotStore.saveChangePreview(outcome.changeSetId, outcome.diff)
+                                                }
+                                                QztcNotifications.notifyScheduleChange(
+                                                    context,
+                                                    outcome.diff.addedCount + outcome.diff.changedCount + outcome.diff.removedCount,
+                                                    outcome.changeSetId.hashCode(),
+                                                )
+                                                refreshSnapshots()
+                                            }
+                                            if (outcome !is ImportOutcome.Failed) {
+                                                val imported = timetableRepository.importedSchedule(semester)
+                                                if (imported.state.courses.isNotEmpty()) {
+                                                    activeSemesterId = semester.id
+                                                    demoScheduleState.loadImported(imported)
+                                                    importedSemesters = timetableRepository.semestersWithCourses()
+                                                    val settings = timetableRepository.settings()
+                                                    timetableRepository.updateSettings(
+                                                        settings.copy(activeSemesterId = semester.id),
+                                                    )
+                                                    refreshSyncState(semester.id)
+                                                }
+                                            }
+                                            secondaryPage = SecondaryPage.NONE
+                                            val message = when (outcome) {
+                                                is ImportOutcome.Applied -> "已导入 ${candidate.state.courses.size} 门课程"
+                                                is ImportOutcome.NoChange -> "课表没有变化"
+                                                is ImportOutcome.Pending -> "发现课表变化，请确认后应用"
+                                                is ImportOutcome.Failed -> "课表解析失败，原课表未改变"
+                                            }
+                                            snackbarHostState.showSnackbar(message)
+                                        }.onFailure { error ->
+                                            snackbarHostState.showSnackbar(error.message ?: "课表导入失败，原课表未改变")
+                                        }
+                                    }
+                                },
+                            )
+
+                            SecondaryPage.NONE -> Unit
+                        }
+                    } else {
+                        when (destination) {
+                            TopDestination.Today -> TodayScreen(
+                                scheduleState = demoScheduleState,
+                                reminderMinutes = preferences.reminderMinutes,
+                                reminderOverrideFor = { courseId -> preferences.courseReminderOverrides[courseId] },
+                                onReminderOverrideChange = { courseId, minutes ->
+                                    scope.launch { preferencesStore.setCourseReminderOverride(courseId, minutes) }
+                                },
+                                onOpenSync = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.SYNC_CENTER
+                                    }
+                                },
+                                onOpenChanges = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.CHANGE_CENTER
+                                    }
+                                },
+                            )
+                            TopDestination.Week -> WeekScreen(
+                                scheduleState = demoScheduleState,
+                                onOpenSync = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.SYNC_CENTER
+                                    }
+                                },
+                                resetToCurrentWeekRequest = weekResetRequest,
+                                weekendDisplayMode = preferences.weekendDisplayMode,
+                                onVisualTransition = pauseVisualEffects,
+                                onOpenDay = { day ->
+                                    demoScheduleState.selectedDay = day
+                                    current = TopDestination.Today
+                                },
+                            )
+                            TopDestination.Mine -> MineScreen(
+                                state = MineUiState(
+                                    homePreference = preferences.homePreference,
+                                    themeMode = preferences.themeMode,
+                                    syncEnabled = preferences.syncEnabled,
+                                    remindersEnabled = preferences.remindersEnabled,
+                                    reminderMinutes = preferences.reminderMinutes,
+                                    weekendDisplayMode = preferences.weekendDisplayMode,
+                                    pendingChanges = changeSets.count { it.status == ChangeSetStatus.PENDING },
+                                    backgroundLabel = when {
+                                        preferences.backgroundMotion == BackgroundMotion.OFF -> "已关闭"
+                                        preferences.backgroundSource == BackgroundSource.IMAGE -> "自定义图片"
+                                        else -> "内置场景"
+                                    },
+                                    glassLabel = "功能 ${(preferences.functionalAlpha * 100).toInt()}% · 内容 ${(preferences.contentAlpha * 100).toInt()}%",
+                                    eduAccountConfigured = savedCredentials != null,
+                                    activeSemesterId = activeSemesterId,
+                                    activeSemesterLabel = importedSemesters
+                                        .firstOrNull { it.id == activeSemesterId }?.name ?: "尚未导入",
+                                    activeSemesterStartDateLabel = importedSemesters
+                                        .firstOrNull { it.id == activeSemesterId }
+                                        ?.startDate
+                                        ?.let { "${it.year}年${it.monthValue}月${it.dayOfMonth}日" }
+                                        ?: "未设置",
+                                    semesters = importedSemesters.map { MineSemesterOption(it.id, it.name) },
+                                ),
+                                onHomePreferenceChange = { value ->
+                                    scope.launch { preferencesStore.setHomePreference(value) }
+                                },
+                                onThemeModeChange = { value ->
+                                    scope.launch { preferencesStore.setThemeMode(value) }
+                                },
+                                onWeekendDisplayModeChange = { value ->
+                                    scope.launch { preferencesStore.setWeekendDisplayMode(value) }
+                                },
+                                onPersonalizationClick = {
+                                    secondaryPage = SecondaryPage.PERSONALIZATION
+                                },
+                                onChangeCenterClick = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.CHANGE_CENTER
+                                    }
+                                },
+                                onSyncCenterClick = {
+                                    scope.launch {
+                                        refreshSyncState()
+                                        secondaryPage = SecondaryPage.SYNC_CENTER
+                                    }
+                                },
+                                onSyncEnabledChange = { value ->
+                                    scope.launch { preferencesStore.setSyncEnabled(value) }
+                                },
+                                onReminderSettingsClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !QztcNotifications.canPost(context)) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
+                                onRemindersEnabledChange = { value ->
+                                    if (value && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !QztcNotifications.canPost(context)) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    scope.launch { preferencesStore.setRemindersEnabled(value) }
+                                },
+                                onReminderMinutesChange = { minutes ->
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !QztcNotifications.canPost(context)) {
+                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    scope.launch { preferencesStore.setReminderMinutes(minutes) }
+                                },
+                                onEduAccountClick = { secondaryPage = SecondaryPage.QNU_ACCOUNT },
+                                onEduImportClick = { secondaryPage = SecondaryPage.QNU_IMPORT },
+                                onSemesterSelect = { semesterId ->
+                                    scope.launch {
+                                        runCatching {
+                                            val semester = checkNotNull(timetableRepository.semester(semesterId))
+                                            refreshSchedule(semester.id)
+                                            val settings = timetableRepository.settings()
+                                            timetableRepository.updateSettings(
+                                                settings.copy(activeSemesterId = semester.id),
+                                            )
+                                            snackbarHostState.showSnackbar("已切换到 ${semester.name}")
+                                        }.onFailure { error ->
+                                            snackbarHostState.showSnackbar(error.message ?: "切换学期失败")
+                                        }
+                                    }
+                                },
+                                onPlaceholderClick = { label ->
+                                    if (label == "数据与快照") {
+                                        refreshSnapshots()
+                                        secondaryPage = SecondaryPage.SNAPSHOTS
+                                    } else {
+                                        scope.launch { snackbarHostState.showSnackbar("${label}将在后续任务接入") }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        )
+    }
+}
+
+private enum class SecondaryPage {
+    NONE,
+    PERSONALIZATION,
+    BACKGROUND_CROP,
+    CHANGE_CENTER,
+    SYNC_CENTER,
+    SNAPSHOTS,
+    QNU_ACCOUNT,
+    QNU_IMPORT,
+}
+
+private suspend fun TimetableRepository.importedSchedule(semester: Semester): ImportedSchedule =
+    ImportedSchedule(
+        semester = semester,
+        periods = periodScheme(semester.id)?.periods ?: QnuPeriodDefaults.periods(),
+        state = state(semester.id),
+    )
+
+private suspend fun TimetableRepository.semestersWithCourses(): List<Semester> =
+    semesters().filter { state(it.id).courses.isNotEmpty() }
+
+@Composable
+private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Unit) {
+    val colors = LocalQztcColors.current
+    GlassSurface(
+        role = GlassRole.FUNCTIONAL,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp).navigationBarsPadding().fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        pressGlint = true,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(62.dp)) {
+            val itemWidth = maxWidth / TopDestination.entries.size
+            val selectedPosition by animateFloatAsState(
+                targetValue = selected.ordinal.toFloat(),
+                animationSpec = tween(360, easing = MotionSpec.DockPill),
+                label = "dock-pill",
+            )
+            Box(
+                Modifier
+                    .offset {
+                        IntOffset(
+                            x = (itemWidth * selectedPosition + 8.dp).roundToPx(),
+                            y = 5.dp.roundToPx(),
+                        )
+                    }
+                    .size(itemWidth - 16.dp, 52.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(colors.accentSoft)
+                    .border(1.dp, colors.accentSoftBorder, RoundedCornerShape(18.dp)),
+            )
+            Row(Modifier.fillMaxSize()) {
+                TopDestination.entries.forEach { destination ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clickable { onSelect(destination) }
+                            .pressable(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            destination.icon,
+                            contentDescription = destination.label,
+                            tint = if (destination == selected) colors.accentDeep else colors.mut,
+                            modifier = Modifier.size(28.dp),
+                        )
+                        Text(
+                            destination.label,
+                            style = QztcTypography.meta,
+                            color = if (destination == selected) colors.ink else colors.mut,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

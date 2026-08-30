@@ -1,0 +1,747 @@
+package cn.qztc.timetable.feature.timetable
+
+import android.content.Intent
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.SweepGradient
+import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import cn.qztc.timetable.core.ui.glass.GlassQuality
+import cn.qztc.timetable.core.ui.glass.GlassRole
+import cn.qztc.timetable.core.ui.glass.GlassSurface
+import cn.qztc.timetable.core.ui.glass.LocalGlassSettings
+import cn.qztc.timetable.core.ui.motion.MotionSpec
+import cn.qztc.timetable.core.ui.motion.pressable
+import cn.qztc.timetable.core.ui.theme.CoursePalette
+import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcCorners
+import cn.qztc.timetable.core.ui.theme.QztcSpacing
+import cn.qztc.timetable.core.ui.theme.QztcTypography
+import java.time.Duration
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.filter
+
+private enum class OccurrenceStatus { UPCOMING, CURRENT, ENDED, CANCELLED }
+private enum class FocusState { BEFORE, IN_CLASS, BETWEEN, AFTER_LAST, NO_CLASS, PREVIEW }
+
+@Composable
+fun TodayScreen(
+    scheduleState: DemoScheduleState,
+    onOpenSync: () -> Unit = {},
+    onOpenChanges: () -> Unit = {},
+    reminderMinutes: Int = 15,
+    reminderOverrideFor: (String) -> Int? = { null },
+    onReminderOverrideChange: (String, Int?) -> Unit = { _, _ -> },
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalQztcColors.current
+    val week = scheduleState.currentWeek
+    val todayDay = scheduleState.scenario.weekday
+    val viewedDay = scheduleState.selectedDay
+    var dateSheetOpen by remember { mutableStateOf(false) }
+    var courseMenu by remember { mutableStateOf(CourseMenuState()) }
+    var detailOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
+    var reminderOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
+    var navigationOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
+    val listState = rememberLazyListState()
+    val isToday = viewedDay == todayDay
+    val now = scheduleState.scenario.time
+    val appliedChanges = scheduleState.applied.toSet()
+    val occurrences = remember(week, viewedDay, appliedChanges, scheduleState.importedSchedule) {
+        scheduleState.occurrences(week, appliedChanges)
+            .filter { it.weekday == viewedDay && !it.ghost }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .filter { it }
+            .collect { courseMenu = courseMenu.dismissMenu() }
+    }
+
+    detailOccurrence?.let { occurrence ->
+        CourseDetailPage(
+            occurrence = occurrence,
+            reminderLabel = occurrence.reminderLabel(reminderMinutes, reminderOverrideFor(occurrence.course.id)),
+            onBack = { detailOccurrence = null },
+        )
+        return
+    }
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .pointerInput(courseMenu.expandedId) {
+                if (courseMenu.expandedId != null) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                        } while (event.changes.any { it.pressed })
+                        courseMenu = courseMenu.dismissMenu()
+                    }
+                }
+            },
+    ) {
+        TodayTopBar(
+            week = week,
+            dateFor = scheduleState::dateFor,
+            viewedDay = viewedDay,
+            isToday = isToday,
+            pendingCount = scheduleState.pending.size,
+            onSyncClick = onOpenSync,
+            onChangesClick = onOpenChanges,
+            onDateClick = {
+                courseMenu = courseMenu.dismissMenu()
+                if (isToday) dateSheetOpen = true else scheduleState.selectedDay = todayDay
+            },
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(bottom = QztcSpacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(QztcSpacing.md),
+        ) {
+            item { FocusCard(occurrences = occurrences, now = now, isToday = isToday, periodFor = scheduleState::actualPeriodFor) }
+            if (isToday && occurrences.isNotEmpty()) item { DayProgress(occurrences, now, scheduleState::actualPeriodFor) }
+            if (occurrences.isNotEmpty()) {
+                item {
+                    Text(
+                        if (isToday) "今日安排" else "当天安排",
+                        style = QztcTypography.section,
+                        color = colors.mut,
+                        modifier = Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.xs),
+                    )
+                }
+                items(occurrences, key = { it.id }) { occurrence ->
+                    Column(Modifier.padding(horizontal = QztcSpacing.lg)) {
+                        CourseRow(
+                            occurrence = occurrence,
+                            status = occurrence.statusAt(if (isToday) now else LocalTime.MIN, scheduleState::actualPeriodFor),
+                            periodFor = scheduleState::actualPeriodFor,
+                            selected = courseMenu.selectedId == occurrence.id,
+                            onTap = { fraction -> courseMenu = courseMenu.tap(occurrence.id, fraction) },
+                            onOpenMenu = { courseMenu = courseMenu.open(occurrence.id) },
+                        )
+                        WaterDropCourseMenu(
+                            occurrence = occurrence,
+                            expanded = courseMenu.expandedId == occurrence.id,
+                            anchorFraction = courseMenu.anchorFraction,
+                            onDetails = {
+                                courseMenu = courseMenu.dismissMenu()
+                                detailOccurrence = occurrence
+                            },
+                            onReminder = {
+                                courseMenu = courseMenu.dismissMenu()
+                                reminderOccurrence = occurrence
+                            },
+                            onNavigate = {
+                                courseMenu = courseMenu.dismissMenu()
+                                navigationOccurrence = occurrence
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (dateSheetOpen) {
+        DateChoiceSheet(
+            week = week,
+            selectedDay = viewedDay,
+            appliedChanges = scheduleState.applied.toSet(),
+            semesterLabel = scheduleState.importedSchedule?.semester?.name ?: DemoTimetableRepository.semesterId,
+            dateFor = scheduleState::dateFor,
+            occurrencesFor = { selectedWeek, changes -> scheduleState.occurrences(selectedWeek, changes) },
+            onSelect = { scheduleState.selectedDay = it; dateSheetOpen = false },
+            onDismiss = { dateSheetOpen = false },
+        )
+    }
+    reminderOccurrence?.let { occurrence ->
+        CourseReminderSheet(
+            occurrence = occurrence,
+            globalMinutes = reminderMinutes,
+            overrideMinutes = reminderOverrideFor(occurrence.course.id),
+            onSelect = { minutes ->
+                onReminderOverrideChange(occurrence.course.id, minutes)
+                reminderOccurrence = null
+            },
+            onDismiss = { reminderOccurrence = null },
+        )
+    }
+    navigationOccurrence?.let { occurrence ->
+        CourseNavigationSheet(occurrence = occurrence, onDismiss = { navigationOccurrence = null })
+    }
+}
+
+@Composable
+private fun TodayTopBar(
+    week: Int,
+    dateFor: (Int, Int) -> java.time.LocalDate,
+    viewedDay: Int,
+    isToday: Boolean,
+    pendingCount: Int,
+    onSyncClick: () -> Unit,
+    onChangesClick: () -> Unit,
+    onDateClick: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    val date = dateFor(week, viewedDay)
+    val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
+    GlassSurface(
+        role = GlassRole.FUNCTIONAL,
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth(),
+        pressGlint = true,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(QztcCorners.functional)).clickable(onClick = onDateClick).pressable(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm),
+            ) {
+                Text("${date.monthValue}月${date.dayOfMonth}日 周${dayNames[viewedDay - 1]}", style = QztcTypography.courseTitle, color = colors.ink)
+                Text("第${week}周", style = QztcTypography.compact, color = colors.mut)
+                if (!isToday) {
+                    Text(
+                        "回今天",
+                        style = QztcTypography.compact,
+                        color = colors.accentDeep,
+                        modifier = Modifier.clip(CircleShape).background(colors.accentSoft).padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            TopActionButton(Icons.Outlined.Sync, "同步", onSyncClick)
+            Box {
+                TopActionButton(Icons.Outlined.Tune, "待处理变化", onChangesClick)
+                if (pendingCount > 0) {
+                    Box(
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(18.dp).clip(CircleShape).background(colors.warn),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(pendingCount.toString(), style = QztcTypography.compact, color = Color.White) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(colors.solid.copy(alpha = if (colors.isDark) .34f else .55f))
+            .pressable(),
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = colors.ink, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun FocusCard(
+    occurrences: List<DemoOccurrence>,
+    now: LocalTime,
+    isToday: Boolean,
+    periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
+) {
+    val colors = LocalQztcColors.current
+    val active = occurrences.filterNot { it.cancelled }
+    val current = active.firstOrNull { it.statusAt(now, periodFor) == OccurrenceStatus.CURRENT }
+    val next = active.firstOrNull { it.statusAt(now, periodFor) == OccurrenceStatus.UPCOMING }
+    val focus = if (isToday) current ?: next else active.firstOrNull()
+    val state = when {
+        active.isEmpty() -> FocusState.NO_CLASS
+        !isToday -> FocusState.PREVIEW
+        current != null -> FocusState.IN_CLASS
+        next == null -> FocusState.AFTER_LAST
+        active.any { it.statusAt(now, periodFor) == OccurrenceStatus.ENDED } -> FocusState.BETWEEN
+        else -> FocusState.BEFORE
+    }
+
+    GlassSurface(role = GlassRole.CONTENT, modifier = Modifier.padding(horizontal = QztcSpacing.lg).fillMaxWidth()) {
+        if (focus == null) {
+            Column(Modifier.padding(QztcSpacing.xl), verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+                Text(if (state == FocusState.NO_CLASS) "今天没有课" else "今天的课都结束啦", style = QztcTypography.compact, color = colors.accent)
+                Text(if (state == FocusState.NO_CLASS) "好好休息，安排点自己的事吧" else "辛苦啦，明天见", style = QztcTypography.courseTitle, color = colors.mut)
+                Text("下一次上课：下周一 08:20 · 操作系统 · 慈山201", style = QztcTypography.meta, color = colors.mut)
+            }
+        } else {
+            val periodStart = periodFor(focus.periodStart)
+            val periodEnd = periodFor(focus.periodEnd)
+            val label = when (state) {
+                FocusState.IN_CLASS -> "正在上课"
+                FocusState.BETWEEN -> "课间休息 · 下一节"
+                FocusState.PREVIEW -> "当天第一节"
+                else -> "下一节"
+            }
+            val countdown = when (state) {
+                FocusState.IN_CLASS -> "距下课还有 ${Duration.between(now, periodEnd.endTime).toMinutes()} 分钟"
+                FocusState.BEFORE, FocusState.BETWEEN -> {
+                    val minutes = Duration.between(now, periodStart.startTime).toMinutes()
+                    if (minutes >= 60) "还有 ${minutes / 60} 小时 ${minutes % 60} 分" else "还有 $minutes 分钟"
+                }
+                else -> ""
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = 150.dp)) {
+                Box(Modifier.padding(vertical = QztcSpacing.lg).width(4.dp).fillMaxHeight().background(CoursePalette[focus.paletteIndex].bar))
+                Column(Modifier.padding(QztcSpacing.xl).weight(1f), verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, style = QztcTypography.compact, color = colors.accent)
+                        if (countdown.isNotEmpty()) Text(countdown, style = QztcTypography.meta, color = colors.mut)
+                    }
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+                        Text(periodStart.startTime.format(timeFormatter), style = QztcTypography.timeFocus, color = colors.ink)
+                        Text("– ${periodEnd.endTime.format(timeFormatter)} · 第${focus.periodStart}-${focus.periodEnd}节", style = QztcTypography.meta, color = colors.mut)
+                    }
+                    Text(focus.course.name, style = QztcTypography.pageTitle, color = colors.ink)
+                    Text("${focus.room} · ${focus.teacher}", style = QztcTypography.meta, color = colors.mut)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayProgress(
+    occurrences: List<DemoOccurrence>,
+    now: LocalTime,
+    periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
+) {
+    val colors = LocalQztcColors.current
+    val status = when {
+        occurrences.any { it.statusAt(now, periodFor) == OccurrenceStatus.CURRENT } -> "上课中"
+        occurrences.any { it.statusAt(now, periodFor) == OccurrenceStatus.UPCOMING } && occurrences.any { it.statusAt(now, periodFor) == OccurrenceStatus.ENDED } -> "课间休息"
+        occurrences.any { it.statusAt(now, periodFor) == OccurrenceStatus.UPCOMING } -> "还没开始上课"
+        else -> "今日课程已结束"
+    }
+    Column(Modifier.padding(horizontal = QztcSpacing.xl)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("$status · ${now.format(timeFormatter)}", style = QztcTypography.compact, color = colors.mut)
+            Text("共 ${occurrences.count { !it.cancelled }} 节", style = QztcTypography.compact, color = colors.mut)
+        }
+        Canvas(Modifier.fillMaxWidth().height(18.dp).padding(top = 7.dp)) {
+            val start = 7 * 60 + 50
+            val end = 21 * 60 + 10
+            val total = (end - start).toFloat()
+            drawLine(colors.endSoft, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 5.dp.toPx(), StrokeCap.Round)
+            occurrences.forEach { occurrence ->
+                val pStart = periodFor(occurrence.periodStart).startTime.toMinutes()
+                val pEnd = periodFor(occurrence.periodEnd).endTime.toMinutes()
+                val x1 = ((pStart - start) / total).coerceIn(0f, 1f) * size.width
+                val x2 = ((pEnd - start) / total).coerceIn(0f, 1f) * size.width
+                drawLine(CoursePalette[occurrence.paletteIndex].bar.copy(alpha = if (occurrence.cancelled) .25f else .85f), Offset(x1, size.height / 2), Offset(x2, size.height / 2), 5.dp.toPx(), StrokeCap.Round)
+            }
+            val nowX = ((now.toMinutes() - start) / total).coerceIn(0f, 1f) * size.width
+            drawCircle(colors.accent, 5.5.dp.toPx(), Offset(nowX, size.height / 2))
+            drawCircle(Color.White, 2.dp.toPx(), Offset(nowX, size.height / 2))
+        }
+    }
+}
+
+@Composable
+private fun CourseRow(
+    occurrence: DemoOccurrence,
+    status: OccurrenceStatus,
+    periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
+    selected: Boolean,
+    onTap: (Float) -> Unit,
+    onOpenMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalQztcColors.current
+    val settings = LocalGlassSettings.current
+    val palette = CoursePalette[occurrence.paletteIndex]
+    var rowSize by remember(occurrence.id) { mutableStateOf(IntSize.Zero) }
+    val edgeRotation = remember(occurrence.id) { Animatable(0f) }
+    LaunchedEffect(selected, settings.reduceMotion, settings.effectiveQuality) {
+        edgeRotation.snapTo(0f)
+        if (selected && !settings.reduceMotion && settings.effectiveQuality == GlassQuality.FULL_LENS) {
+            while (true) {
+                edgeRotation.animateTo(360f, tween(MotionSpec.SELECTED_EDGE_SPIN_MS, easing = LinearEasing))
+                edgeRotation.snapTo(0f)
+            }
+        }
+    }
+    val chip = when {
+        occurrence.cancelled -> "停课"
+        occurrence.moved -> "已调课"
+        status == OccurrenceStatus.CURRENT -> "上课中"
+        status == OccurrenceStatus.ENDED -> "已结束"
+        else -> null
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(76.dp)
+            .onSizeChanged { rowSize = it }
+            .semantics {
+                this.selected = selected
+                customActions = listOf(
+                    CustomAccessibilityAction("打开课程菜单") {
+                        onOpenMenu()
+                        true
+                    },
+                )
+            }
+            .pointerInput(occurrence.id) {
+                detectTapGestures { offset -> onTap(offset.x / size.width.coerceAtLeast(1)) }
+            }
+            .pressable(),
+    ) {
+        GlassSurface(
+            role = GlassRole.CONTENT,
+            modifier = Modifier.fillMaxSize().alpha(if (status == OccurrenceStatus.ENDED) .56f else 1f),
+            shape = RoundedCornerShape(18.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(QztcSpacing.md),
+            ) {
+                val period = periodFor(occurrence.periodStart)
+                Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(period.startTime.format(timeFormatter), style = QztcTypography.meta, color = colors.ink)
+                    Text("${occurrence.periodStart}-${occurrence.periodEnd}节", style = QztcTypography.compact, color = colors.mut)
+                }
+                Box(Modifier.width(4.dp).height(48.dp).clip(CircleShape).background(palette.bar))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            occurrence.course.name,
+                            style = QztcTypography.courseTitle.copy(textDecoration = if (occurrence.cancelled) TextDecoration.LineThrough else null),
+                            color = if (occurrence.cancelled) colors.faint else colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (chip != null) {
+                            Spacer(Modifier.width(QztcSpacing.sm))
+                            Text(
+                                chip,
+                                style = QztcTypography.compact,
+                                color = when (chip) { "停课" -> colors.danger; "已调课" -> colors.warn; else -> colors.accentDeep },
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(when (chip) { "停课" -> colors.dangerSoft; "已调课" -> colors.warnSoft; else -> colors.accentSoft }).padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Text("${occurrence.room} · ${occurrence.teacher}", style = QztcTypography.meta, color = colors.mut, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (selected) {
+            val selectedEdgeShader = remember(colors.accent, palette.bar, rowSize) {
+                SweepGradient(
+                    rowSize.width.coerceAtLeast(1) / 2f,
+                    rowSize.height.coerceAtLeast(1) / 2f,
+                    intArrayOf(
+                        colors.accent.toArgb(),
+                        Color.White.copy(alpha = .94f).toArgb(),
+                        palette.bar.toArgb(),
+                        colors.accent.toArgb(),
+                    ),
+                    null,
+                )
+            }
+            val selectedEdgeMatrix = remember { Matrix() }
+            val selectedEdgePaint = remember {
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            }
+            Canvas(Modifier.fillMaxSize()) {
+                val strokeWidth = 1.6.dp.toPx()
+                if (settings.effectiveQuality == GlassQuality.FULL_LENS) {
+                    selectedEdgePaint.strokeWidth = strokeWidth
+                    selectedEdgeShader.setLocalMatrix(
+                        selectedEdgeMatrix.apply {
+                            setRotate(edgeRotation.value, center.x, center.y)
+                        },
+                    )
+                    selectedEdgePaint.shader = selectedEdgeShader
+                    drawContext.canvas.nativeCanvas.drawRoundRect(
+                        strokeWidth / 2f,
+                        strokeWidth / 2f,
+                        size.width - strokeWidth / 2f,
+                        size.height - strokeWidth / 2f,
+                        18.dp.toPx(),
+                        18.dp.toPx(),
+                        selectedEdgePaint,
+                    )
+                } else {
+                    drawRoundRect(
+                        color = colors.accent,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()),
+                        style = Stroke(strokeWidth),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CourseDetailPage(
+    occurrence: DemoOccurrence,
+    reminderLabel: String = "跟随全局 · 提前 15 分钟",
+    onBack: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    val palette = CoursePalette[occurrence.paletteIndex]
+    Column(Modifier.fillMaxSize()) {
+        GlassSurface(
+            role = GlassRole.FUNCTIONAL,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth(),
+            pressGlint = true,
+        ) {
+            Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink) }
+                Text("课程详情", style = QztcTypography.pageTitle, color = colors.ink)
+            }
+        }
+        Column(Modifier.padding(QztcSpacing.xl), verticalArrangement = Arrangement.spacedBy(QztcSpacing.lg)) {
+            Box(Modifier.width(56.dp).height(6.dp).clip(CircleShape).background(palette.bar))
+            Text(occurrence.course.name, style = QztcTypography.pageTitle, color = colors.ink)
+            GlassSurface(role = GlassRole.CONTENT, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(QztcSpacing.xl), verticalArrangement = Arrangement.spacedBy(QztcSpacing.md)) {
+                    DetailLine("时间", "周${listOf("一", "二", "三", "四", "五", "六", "日")[occurrence.weekday - 1]} · 第${occurrence.periodStart}-${occurrence.periodEnd}节")
+                    DetailLine("教室", occurrence.room)
+                    DetailLine("教师", occurrence.teacher)
+                    DetailLine("提醒", reminderLabel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String) {
+    val colors = LocalQztcColors.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = QztcTypography.meta, color = colors.mut)
+        Text(value, style = QztcTypography.body, color = colors.ink)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CourseReminderSheet(
+    occurrence: DemoOccurrence,
+    globalMinutes: Int,
+    overrideMinutes: Int?,
+    onSelect: (Int?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember(occurrence.id, globalMinutes, overrideMinutes) { mutableStateOf(overrideMinutes ?: -1) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
+            Row(Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Alarm, contentDescription = null)
+                Spacer(Modifier.width(QztcSpacing.md))
+                Column {
+                    Text("上课提醒", style = QztcTypography.pageTitle)
+                    Text(occurrence.course.name, style = QztcTypography.meta)
+                }
+            }
+            listOf(-1, 5, 10, 15, 30, 60, 0).forEach { minutes ->
+                ChoiceRow(
+                    title = when (minutes) {
+                        -1 -> "跟随全局"
+                        0 -> "本课不提醒"
+                        else -> "提前 $minutes 分钟"
+                    },
+                    value = if (minutes == -1) "当前：提前 $globalMinutes 分钟" else "",
+                    selected = selected == minutes,
+                ) {
+                    selected = minutes
+                    onSelect(minutes.takeIf { it >= 0 })
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CourseNavigationSheet(occurrence: DemoOccurrence, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
+            Text("前往 ${occurrence.room}", style = QztcTypography.pageTitle, modifier = Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.md))
+            ActionRow(Icons.Outlined.LocationOn, "打开地图导航", "外部应用") {
+                val uri = Uri.parse("geo:0,0?q=${Uri.encode(occurrence.room)}")
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                onDismiss()
+            }
+            ActionRow(Icons.Outlined.ContentCopy, "复制教室名称", occurrence.room) {
+                clipboard.setText(AnnotatedString(occurrence.room))
+                onDismiss()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, value: String, onClick: () -> Unit) {
+    val colors = LocalQztcColors.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).clickable(onClick = onClick).padding(horizontal = QztcSpacing.xl),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.accent)
+        Text(title, style = QztcTypography.body, color = colors.ink, modifier = Modifier.padding(start = QztcSpacing.md).weight(1f))
+        Text(value, style = QztcTypography.meta, color = colors.mut)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateChoiceSheet(
+    week: Int,
+    selectedDay: Int,
+    appliedChanges: Set<String>,
+    semesterLabel: String,
+    dateFor: (Int, Int) -> java.time.LocalDate,
+    occurrencesFor: (Int, Set<String>) -> List<DemoOccurrence>,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val names = listOf("一", "二", "三", "四", "五", "六", "日")
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
+            Text("选择日期 · 第${week}周 · $semesterLabel", style = QztcTypography.pageTitle, modifier = Modifier.padding(horizontal = QztcSpacing.xxl, vertical = QztcSpacing.sm))
+            (1..7).forEach { day ->
+                val date = dateFor(week, day)
+                val count = occurrencesFor(week, appliedChanges).count { it.weekday == day && !it.ghost }
+                ChoiceRow("周${names[day - 1]} · ${date.monthValue}月${date.dayOfMonth}日", if (count == 0) "无课" else "$count 节课", selectedDay == day) { onSelect(day) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScenarioSheet(selected: TodayScenario, onSelect: (TodayScenario) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
+            Text("调试时间场景", style = QztcTypography.pageTitle, modifier = Modifier.padding(horizontal = QztcSpacing.xxl, vertical = QztcSpacing.sm))
+            TodayScenario.entries.forEach { scenario -> ChoiceRow(scenario.label, "", selected == scenario) { onSelect(scenario) } }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(title: String, value: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(onClick = onClick).padding(horizontal = QztcSpacing.xl),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(title, style = QztcTypography.body, modifier = Modifier.padding(start = QztcSpacing.md).weight(1f))
+        if (value.isNotEmpty()) Text(value, style = QztcTypography.meta)
+    }
+}
+
+private fun DemoOccurrence.statusAt(
+    now: LocalTime,
+    periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
+): OccurrenceStatus {
+    if (cancelled) return OccurrenceStatus.CANCELLED
+    val start = periodFor(periodStart).startTime
+    val end = periodFor(periodEnd).endTime
+    return when {
+        !now.isBefore(end) -> OccurrenceStatus.ENDED
+        !now.isBefore(start) -> OccurrenceStatus.CURRENT
+        else -> OccurrenceStatus.UPCOMING
+    }
+}
+
+private fun LocalTime.toMinutes(): Int = hour * 60 + minute
+private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+private fun DemoOccurrence.reminderLabel(globalMinutes: Int, overrideMinutes: Int?): String = when (overrideMinutes) {
+    null -> "跟随全局 · 提前 $globalMinutes 分钟"
+    0 -> "本课不提醒"
+    else -> "本课覆盖 · 提前 $overrideMinutes 分钟"
+}

@@ -1,0 +1,1550 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>泉师课表 · 液态玻璃原型 v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&display=swap">
+<style>
+/* ============ 舞台（原型外框，单主题深色工作室，颜色全部显式） ============ */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:#101b18;color:#cbddd6;
+  font-family:"Manrope","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  min-height:100vh;
+}
+.stage{display:flex;gap:28px;align-items:flex-start;justify-content:center;padding:28px 20px 48px;flex-wrap:wrap}
+.rail{width:280px;flex:0 0 280px;display:flex;flex-direction:column;gap:14px;position:sticky;top:28px}
+.rail h1{font-size:17px;font-weight:700;color:#eaf5f0;margin:2px 0 0;letter-spacing:.5px}
+.rail .sub{font-size:12px;line-height:1.7;color:#8fa8a0;margin:0}
+.railcard{background:#17251feb;border:1px solid #24382f;border-radius:14px;padding:14px 16px}
+.railcard h2{font-size:11px;font-weight:700;letter-spacing:2px;color:#6f8c83;margin:0 0 10px;text-transform:uppercase}
+.railbtns{display:flex;flex-wrap:wrap;gap:8px}
+.railbtn{font:inherit;font-size:12px;font-weight:600;color:#cbddd6;background:#20332c;border:1px solid #2d453b;
+  border-radius:99px;padding:6px 12px;cursor:pointer;transition:all .15s}
+.railbtn:hover{border-color:#3d5c4f;color:#eaf5f0}
+.railbtn.act{background:#0e8a7b;border-color:#0e8a7b;color:#fff}
+.railbtn:focus-visible{outline:2px solid #4db6a5;outline-offset:2px}
+.railnote{font-size:12px;line-height:1.8;color:#8fa8a0;margin:0}
+.railnote b{color:#b8d2c9;font-weight:600}
+.railnote code{background:#20332c;border-radius:4px;padding:1px 5px;font-size:11px;color:#9fd8c9}
+@media(max-width:760px){
+  .stage{padding:12px 8px 32px;gap:16px}
+  .rail{width:100%;flex:1 1 100%;position:static;order:2}
+}
+/* ============ 手机框 ============ */
+.phone-wrap{flex:0 0 auto}
+.phone{
+  width:393px;height:852px;border-radius:46px;background:#0a110f;
+  border:1px solid #2c423a;box-shadow:0 40px 90px -20px rgba(0,0,0,.7),0 0 0 8px #060b09;
+  padding:10px;position:relative;transform-origin:top center;
+}
+#app{
+  width:100%;height:100%;border-radius:37px;overflow:hidden;position:relative;
+  background:var(--app-bg);color:var(--ink);
+  font-family:"Manrope","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:14px;line-height:1.5;
+  --fn-a:.45;--fn-blur:13px;--ct-a:.5;--ct-blur:14px;
+}
+@media(max-width:430px){
+  .stage{padding:0}
+  .phone{width:100vw;height:100dvh;border-radius:0;border:none;box-shadow:none;padding:0}
+  #app{border-radius:0}
+  .rail{padding:12px}
+}
+/* ============ 主题 Token ============ */
+#app.light{
+  --app-bg:#e9f1ef;
+  --ink:#1e3a34;--mut:#5f7a72;--faint:#8a9c96;
+  --line:rgba(34,66,59,.1);--line2:rgba(34,66,59,.16);
+  --accent:#0e8a7b;--accent-deep:#0b6d61;--on-accent:#ffffff;
+  --accent-soft:rgba(14,138,123,.13);--accent-soft-bd:rgba(14,138,123,.22);
+  --danger:#b4304a;--danger-soft:#fbe3e8;--warn:#b45309;--warn-soft:#fff3e0;
+  --ok-soft:#d9f0e6;--ok-ink:#1c5e4a;--end-soft:rgba(34,66,59,.08);
+  --fn-rgb:255,255,255;--ct-rgb:255,255,255;
+  --gsurf:rgba(var(--ct-rgb),var(--ct-a));--gsurf-bd:rgba(255,255,255,.62);
+  --gsurf-hi:rgba(255,255,255,.85);
+  --glass-a:rgba(var(--fn-rgb),calc(var(--fn-a) + .17));--glass-b:rgba(var(--fn-rgb),calc(var(--fn-a) - .18));
+  --glass-bd:rgba(255,255,255,.72);--glass-shadow:rgba(30,58,52,.14);
+  --solid:#ffffff;--solid-2:#f2f5f4;--cell:rgba(255,255,255,.34);
+  --sheet-bg:rgba(255,255,255,.86);--dialog-bg:#ffffff;
+  --snack-bg:#22423b;--snack-ink:#ffffff;--snack-act:#7fe0cf;
+  --goofill:#f5fbf9;--wv-ink:#1a3a6b;
+  --course-txmix:72%;--course-txbase:#10241f;--course-bgmix:26%;--course-bgbase:rgba(255,255,255,.55);
+}
+#app.dark{
+  --app-bg:#0b141f;
+  --ink:#e6f1ec;--mut:#93aca4;--faint:#6e857f;
+  --line:rgba(230,241,236,.1);--line2:rgba(230,241,236,.17);
+  --accent:#37c6ae;--accent-deep:#5adcc5;--on-accent:#04241e;
+  --accent-soft:rgba(55,198,174,.16);--accent-soft-bd:rgba(55,198,174,.3);
+  --danger:#f38aa0;--danger-soft:rgba(214,69,101,.22);--warn:#f0b263;--warn-soft:rgba(214,131,32,.2);
+  --ok-soft:rgba(48,160,125,.24);--ok-ink:#8fe3c3;--end-soft:rgba(230,241,236,.1);
+  --fn-rgb:44,64,74;--ct-rgb:18,32,40;
+  --gsurf:rgba(var(--ct-rgb),var(--ct-a));--gsurf-bd:rgba(255,255,255,.14);
+  --gsurf-hi:rgba(255,255,255,.22);
+  --glass-a:rgba(var(--fn-rgb),calc(var(--fn-a) + .13));--glass-b:rgba(var(--fn-rgb),calc(var(--fn-a) - .16));
+  --glass-bd:rgba(255,255,255,.2);--glass-shadow:rgba(0,0,0,.45);
+  --solid:#15222b;--solid-2:#101b23;--cell:rgba(255,255,255,.05);
+  --sheet-bg:rgba(22,36,44,.88);--dialog-bg:#182731;
+  --snack-bg:#e6f1ec;--snack-ink:#12242c;--snack-act:#0b6d61;
+  --goofill:#2b4750;--wv-ink:#8fb7f0;
+  --course-txmix:46%;--course-txbase:#f2fbf7;--course-bgmix:34%;--course-bgbase:rgba(14,26,34,.5);
+}
+/* ============ 壁纸背景（模拟真实：晨空 / 夜空） ============ */
+#bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#bg .sky{position:absolute;inset:0}
+#app.light #bg .sky{background:linear-gradient(180deg,#7fc4e4 0%,#a9d9e9 34%,#efe0cb 68%,#f6cfa2 100%)}
+#app.dark #bg .sky{background:linear-gradient(180deg,#060d1d 0%,#0c1830 42%,#1a2a4a 78%,#2c3a58 100%)}
+#bg .sun{position:absolute;width:400px;height:400px;border-radius:50%;right:-130px;top:-60px}
+#app.light #bg .sun{background:radial-gradient(circle,rgba(255,244,214,.95) 0%,rgba(255,230,180,.45) 34%,transparent 68%)}
+#app.dark #bg .sun{width:220px;height:220px;right:-24px;top:-48px;background:radial-gradient(circle,rgba(240,246,255,.9) 0%,rgba(200,215,245,.25) 22%,transparent 55%)}
+#app.dark #bg .sun::after{content:"";position:absolute;left:50%;top:50%;width:64px;height:64px;border-radius:50%;
+  transform:translate(-50%,-50%);background:radial-gradient(circle at 38% 34%,#fdfefe 0%,#e8eef8 55%,#c9d4e6 100%);
+  box-shadow:0 0 34px 10px rgba(226,236,255,.55)}
+#bg .stars{position:absolute;inset:0;display:none}
+#app.dark #bg .stars{display:block}
+#bg .stars i{position:absolute;width:2px;height:2px;border-radius:50%;background:#dfe9ff;opacity:.9;
+  box-shadow:53px 40px 0 0 #cfdcf7,120px 88px 0 -.5px #b9c9ea,205px 30px 0 0 #e8f0ff,268px 120px 0 -.5px #cfdcf7,
+   330px 60px 0 0 #dfe9ff,30px 150px 0 -.5px #b9c9ea,160px 170px 0 0 #cfdcf7,240px 210px 0 -.5px #dfe9ff,
+   90px 240px 0 0 #b9c9ea,310px 250px 0 -.5px #cfdcf7,45px 320px 0 0 #dfe9ff,200px 300px 0 -.5px #b9c9ea,
+   350px 180px 0 0 #cfdcf7,140px 350px 0 -.5px #dfe9ff,280px 360px 0 0 #b9c9ea}
+#bg .cloud{position:absolute;border-radius:50%;filter:blur(26px)}
+#app.light #bg .cloud{background:rgba(255,255,255,.75)}
+#app.dark #bg .cloud{background:rgba(210,225,250,.08)}
+#bg .c1{width:250px;height:70px;left:-60px;top:140px;animation:cl1 90s linear infinite}
+#bg .c2{width:190px;height:56px;right:-40px;top:260px;animation:cl2 120s linear infinite}
+#bg .c3{width:290px;height:80px;left:60px;top:420px;animation:cl1 150s linear infinite}
+@keyframes cl1{50%{transform:translateX(120px)}}
+@keyframes cl2{50%{transform:translateX(-100px)}}
+#bg .hill{position:absolute;border-radius:48% 52% 0 0/100% 100% 0 0}
+#bg .h1{width:560px;height:230px;left:-140px;bottom:-108px}
+#bg .h2{width:520px;height:180px;right:-160px;bottom:-86px}
+#app.light #bg .h1{background:linear-gradient(180deg,#8db9a4 0%,#6d9c88 100%);opacity:.85}
+#app.light #bg .h2{background:linear-gradient(180deg,#a6c8b4 0%,#84ab96 100%);opacity:.8}
+#app.dark #bg .h1{background:linear-gradient(180deg,#16283c 0%,#0e1c2c 100%)}
+#app.dark #bg .h2{background:linear-gradient(180deg,#1d3145 0%,#132436 100%)}
+#app.bg-static #bg .cloud{animation-play-state:paused}
+#app.bg-off #bg,#app.outdoor #bg{display:none}
+#app.rm #bg .cloud{animation-play-state:paused}
+#app.outdoor{--app-bg:#f4f6f5}
+#app.dark.outdoor{--app-bg:#0d161d}
+/* 自定义图片背景（含主题自适应遮罩） */
+#bg .bgimg{position:absolute;inset:0;background-size:cover;background-position:var(--bgx,50%) var(--bgy,50%);display:none}
+#bg .bgimg::after{content:"";position:absolute;inset:0}
+#app.light #bg .bgimg::after{background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,.13) 38%,rgba(255,255,255,.26))}
+#app.dark #bg .bgimg::after{background:linear-gradient(180deg,rgba(6,12,18,.54),rgba(6,12,18,.3) 38%,rgba(6,12,18,.58))}
+/* 图片背景上的裸文字加主题光晕，保住对比度 */
+#app.light{--txthalo:rgba(255,255,255,.85)}
+#app.dark{--txthalo:rgba(4,10,16,.85)}
+#app.bgimg-on .seclabel,#app.bgimg-on .dayprog .lbl,#app.bgimg-on .statusbar{
+  text-shadow:0 0 8px var(--txthalo),0 1px 3px var(--txthalo)}
+#app.bgimg-on .seclabel,#app.bgimg-on .dayprog .lbl{color:var(--ink)}
+#app.bgimg-on #bg .bgimg{display:block}
+#app.bgimg-on #bg .sky,#app.bgimg-on #bg .sun,#app.bgimg-on #bg .stars,
+#app.bgimg-on #bg .cloud,#app.bgimg-on #bg .hill{display:none}
+/* 裁剪预览：矩形框 + 拖动选择保留位置 */
+#cropper{position:absolute;inset:0;z-index:98;background:rgba(6,12,16,.82);display:none;
+  flex-direction:column;align-items:center;justify-content:center;gap:16px}
+#cropper.on{display:flex}
+#cropper .cframe{width:246px;height:533px;border-radius:26px;overflow:hidden;border:2px solid rgba(255,255,255,.85);
+  background-size:cover;background-position:50% 50%;touch-action:none;cursor:grab;
+  box-shadow:0 0 0 4px rgba(255,255,255,.12),0 24px 60px rgba(0,0,0,.5)}
+#cropper .cframe:active{cursor:grabbing}
+#cropper .chint{font-size:12.5px;color:#dcebe5;font-weight:600}
+#cropper .cbtns{display:flex;gap:12px}
+#cropper .cbtns button{height:42px;padding:0 28px;border-radius:14px;font-size:14px;font-weight:700}
+#cropOk{background:#0e8a7b;color:#fff}
+#cropCancel{background:rgba(255,255,255,.16);color:#fff}
+/* ============ 状态栏 ============ */
+.statusbar{position:absolute;top:0;left:0;right:0;height:38px;display:flex;align-items:center;
+  justify-content:space-between;padding:8px 26px 0;z-index:60;pointer-events:none;
+  font-size:13px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.statusbar .icons{display:flex;gap:5px;align-items:center;font-size:11px;letter-spacing:1px}
+/* ============ 屏幕容器 ============ */
+.screen{position:absolute;inset:0;padding-top:38px;display:none;flex-direction:column;overflow:hidden}
+.screen.on{display:flex}
+.scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+/* ============ 功能层液态玻璃（折射 + 色散 + 跟手光） ============ */
+.glass{position:relative;border-radius:22px}
+#app.q-full .glass{
+  backdrop-filter:blur(calc(var(--fn-blur) + 5px)) saturate(1.75);-webkit-backdrop-filter:blur(calc(var(--fn-blur) + 5px)) saturate(1.75);
+  backdrop-filter:url(#lgDistort) blur(var(--fn-blur)) saturate(1.8);
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='0.045'/></svg>") repeat,
+    linear-gradient(135deg,var(--glass-a),var(--glass-b));
+  border:1px solid var(--glass-bd);
+  box-shadow:0 10px 30px var(--glass-shadow),0 2px 6px -2px var(--glass-shadow),
+   inset 0 1px 0 var(--gsurf-hi),inset 0 -6px 12px -8px var(--glass-shadow),inset 0 -1px 2px rgba(255,255,255,.14);
+}
+/* 色散边缘：细彩虹描边（遮罩只留边框环） */
+#app.q-full .glass::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;padding:1.4px;pointer-events:none;
+  background:conic-gradient(from 210deg,rgba(255,120,120,.55),rgba(255,220,130,.5),rgba(140,235,180,.55),
+    rgba(130,190,255,.6),rgba(200,140,255,.5),rgba(255,120,120,.55));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+  opacity:.4;mix-blend-mode:screen;
+}
+#app.dark.q-full .glass::before{opacity:.5}
+/* 静态顶光 + 按压时一次性光扫（替代跟手光点，手机上不被手指遮挡） */
+#app.q-full .glass::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:
+    radial-gradient(150% 95% at 18% -14%,var(--gsurf-hi),transparent 56%),
+    linear-gradient(115deg,transparent 32%,rgba(255,255,255,.5) 46%,rgba(255,255,255,.16) 52%,transparent 64%);
+  background-size:100% 100%,240% 100%;
+  background-position:0 0,-170% 0;
+  background-repeat:no-repeat;
+  opacity:.62;mix-blend-mode:screen;
+}
+#app.q-full .glass.glint::after{animation:glint .55s ease}
+@keyframes glint{from{background-position:0 0,-170% 0}to{background-position:0 0,190% 0}}
+#app.q-blur .glass{
+  backdrop-filter:blur(var(--fn-blur)) saturate(1.3);-webkit-backdrop-filter:blur(var(--fn-blur)) saturate(1.3);
+  background:var(--sheet-bg);border:1px solid var(--glass-bd);
+  box-shadow:0 6px 20px var(--glass-shadow);
+}
+#app.q-solid .glass,#app.outdoor .glass{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  background:var(--solid);border:1px solid var(--line2);
+  box-shadow:0 1px 3px var(--glass-shadow);
+}
+#app.q-solid .glass::before,#app.outdoor .glass::before,
+#app.q-solid .glass::after,#app.outdoor .glass::after{display:none}
+/* 滚动环境响应：材质变厚 */
+.glass.scrolled{box-shadow:0 14px 38px var(--glass-shadow),inset 0 1px 0 var(--gsurf-hi)}
+#app.q-full .glass.scrolled{background:linear-gradient(135deg,var(--glass-a),var(--glass-a))}
+/* ============ 内容层玻璃表面（半透明 + 模糊，保正文对比） ============ */
+.gsurf{position:relative;background:var(--gsurf);border:1px solid var(--gsurf-bd);border-radius:20px}
+#app.q-full .gsurf,#app.q-blur .gsurf{
+  backdrop-filter:blur(var(--ct-blur)) saturate(1.4);-webkit-backdrop-filter:blur(var(--ct-blur)) saturate(1.4);
+  box-shadow:0 8px 24px -10px var(--glass-shadow),inset 0 1px 0 var(--gsurf-hi);
+}
+#app.q-solid .gsurf,#app.outdoor .gsurf{background:var(--solid);border-color:var(--line2);box-shadow:0 1px 3px var(--glass-shadow)}
+/* 按压弹性（高阻尼回弹） */
+.pressable{transition:transform .42s cubic-bezier(.3,1.7,.4,1),filter .2s;cursor:pointer;user-select:none}
+.pressable:active{transform:scale(.955);filter:brightness(1.06);transition-duration:.1s}
+#app.rm *,#app.rm *::before,#app.rm *::after{transition-duration:1ms!important;animation-duration:1ms!important}
+button{font:inherit;color:inherit;background:none;border:none;padding:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+/* ============ 顶部功能层（单行紧凑） ============ */
+.topbar{margin:8px 14px 0;padding:9px 14px;display:flex;align-items:center;gap:10px;z-index:20;flex:0 0 auto;
+  transition:box-shadow .3s,background .3s}
+.topbar .datewrap{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}
+.topbar .d1{font-size:17px;font-weight:700;letter-spacing:.2px}
+.topbar .d2{font-size:11.5px;color:var(--mut);font-weight:600}
+.iconbtn{width:38px;height:38px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+  position:relative;flex:0 0 auto;color:var(--ink)}
+.iconbtn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#app.q-full .iconbtn,#app.q-blur .iconbtn{background:var(--gsurf)}
+#app.q-solid .iconbtn,#app.outdoor .iconbtn{background:var(--solid-2);border:1px solid var(--line2)}
+.badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:#c05621;color:#fff;
+  font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px;
+  box-shadow:0 2px 6px rgba(192,86,33,.45)}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.backweek{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:99px;padding:3px 10px;flex:0 0 auto}
+/* ============ 今日页 ============ */
+.focuscard{margin:12px 16px 0;border-radius:24px;padding:16px 20px 14px;position:relative;overflow:hidden}
+.focuscard .stat{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+.focuscard .stat .tag{font-size:11px;font-weight:700;letter-spacing:1.5px;color:var(--accent)}
+.focuscard .stat .cd{font-size:12px;color:var(--mut);font-weight:500}
+.focuscard .ftime{font-size:29px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.5px;line-height:1.1;white-space:nowrap}
+.focuscard .ftime small{font-size:14px;font-weight:600;color:var(--mut);margin-left:6px;letter-spacing:0}
+.focuscard .fname{font-size:19px;font-weight:700;margin-top:6px;line-height:1.3;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.focuscard .fname .fmeta{font-size:13px;color:var(--mut);font-weight:500}
+.focuscard .cstripe{position:absolute;left:0;top:16px;bottom:16px;width:4px;border-radius:0 4px 4px 0}
+.dayprog{margin:12px 20px 0;flex:0 0 auto}
+.dayprog .lbl{font-size:11px;color:var(--mut);font-weight:600;display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.dayprog .track{height:5px;border-radius:3px;background:var(--end-soft);margin-top:6px;position:relative;overflow:visible}
+.dayprog .seg{position:absolute;top:0;bottom:0;border-radius:3px;opacity:.85}
+.dayprog .nowdot{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;background:var(--accent);
+  border:2.5px solid var(--solid);transform:translate(-50%,-50%);box-shadow:0 1px 6px var(--accent-soft-bd)}
+.seclabel{font-size:12px;font-weight:700;letter-spacing:2px;color:var(--mut);margin:18px 20px 8px;flex:0 0 auto}
+.todaylist{position:relative;padding:0 16px 120px}
+.trow{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:18px;margin-bottom:8px;
+  position:relative;transition:border-color .25s,box-shadow .25s}
+.trow.ended{opacity:.55}
+.trow.cancelled .tname{text-decoration:line-through;color:var(--faint)}
+.trow .ttime{width:50px;flex:0 0 auto;text-align:center}
+.trow .ttime b{display:block;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.trow .ttime span{font-size:10px;color:var(--mut);font-variant-numeric:tabular-nums}
+.trow .tbar{width:3.5px;align-self:stretch;border-radius:2px;flex:0 0 auto}
+.trow .tmain{flex:1;min-width:0;padding-right:6px}
+.trow .tname{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trow .tmeta{font-size:12px;color:var(--mut);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.statechip{font-size:10px;font-weight:700;border-radius:6px;padding:2px 6px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.chip-now{background:var(--ok-soft);color:var(--ok-ink)}
+.chip-stop{background:var(--danger-soft);color:var(--danger)}
+.chip-move{background:var(--warn-soft);color:var(--warn)}
+.chip-end{background:var(--end-soft);color:var(--mut)}
+/* ============ 选中行光边（无镜片、无"已选中"文字） ============ */
+@property --selang{syntax:'<angle>';initial-value:0deg;inherits:false}
+.trow.sel{border-color:transparent!important;box-shadow:0 0 0 1.6px var(--accent),0 6px 20px -6px var(--accent-soft-bd)}
+#app.q-full .trow.sel::before{
+  content:"";position:absolute;inset:-1.6px;border-radius:inherit;padding:1.8px;pointer-events:none;
+  background:conic-gradient(from var(--selang),var(--accent),rgba(130,190,255,.75),var(--accent-deep),rgba(140,235,180,.7),var(--accent));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
+  animation:selspin 3.4s linear infinite;
+}
+@keyframes selspin{to{--selang:360deg}}
+#app.rm .trow.sel::before{animation:none}
+/* ============ 水滴菜单：再点选中行 → 弹开间距 → 凝滴坠落 → 铺成玻璃容器 → 按钮浮上 ============ */
+.dropwrap{position:relative;height:0;overflow:visible;margin:0 2px;transition:height .18s ease}
+.dropwrap.open{height:calc(var(--menuH,60px) + 14px)}
+.dropfx{position:absolute;left:0;right:0;top:0;height:calc(var(--menuH,60px) + 14px);filter:url(#goo);pointer-events:none;opacity:.85}
+#app.q-solid .dropfx,#app.outdoor .dropfx,#app.rm .dropfx{display:none}
+.dropwrap.p3 .dropfx{opacity:0;transition:opacity .3s .24s}
+/* 水滴状液滴：尖端朝上挂在选中行底边，坠落时被重力拉长 */
+.dropfx .drop{position:absolute;top:-9px;left:var(--dropX,50%);width:21px;height:21px;margin-left:-10.5px;
+  transform:translateY(-5px) scale(0);transition:transform .12s cubic-bezier(.34,1.56,.64,1)}
+.dropfx .drop::before{content:"";position:absolute;inset:0;background:var(--goofill);
+  border-radius:4% 50% 50% 50%;transform:rotate(45deg)}
+.dropwrap.p1 .dropfx .drop{transform:translateY(0) scale(1)}
+.dropwrap.p2 .dropfx .drop{transform:translateY(calc(var(--menuH,60px) - 6px)) scale(.9,1.32);
+  transition:transform .18s cubic-bezier(.5,0,.88,.6)}
+.dropwrap.p3 .dropfx .drop{transform:translateY(calc(var(--menuH,60px) + 2px)) scale(1.9,.35);opacity:0;
+  transition:transform .13s ease-out,opacity .13s ease-out}
+/* 落点溅起的小水花 */
+.dropfx .spl{position:absolute;width:7px;height:7px;border-radius:50%;background:var(--goofill);
+  left:var(--dropX,50%);bottom:6px;opacity:0}
+.dropwrap.p3 .dropfx .spl1{animation:splashL .4s cubic-bezier(.25,.6,.5,1) .04s}
+.dropwrap.p3 .dropfx .spl2{animation:splashR .36s cubic-bezier(.25,.6,.5,1) .06s}
+@keyframes splashL{0%{opacity:.9;transform:translate(-4px,0) scale(.8)}55%{opacity:.9;transform:translate(-22px,-16px)}100%{opacity:0;transform:translate(-26px,2px) scale(.5)}}
+@keyframes splashR{0%{opacity:.9;transform:translate(-2px,0) scale(.8)}55%{opacity:.9;transform:translate(16px,-13px)}100%{opacity:0;transform:translate(20px,2px) scale(.5)}}
+/* 液体先沿容器底部从落点漫开，再涨满整个容器 */
+.dropfx .pool{position:absolute;bottom:8px;height:12px;left:var(--dropX,50%);width:26px;transform:translateX(-50%);
+  border-radius:14px;background:var(--goofill);opacity:0;
+  transition:width .2s cubic-bezier(.3,1.25,.45,1),left .2s cubic-bezier(.3,1.25,.45,1),
+   height .24s cubic-bezier(.34,1.3,.5,1) .05s,opacity .08s}
+.dropwrap.p3 .dropfx .pool{left:50%;width:calc(100% - 4px);height:var(--menuH,60px);opacity:.92}
+/* 新玻璃容器：与课程行同高同圆角；承液瞬间轻微弹性起伏 */
+.dropmenu{position:absolute;left:2px;right:2px;top:6px;height:var(--menuH,60px);border-radius:18px;
+  display:flex;align-items:stretch;justify-content:space-around;opacity:0;transition:opacity .16s .1s;
+  transform-origin:50% 100%}
+.dropwrap.p3 .dropmenu{opacity:1;animation:poolBounce .34s cubic-bezier(.3,1.4,.5,1) .1s}
+@keyframes poolBounce{0%{transform:scale(1,.9)}45%{transform:scale(1,1.045)}75%{transform:scale(1,.985)}100%{transform:scale(1,1)}}
+.dact{flex:1;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;
+  font-size:11.5px;font-weight:700;color:var(--accent-deep);border-radius:14px;
+  opacity:0;transform:translateY(9px);transition:opacity .15s,transform .22s cubic-bezier(.3,1.5,.4,1)}
+.dact svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.dropwrap.p3 .dact{opacity:1;transform:none}
+.dropwrap.p3 .dact:nth-child(1){transition-delay:.05s}
+.dropwrap.p3 .dact:nth-child(2){transition-delay:.09s}
+.dropwrap.p3 .dact:nth-child(3){transition-delay:.13s}
+.dact:active{background:var(--accent-soft)}
+/* ============ 周课表 ============ */
+.weekwrap{flex:1;display:flex;flex-direction:column;min-height:0;padding:0 10px}
+.wgrid-head{display:grid;gap:3px;padding:10px 4px 6px;flex:0 0 auto}
+.wgrid-body{flex:1;overflow-y:auto;scrollbar-width:none;padding:0 4px 175px}
+.wgrid-body::-webkit-scrollbar{display:none}
+.wgrid{display:grid;gap:3px;position:relative}
+.whead{text-align:center;padding:5px 0 4px;border-radius:10px;font-weight:600;cursor:pointer;
+  background:var(--gsurf);border:1px solid var(--gsurf-bd)}
+.whead .wd{font-size:11px;color:var(--mut);font-weight:600}
+.whead .dt{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:1px}
+.whead.today{background:var(--accent);color:var(--on-accent)}
+.whead.today .wd{color:var(--on-accent);opacity:.75}
+/* 角落开关：与表头/时间栏同材质，安静地融进网格 */
+.cornerbtn{width:100%;min-height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+  color:var(--faint);position:relative;background:var(--gsurf);border:1px solid var(--gsurf-bd)}
+.cornerbtn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.cornerbtn.on{color:var(--accent-deep)}
+.cornerbtn.on svg{opacity:1}
+.cornerbtn .cdot{position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:#c05621}
+.wtime{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:8px;
+  font-variant-numeric:tabular-nums;color:var(--mut);padding:2px 0;
+  background:var(--gsurf);border:1px solid var(--gsurf-bd)}
+.wtime b{font-size:11px;font-weight:700;color:var(--ink)}
+.wtime span{font-size:9px;line-height:1.3}
+.wcell{border-radius:10px;background:var(--cell)}
+.wblock{border-radius:10px;padding:5px 5px 4px;overflow:hidden;cursor:pointer;position:relative;
+  display:flex;flex-direction:column;border:1px solid var(--gsurf-bd);
+  transition:transform .38s cubic-bezier(.3,1.7,.4,1)}
+#app.q-full .wblock,#app.q-blur .wblock,
+#app.q-full .whead,#app.q-blur .whead,
+#app.q-full .wtime,#app.q-blur .wtime,
+#app.q-full .cornerbtn,#app.q-blur .cornerbtn{
+  backdrop-filter:blur(8px) saturate(1.35);-webkit-backdrop-filter:blur(8px) saturate(1.35);
+  box-shadow:inset 0 1px 0 var(--gsurf-hi),0 3px 10px -4px var(--glass-shadow)}
+.whead.today{border-color:transparent}
+#app.bgimg-on .whead,#app.bgimg-on .wtime{text-shadow:0 0 6px var(--txthalo)}
+.wblock:active{transform:scale(.94);transition-duration:.1s}
+.wblock .bn{font-size:11px;font-weight:700;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.wblock .br{font-size:9.5px;opacity:.82;margin-top:auto;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wblock .bchip{position:absolute;top:3px;right:3px;font-size:9px;font-weight:800;width:15px;height:15px;border-radius:5px;
+  display:flex;align-items:center;justify-content:center}
+.wblock.cancelled{opacity:.6}
+.wblock.cancelled .bn{text-decoration:line-through}
+.wblock.ghost{border:1.5px dashed var(--warn);background:var(--warn-soft)!important;opacity:.85;backdrop-filter:none!important}
+.wblock.ghost .bn{color:var(--warn);-webkit-line-clamp:2}
+.wblock.ghost .br{color:var(--warn)}
+.lunchband{grid-column:1/-1;border-radius:10px;background:var(--gsurf);border:1px solid var(--gsurf-bd);
+  display:flex;align-items:center;justify-content:center;gap:6px;font-size:10.5px;color:var(--mut);font-weight:600;
+  cursor:pointer;transition:background .2s}
+.lunchband:active{background:var(--line2)}
+#app.q-full .lunchband,#app.q-blur .lunchband{backdrop-filter:blur(8px) saturate(1.35);-webkit-backdrop-filter:blur(8px) saturate(1.35)}
+#app.bgimg-on .lunchband{color:var(--ink);text-shadow:0 0 6px var(--txthalo)}
+.weekfoot{position:absolute;left:0;right:0;bottom:96px;display:flex;justify-content:center;z-index:25;pointer-events:none}
+.previewbtn{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:11px 18px;border-radius:99px;
+  font-size:13px;font-weight:700;color:var(--warn);touch-action:none}
+.previewbtn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.previewbtn .toggle{font-size:11px;font-weight:700;color:var(--warn);border-left:1px solid var(--line2);padding-left:10px;margin-left:2px}
+.previewing-tip{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:26;background:#b45309;color:#fff;
+  font-size:11px;font-weight:700;padding:4px 12px;border-radius:99px;box-shadow:0 4px 12px rgba(180,83,9,.4)}
+/* ============ 底部导航 ============ */
+#dock{position:absolute;left:16px;right:16px;bottom:14px;z-index:50;height:62px;border-radius:24px;
+  display:flex;align-items:center;padding:6px;transition:transform .3s,opacity .3s}
+#dock.hidden{transform:translateY(90px);opacity:0;pointer-events:none}
+#dock .dockpill{position:absolute;top:6px;bottom:6px;width:calc((100% - 12px)/3);border-radius:18px;
+  background:var(--accent-soft);border:1px solid var(--accent-soft-bd);transition:transform .38s cubic-bezier(.3,1.5,.4,1)}
+.dockbtn{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  z-index:2;color:var(--mut);border-radius:18px}
+.dockbtn.act{color:var(--accent-deep)}
+.dockbtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.dockbtn span{font-size:10.5px;font-weight:700}
+/* ============ 二级页通用 ============ */
+.subhead{display:flex;align-items:center;gap:10px;padding:10px 16px 4px;flex:0 0 auto;z-index:5}
+.subhead .stitle{font-size:18px;font-weight:700;flex:1}
+.solidpage{background:var(--solid-2)}
+/* ============ 课程详情 ============ */
+.dhero{margin:10px 16px 0;border-radius:24px;padding:18px 20px;position:relative;overflow:hidden}
+.dhero h2{margin:0;font-size:22px;font-weight:800;line-height:1.3}
+.dhero .dmeta{font-size:13px;margin-top:5px;opacity:.85;font-weight:500}
+.dhero .dchips{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.dchip{font-size:11px;font-weight:700;background:var(--gsurf);border-radius:99px;padding:4px 10px}
+.dsec{margin:14px 16px 0;padding:12px 16px}
+.dsec h3{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:2px;color:var(--mut)}
+.drow{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);gap:12px}
+.drow:last-child{border-bottom:none}
+.drow .dl{font-size:13px;color:var(--mut);flex:0 0 auto}
+.drow .dv{font-size:14px;font-weight:600;text-align:right;min-width:0}
+.drow .dv small{display:block;font-size:11.5px;color:var(--mut);font-weight:500;margin-top:1px}
+.tdanger{color:var(--danger)!important}
+/* ============ 变更中心 ============ */
+.chgsummary{margin:10px 16px 0;display:flex;gap:8px}
+.chgstat{flex:1;border-radius:18px;padding:10px 14px}
+.chgstat b{font-size:22px;font-weight:800;display:block;font-variant-numeric:tabular-nums}
+.chgstat span{font-size:11px;color:var(--mut);font-weight:600}
+.t-move{color:var(--warn)}.t-stop{color:var(--danger)}
+.chgitem{margin:10px 16px 0;padding:12px 16px}
+.chgitem .chgtop{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.chgitem .chgtop .cname{font-size:15px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chgba{display:flex;flex-direction:column;gap:6px}
+.chgba .ba{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.chgba .ba .k{flex:0 0 44px;font-size:11px;font-weight:700;border-radius:6px;text-align:center;padding:2px 0;margin-top:1px}
+.ba-old .k{background:var(--end-soft);color:var(--mut)}
+.ba-new .k{background:var(--warn-soft);color:var(--warn)}
+.chgba .ba .v{flex:1;line-height:1.5}
+.ba-old .v{color:var(--mut);text-decoration:line-through;text-decoration-color:var(--line2)}
+.chgnote{font-size:11px;color:var(--faint);margin-top:8px}
+.chgactions{display:flex;gap:10px;margin:14px 16px 0}
+.abtn{flex:1;height:46px;border-radius:16px;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.abtn-primary{background:var(--accent);color:var(--on-accent);box-shadow:0 6px 18px -4px var(--accent-soft-bd)}
+.abtn-quiet{color:var(--ink)}
+.abtn-danger{background:var(--danger-soft);color:var(--danger)}
+.histitem{opacity:.72}
+/* ============ 我的（小米 HyperOS 风格：实色、无玻璃、无背景） ============ */
+.mine-title{font-size:24px;font-weight:800;padding:14px 20px 4px}
+.mgroup{margin:14px 16px 0}
+.mgroup .glabel{font-size:12px;font-weight:700;color:var(--mut);letter-spacing:1px;padding:0 6px 6px}
+.mcard{background:var(--solid);border-radius:18px;overflow:hidden;border:1px solid var(--line)}
+.mrow{display:flex;align-items:center;gap:12px;min-height:54px;padding:8px 16px;position:relative;cursor:pointer;
+  border-bottom:.5px solid var(--line);transition:background .15s}
+.mrow:last-child{border-bottom:none}
+.mrow:active{background:var(--end-soft)}
+.mrow .mic{width:30px;height:30px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.mrow .mic svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mrow .ml{flex:1;font-size:14.5px;font-weight:600;min-width:0}
+.mrow .ml small{display:block;font-size:11.5px;font-weight:500;color:var(--mut);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .mv{font-size:13px;color:var(--mut);font-weight:500;display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;flex:0 0 auto;white-space:nowrap}
+.mrow .arrow{color:var(--faint);font-size:16px;font-weight:600}
+.msw{width:44px;height:26px;border-radius:14px;background:var(--line2);position:relative;transition:background .2s;flex:0 0 auto;cursor:pointer}
+.msw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .3s cubic-bezier(.3,1.5,.4,1)}
+.msw.on{background:var(--accent)}
+.msw.on::after{transform:translateX(18px)}
+/* ============ 同步中心 / 导入 ============ */
+.synccard{margin:12px 16px 0;padding:14px 16px}
+.syncstate{display:flex;align-items:center;gap:14px}
+.syncstate .sic{width:46px;height:46px;border-radius:16px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.syncstate .sic svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.syncstate .st1{font-size:15px;font-weight:700}
+.syncstate .st2{font-size:12px;color:var(--mut);margin-top:2px}
+.bigbtn{margin:16px 16px 0;height:50px;border-radius:18px;background:var(--accent);color:var(--on-accent);font-size:15px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 8px 24px -6px var(--accent-soft-bd);width:calc(100% - 32px)}
+.bigbtn:disabled{opacity:.6}
+.bigbtn.quiet{background:var(--solid);color:var(--ink);border:1px solid var(--line2);box-shadow:none}
+.steps{display:flex;justify-content:center;gap:8px;padding:14px 0 4px}
+.steps i{width:8px;height:8px;border-radius:50%;background:var(--line2);display:block;transition:all .3s}
+.steps i.done{background:var(--accent-soft-bd)}
+.steps i.cur{width:22px;border-radius:5px;background:var(--accent)}
+.webview{margin:12px 16px;background:#fff;border:1px solid rgba(34,66,59,.14);border-radius:16px;overflow:hidden}
+.webview .wvbar{background:#f0f3f2;padding:8px 14px;font-size:11px;color:#5f7a72;display:flex;align-items:center;gap:6px;
+  border-bottom:1px solid rgba(34,66,59,.1);font-variant-numeric:tabular-nums}
+.webview .wvbody{padding:22px 20px 26px}
+.webview h4{margin:0 0 4px;font-size:16px;color:#1a3a6b}
+.webview .wsub{font-size:11px;color:#8a9c96;margin-bottom:16px}
+.winput{display:block;width:100%;height:42px;border:1px solid #d0d9d6;border-radius:8px;padding:0 12px;font:inherit;font-size:14px;
+  margin-bottom:10px;background:#fafbfb;color:#22423b}
+.winput:focus{outline:2px solid rgba(26,58,107,.2);border-color:#1a3a6b}
+.wlogin{width:100%;height:42px;border-radius:8px;background:#1a3a6b;color:#fff;font-size:14px;font-weight:600}
+/* ============ Sheet / Dialog / Toast / Snackbar ============ */
+#overlay{position:absolute;inset:0;z-index:80;display:none}
+#overlay.on{display:block}
+#overlay .scrim{position:absolute;inset:0;background:rgba(8,18,16,.42);opacity:0;transition:opacity .25s}
+#overlay.vis .scrim{opacity:1}
+.sheet{position:absolute;left:8px;right:8px;bottom:8px;border-radius:26px;padding:18px 18px 22px;
+  transform:translateY(105%);transition:transform .36s cubic-bezier(.3,1.25,.4,1);max-height:70%;overflow-y:auto;
+  background:var(--sheet-bg);border:1px solid var(--glass-bd);color:var(--ink)}
+#app.q-full .sheet,#app.q-blur .sheet{backdrop-filter:blur(24px) saturate(1.6);-webkit-backdrop-filter:blur(24px) saturate(1.6)}
+#app.q-solid .sheet,#app.outdoor .sheet{background:var(--solid)}
+#overlay.vis .sheet{transform:translateY(0)}
+.sheet .grip{width:36px;height:4px;border-radius:2px;background:var(--line2);margin:0 auto 14px}
+.sheet h3{margin:0 0 12px;font-size:16px;font-weight:700}
+.opt{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;cursor:pointer;font-size:14.5px;font-weight:600}
+.opt:active{background:var(--accent-soft)}
+.opt .radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--faint);flex:0 0 auto;position:relative}
+.opt.sel .radio{border-color:var(--accent)}
+.opt.sel .radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--accent)}
+.opt small{color:var(--mut);font-weight:500;margin-left:auto;text-align:right}
+.dialog{position:absolute;left:36px;right:36px;top:50%;transform:translateY(-46%) scale(.94);opacity:0;
+  transition:all .28s cubic-bezier(.3,1.3,.4,1);border-radius:24px;padding:22px 20px 16px;background:var(--dialog-bg);
+  color:var(--ink);box-shadow:0 24px 60px -12px rgba(0,0,0,.5)}
+#overlay.vis .dialog{transform:translateY(-50%) scale(1);opacity:1}
+.dialog h3{margin:0 0 8px;font-size:16.5px;font-weight:700}
+.dialog p{margin:0 0 18px;font-size:13.5px;color:var(--mut);line-height:1.7}
+.dialog .dbtns{display:flex;gap:10px}
+.dialog .dbtns button{flex:1;height:44px;border-radius:14px;font-size:14px;font-weight:700}
+.db-cancel{background:var(--end-soft);color:var(--ink)}
+.db-ok{background:var(--accent);color:var(--on-accent)}
+.db-danger{background:var(--danger);color:#fff}
+#toast{position:absolute;top:52px;left:50%;transform:translate(-50%,-12px);z-index:95;background:var(--snack-bg);color:var(--snack-ink);
+  font-size:13px;font-weight:600;padding:9px 18px;border-radius:99px;opacity:0;transition:all .3s;pointer-events:none;
+  max-width:80%;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#snackbar{position:absolute;left:16px;right:16px;bottom:90px;z-index:90;background:var(--snack-bg);color:var(--snack-ink);border-radius:16px;
+  padding:13px 16px;display:flex;align-items:center;gap:12px;transform:translateY(140px);opacity:0;transition:all .4s cubic-bezier(.3,1.3,.4,1);
+  box-shadow:0 12px 32px rgba(0,0,0,.4)}
+#snackbar.on{transform:translateY(0);opacity:1}
+#snackbar .sbtxt{flex:1;font-size:13.5px;font-weight:600}
+#snackbar .sbact{color:var(--snack-act);font-size:13.5px;font-weight:800;padding:4px 8px}
+/* 空状态 */
+.empty{margin:40px 30px;text-align:center;color:var(--mut)}
+.empty .eface{font-size:40px;margin-bottom:10px}
+.empty b{display:block;font-size:16px;color:var(--ink);margin-bottom:6px}
+.empty p{font-size:13px;line-height:1.7;margin:0}
+/* 个性化 */
+.sliderrow{display:flex;align-items:center;gap:10px;padding:7px 0}
+.sliderrow .sl{flex:0 0 96px;font-size:12.5px;color:var(--mut);font-weight:600}
+.sliderrow input[type=range]{flex:1;accent-color:var(--accent);height:24px;margin:0}
+.sliderrow .sv{flex:0 0 42px;text-align:right;font-size:12px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.bgpick{flex:1;height:38px;border-radius:12px;background:var(--accent-soft);color:var(--accent-deep);
+  font-size:12.5px;font-weight:700;border:1px solid var(--accent-soft-bd)}
+.segmented{display:flex;background:var(--end-soft);border-radius:14px;padding:3px;gap:3px;margin-top:8px}
+.segbtn{flex:1;height:36px;border-radius:11px;font-size:12.5px;font-weight:700;color:var(--mut);display:flex;align-items:center;justify-content:center;transition:all .2s}
+.segbtn.act{background:var(--solid);color:var(--accent-deep);box-shadow:0 2px 8px var(--glass-shadow)}
+.pnote{font-size:11.5px;color:var(--mut);line-height:1.7;margin:8px 6px 0}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="lgDistort" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.009 0.015" numOctaves="2" seed="7" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="14" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="goo">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b"/>
+    <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -11" result="g"/>
+    <feComposite in="SourceGraphic" in2="g" operator="atop"/>
+  </filter>
+</svg>
+
+<div class="stage">
+  <aside class="rail">
+    <div>
+      <h1>泉师课表 · 液态玻璃原型 v2</h1>
+      <p class="sub">内容层玻璃化 + 折射色散 + 按压光扫 + 水滴菜单 + 自定义壁纸裁剪 + 玻璃透明度调节。"我的"保持小米设置页风格。</p>
+    </div>
+    <div class="railcard">
+      <h2>主题</h2>
+      <div class="railbtns" id="railTheme"></div>
+    </div>
+    <div class="railcard">
+      <h2>演示时间状态</h2>
+      <div class="railbtns" id="railScen"></div>
+    </div>
+    <div class="railcard">
+      <h2>玻璃质量档位</h2>
+      <div class="railbtns" id="railTier"></div>
+      <p class="railnote" style="margin-top:10px">完整镜片含折射与色散边缘；三档下操作路径完全一致。</p>
+    </div>
+    <div class="railcard">
+      <h2>怎么玩</h2>
+      <p class="railnote">
+        <b>今日</b>：点课程行选中（光边）；再点一下 → 水滴坠落展开 详情/提醒/导航。<br>
+        <b>周课表</b>：点左上角小眼睛显示"按住看变化后"，<code>按住</code>预览调停课。<br>
+        <b>背景</b>：个性化 › 自定义图片 → 选图/示例图 → 拖动裁剪。<br>
+        <b>玻璃</b>：个性化里可实时调透明度与模糊度。
+      </p>
+    </div>
+    <div class="railcard">
+      <h2>演示控制</h2>
+      <div class="railbtns"><button class="railbtn" id="railReset">重置全部演示数据</button></div>
+    </div>
+  </aside>
+
+  <div class="phone-wrap"><div class="phone"><div id="app" class="light q-full bg-dynamic">
+    <div id="bg"><div class="sky"></div><div class="bgimg" id="bgImg"></div><i class="sun"></i><i class="stars"><i></i></i>
+      <i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i>
+      <i class="hill h2"></i><i class="hill h1"></i></div>
+    <div class="statusbar"><span id="sbTime">10:05</span><span class="icons">●●● ᯤ ▮</span></div>
+
+    <!-- ============ 今日 ============ -->
+    <section class="screen" id="scr-today">
+      <div class="topbar glass" id="todayTopbar">
+        <button class="datewrap pressable" id="tDate"></button>
+        <button class="iconbtn pressable" id="tSync" aria-label="同步">
+          <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+        </button>
+        <button class="iconbtn pressable" id="tChg" aria-label="待处理变化">
+          <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" transform="rotate(45 12 12)"/><circle cx="12" cy="12" r="9"/></svg>
+          <span class="badge" id="tChgBadge">2</span>
+        </button>
+      </div>
+      <div class="scroll" id="todayScroll">
+        <div id="focusArea"></div>
+        <div id="dayProg"></div>
+        <div class="seclabel" id="todayListLabel">今日剩余</div>
+        <div class="todaylist" id="todayList"></div>
+      </div>
+    </section>
+
+    <!-- ============ 周课表 ============ -->
+    <section class="screen" id="scr-week">
+      <div class="topbar glass" id="weekTopbar">
+        <button class="iconbtn pressable" id="wPrev" aria-label="上一周"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button class="datewrap pressable" id="wTitle" style="justify-content:center"></button>
+        <button class="iconbtn pressable" id="wNext" aria-label="下一周"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="iconbtn pressable" id="wSync" aria-label="同步"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg></button>
+      </div>
+      <div class="weekwrap">
+        <div class="wgrid-head wgrid" id="weekHead"></div>
+        <div class="wgrid-body"><div class="wgrid" id="weekGrid"></div></div>
+      </div>
+      <div class="weekfoot" id="weekFoot"></div>
+      <div class="previewing-tip" id="previewTip" style="display:none">变化后预览中 · 松开恢复</div>
+    </section>
+
+    <!-- ============ 我的 ============ -->
+    <section class="screen solidpage" id="scr-mine">
+      <div class="scroll">
+        <div class="mine-title">我的</div>
+        <div id="mineBody" style="padding-bottom:110px"></div>
+      </div>
+    </section>
+
+    <!-- ============ 课程详情 ============ -->
+    <section class="screen" id="scr-detail">
+      <div class="subhead">
+        <button class="iconbtn glass pressable" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div class="stitle">课程详情</div>
+        <button class="iconbtn glass pressable" id="dRemind" aria-label="提醒"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg></button>
+        <button class="iconbtn glass pressable" id="dEdit" aria-label="编辑"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+      </div>
+      <div class="scroll" id="detailBody" style="padding-bottom:40px"></div>
+    </section>
+
+    <!-- ============ 变更中心 ============ -->
+    <section class="screen" id="scr-changes">
+      <div class="subhead">
+        <button class="iconbtn glass pressable" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div class="stitle">课表变化</div>
+      </div>
+      <div class="scroll" id="changesBody" style="padding-bottom:40px"></div>
+    </section>
+
+    <!-- ============ 同步中心 ============ -->
+    <section class="screen" id="scr-sync">
+      <div class="subhead">
+        <button class="iconbtn glass pressable" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div class="stitle">同步中心</div>
+      </div>
+      <div class="scroll" id="syncBody" style="padding-bottom:40px"></div>
+    </section>
+
+    <!-- ============ 导入向导 ============ -->
+    <section class="screen solidpage" id="scr-import">
+      <div class="subhead">
+        <button class="iconbtn pressable" data-back aria-label="返回" style="background:var(--solid);border:1px solid var(--line2)"><svg viewBox="0 0 24 24" style="width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div class="stitle">教务导入</div>
+      </div>
+      <div class="scroll" id="importBody" style="padding-bottom:40px"></div>
+    </section>
+
+    <!-- ============ 个性化 ============ -->
+    <section class="screen" id="scr-personal">
+      <div class="subhead">
+        <button class="iconbtn glass pressable" data-back aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <div class="stitle">动态背景与玻璃</div>
+      </div>
+      <div class="scroll" id="personalBody" style="padding-bottom:40px"></div>
+    </section>
+
+    <!-- 底部导航 -->
+    <nav id="dock" class="glass">
+      <div class="dockpill" id="dockPill"></div>
+      <button class="dockbtn" data-tab="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>今日</span></button>
+      <button class="dockbtn" data-tab="week"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9.5h18M8.5 4v5.5M15.5 4v5.5"/></svg><span>周课表</span></button>
+      <button class="dockbtn" data-tab="mine"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.4 3.9-5 7-5s5.8 1.6 7 5"/></svg><span>我的</span></button>
+    </nav>
+
+    <div id="cropper"><div class="cframe" id="cropFrame"></div>
+      <div class="chint">拖动图片，选择要保留的位置</div>
+      <div class="cbtns"><button id="cropCancel">取消</button><button id="cropOk">应用</button></div></div>
+    <input type="file" id="bgFile" accept="image/*" style="display:none">
+    <div id="overlay"><div class="scrim"></div><div id="overlayPanel"></div></div>
+    <div id="toast"></div>
+    <div id="snackbar"><span class="sbtxt"></span><button class="sbact"></button></div>
+  </div></div></div>
+</div>
+
+<script>
+"use strict";
+/* ================= 数据 ================= */
+const P=[
+ {n:1,s:"08:20",e:"09:05"},{n:2,s:"09:15",e:"10:00"},{n:3,s:"10:20",e:"11:05"},{n:4,s:"11:15",e:"12:00"},
+ {n:5,s:"14:30",e:"15:15"},{n:6,s:"15:25",e:"16:10"},{n:7,s:"16:30",e:"17:15"},{n:8,s:"17:25",e:"18:10"},
+ {n:9,s:"19:00",e:"19:45"},{n:10,s:"19:55",e:"20:40"}
+];
+const DAYCN=["一","二","三","四","五","六","日"];
+const SEM_START=new Date(2026,7,17);
+function rng(a,b,st){st=st||1;const o=[];for(let i=a;i<=b;i+=st)o.push(i);return o}
+/* 课程色：light{bg,tx,bar} + dark{dbg,dtx}（bar 双主题共用） */
+const COLORS={
+ c1:{bg:"#d9f0e6",tx:"#1c5e4a",bar:"#2e8b6f",dbg:"rgba(46,139,111,.3)",dtx:"#9fe3cd"},
+ c2:{bg:"#d9eaf8",tx:"#1f5480",bar:"#3a7cb8",dbg:"rgba(58,124,184,.3)",dtx:"#a9d3f5"},
+ c3:{bg:"#fbebd0",tx:"#7a5417",bar:"#c08a2d",dbg:"rgba(192,138,45,.3)",dtx:"#f2d49a"},
+ c4:{bg:"#e6e2f6",tx:"#4a3d8f",bar:"#7a6bc6",dbg:"rgba(122,107,198,.32)",dtx:"#cfc4f5"},
+ c5:{bg:"#dce4f5",tx:"#2f4a85",bar:"#5273b8",dbg:"rgba(82,115,184,.3)",dtx:"#b6c9f0"},
+ c6:{bg:"#fbe1dc",tx:"#8f3e2e",bar:"#c96a57",dbg:"rgba(201,106,87,.3)",dtx:"#f5bfb3"},
+ c7:{bg:"#e4eed2",tx:"#4c6320",bar:"#7c9a3d",dbg:"rgba(124,154,61,.3)",dtx:"#d5e8a6"},
+ c8:{bg:"#d5f0ee",tx:"#256e68",bar:"#3d9e96",dbg:"rgba(61,158,150,.3)",dtx:"#a9e6e0"}
+};
+const COURSES=[
+ {id:"hm",name:"鸿蒙应用开发",teacher:"廖作斌",room:"朝阳409",color:"c1",
+  meets:[{d:3,p1:3,p2:4,w:rng(1,16),wt:"1-16周"},{d:5,p1:1,p2:2,w:rng(1,8),wt:"1-8周"}]},
+ {id:"os",name:"操作系统",teacher:"王敏",room:"慈山201",color:"c2",
+  meets:[{d:1,p1:1,p2:2,w:rng(1,16),wt:"1-16周"},{d:5,p1:3,p2:4,w:rng(1,16),wt:"1-16周"}]},
+ {id:"pm",name:"软件项目管理",teacher:"林志强",room:"朝阳302",color:"c3",
+  meets:[{d:5,p1:5,p2:6,w:rng(1,12),wt:"1-12周"}]},
+ {id:"career",name:"大学生就业指导",teacher:"陈静",room:"学术报告厅",color:"c4",
+  meets:[{d:5,p1:9,p2:10,w:rng(1,8),wt:"1-8周"}]},
+ {id:"ds",name:"数据结构",teacher:"黄立",room:"慈山305",color:"c5",
+  meets:[{d:1,p1:3,p2:4,w:rng(1,16),wt:"1-16周"},{d:4,p1:1,p2:2,w:rng(1,16),wt:"1-16周"}]},
+ {id:"en",name:"大学英语（三）",teacher:"李婷",room:"朝阳201",color:"c6",
+  meets:[{d:2,p1:1,p2:2,w:rng(1,16),wt:"1-16周"},{d:4,p1:3,p2:4,w:rng(1,16),wt:"1-16周"}]},
+ {id:"pol",name:"形势与政策",teacher:"张伟",room:"慈山102",color:"c7",
+  meets:[{d:3,p1:5,p2:6,w:rng(2,10,2),wt:"2-10周（双）"}]},
+ {id:"pe",name:"体育（羽毛球）",teacher:"吴强",room:"风雨操场",color:"c8",
+  meets:[{d:2,p1:5,p2:6,w:rng(1,16),wt:"1-16周"}]},
+ {id:"hmlab",name:"鸿蒙应用开发实验",teacher:"廖作斌",room:"慈山机房3",color:"c1",
+  meets:[{d:3,p1:7,p2:8,w:rng(2,14),wt:"2-14周"}]}
+];
+const CID={};COURSES.forEach(c=>CID[c.id]=c);
+const CHANGES=[
+ {id:"ch1",type:"调课",course:"pm",chip:"move",
+  before:"周五 5-6节 · 朝阳302 · 第2-12周",after:"周四 5-6节 · 朝阳305 · 第2-12周",
+  note:"来源：教务系统 · 8月28日 09:41 同步"},
+ {id:"ch2",type:"停课",course:"career",chip:"stop",
+  before:"第2周 周五 9-10节 · 学术报告厅",after:"本周停课（其余周次不变）",
+  note:"来源：教务系统 · 8月28日 09:41 同步"}
+];
+const SCENARIOS=[
+ {id:"morning",label:"上课前 07:40",t:"07:40",day:5},
+ {id:"inclass",label:"上课中 09:30",t:"09:30",day:5},
+ {id:"break",label:"课间 10:05",t:"10:05",day:5},
+ {id:"evening",label:"傍晚 18:20",t:"18:20",day:5},
+ {id:"done",label:"全部结束 21:30",t:"21:30",day:5},
+ {id:"sunday",label:"无课日（周日）",t:"10:05",day:7}
+];
+/* ================= 状态 ================= */
+const initState=()=>({
+ tab:"today",screen:"today",stack:[],
+ scenario:"break",week:2,viewDay:null,
+ lunchOpen:false,previewHold:false,previewLock:false,
+ pending:["ch1","ch2"],applied:[],ignored:[],
+ theme:window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light",
+ glass:"full",bgMode:"dynamic",outdoor:false,reduceMotion:false,
+ bgSource:"scene",bgImage:null,bgPos:{x:50,y:50},
+ fnA:.45,fnB:13,ctA:.5,ctB:14,
+ home:"today",autoSync:true,remindDefault:15,
+ focusOcc:null,menuOcc:null,previewBtnVisible:false,
+ syncPhase:null,lastSync:"今天 09:41 · 发现 2 项变化",
+ importStep:0,detailCourse:null
+});
+let S=initState();
+const $=s=>document.querySelector(s);
+const app=$("#app");
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function mins(t){const[a,b]=t.split(":").map(Number);return a*60+b}
+function scen(){return SCENARIOS.find(s=>s.id===S.scenario)}
+function nowMin(){return mins(scen().t)}
+function today(){return{week:2,day:scen().day}}
+function fmtDate(week,day){const d=new Date(SEM_START);d.setDate(d.getDate()+(week-1)*7+(day-1));return d}
+function fmtMD(d){return (d.getMonth()+1)+"月"+d.getDate()+"日"}
+function fmtMD2(d){return (d.getMonth()+1)+"."+d.getDate()}
+function courseColor(c){const k=COLORS[c.color];
+ return S.theme==="dark"?{bg:k.dbg,tx:k.dtx,bar:k.bar}:{bg:k.bg,tx:k.tx,bar:k.bar}}
+/* 变化后的有效课块 */
+function blocks(week,useSet){
+ const out=[];
+ for(const c of COURSES)for(const m of c.meets){
+  if(!m.w.includes(week))continue;
+  const b={c,d:m.d,p1:m.p1,p2:m.p2,room:c.room,chip:null,cancelled:false,ghost:false};
+  if(c.id==="pm"&&useSet.has("ch1")&&week>=2){b.d=4;b.room="朝阳305";b.chip="调"}
+  if(c.id==="career"&&useSet.has("ch2")&&week===2&&m.d===5){b.cancelled=true;b.chip="停"}
+  out.push(b);
+ }
+ if(useSet.has("ch1")&&week>=2&&CID.pm.meets[0].w.includes(week))
+  out.push({c:CID.pm,d:5,p1:5,p2:6,room:"朝阳302",ghost:true,chip:null,cancelled:false});
+ return out;
+}
+function effSet(){const s=new Set(S.applied);if(S.previewHold||S.previewLock)S.pending.forEach(x=>s.add(x));return s}
+function dayOccs(week,day){
+ return blocks(week,new Set(S.applied)).filter(b=>b.d===day&&!b.ghost).sort((a,b)=>a.p1-b.p1);
+}
+function occStatus(b){
+ const n=nowMin(),s=mins(P[b.p1-1].s),e=mins(P[b.p2-1].e);
+ if(b.cancelled)return"cancelled";
+ if(n>=e)return"ended";if(n>=s)return"current";return"upcoming";
+}
+/* ================= 通用 UI ================= */
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("on");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("on"),2200)}
+let sbTimer=null;
+function snackbar(msg,actLabel,onAct){
+ const sb=$("#snackbar");sb.querySelector(".sbtxt").textContent=msg;
+ const a=sb.querySelector(".sbact");a.textContent=actLabel||"";a.style.display=actLabel?"":"none";
+ a.onclick=()=>{hideSnackbar();onAct&&onAct()};
+ sb.classList.add("on");clearTimeout(sbTimer);sbTimer=setTimeout(hideSnackbar,6000);
+}
+function hideSnackbar(){$("#snackbar").classList.remove("on")}
+function openOverlay(html,cls){
+ const ov=$("#overlay");$("#overlayPanel").innerHTML='<div class="'+cls+'">'+html+"</div>";
+ ov.classList.add("on");requestAnimationFrame(()=>requestAnimationFrame(()=>ov.classList.add("vis")));
+ ov.querySelector(".scrim").onclick=closeOverlay;
+}
+function closeOverlay(){
+ const ov=$("#overlay");ov.classList.remove("vis");
+ setTimeout(()=>{ov.classList.remove("on");$("#overlayPanel").innerHTML=""},S.reduceMotion?10:300);
+}
+function sheet(html){openOverlay('<div class="grip"></div>'+html,"sheet")}
+function dialog(title,body,okText,onOk,danger){
+ openOverlay("<h3>"+esc(title)+"</h3><p>"+body+"</p>"+
+  '<div class="dbtns"><button class="db-cancel" id="dgCancel">取消</button>'+
+  '<button class="'+(danger?"db-danger":"db-ok")+'" id="dgOk">'+esc(okText)+"</button></div>","dialog");
+ $("#dgCancel").onclick=closeOverlay;
+ $("#dgOk").onclick=()=>{closeOverlay();onOk&&onOk()};
+}
+/* ================= 导航 ================= */
+const TABS=["today","week","mine"];
+function show(id){
+ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));
+ $("#scr-"+id).classList.add("on");
+ S.screen=id;
+ const isTab=TABS.includes(id);
+ $("#dock").classList.toggle("hidden",!isTab);
+ if(isTab){S.tab=id;const i=TABS.indexOf(id);
+  $("#dockPill").style.transform="translateX("+(i*100)+"%)";
+  document.querySelectorAll(".dockbtn").forEach((b,j)=>b.classList.toggle("act",j===i));
+ }
+ renderScreen(id);
+}
+function go(id){if(S.screen!==id){S.stack.push(S.screen);show(id)}}
+function back(){const prev=S.stack.pop()||S.tab||"today";show(prev)}
+document.querySelectorAll("[data-back]").forEach(b=>b.onclick=back);
+document.querySelectorAll(".dockbtn").forEach(b=>b.onclick=()=>{
+ const t=b.dataset.tab;
+ if(S.tab===t&&S.screen===t){
+  if(t==="today"){S.viewDay=null;renderToday();toast("已回到今天")}
+  if(t==="week"&&S.week!==2){S.week=2;renderWeek();toast("已回到本周")}
+  return;
+ }
+ S.stack=[];show(t);
+});
+/* ================= 今日页 ================= */
+function renderToday(){
+ const t=today();
+ const vDay=S.viewDay==null?t.day:S.viewDay;
+ const isToday=vDay===t.day;
+ const d=fmtDate(2,vDay);
+ $("#tDate").innerHTML='<span class="d1">'+fmtMD(d)+" 周"+DAYCN[vDay-1]+'</span><span class="d2">第2周</span>'+
+  (isToday?"":'<span class="backweek">回今天</span>');
+ $("#tChgBadge").textContent=S.pending.length;
+ $("#tChg").style.display=S.pending.length?"":"none";
+ const occs=dayOccs(2,vDay);
+ const n=nowMin();
+ let focus=null,state="none";
+ if(occs.length===0){state="noclass"}
+ else if(!isToday){focus=occs[0];state="preview"}
+ else{
+  const live=occs.filter(o=>!o.cancelled);
+  focus=live.find(o=>occStatus(o)==="current")||live.find(o=>occStatus(o)==="upcoming");
+  if(!focus)state="after";
+  else state=occStatus(focus)==="current"?"in":"before";
+ }
+ const fa=$("#focusArea");
+ if(state==="noclass"||state==="after"){
+  const nextInfo=state==="noclass"?"下周一 08:20 · 操作系统 · 慈山201":"明天无课 · 下周一 08:20 操作系统";
+  fa.innerHTML='<div class="focuscard gsurf"><div class="stat"><span class="tag">'+(state==="noclass"?"今天没有课":"今天的课都结束啦")+'</span></div>'+
+   '<div class="fname" style="font-size:16px;color:var(--mut);font-weight:600">'+(state==="noclass"?"好好休息，安排点自己的事吧":"辛苦啦，明天见")+"</div>"+
+   '<div style="font-size:13px;color:var(--mut);margin-top:8px">下一次上课：'+nextInfo+"</div>"+
+   '<button class="pressable" id="goWeekBtn" style="margin-top:12px;font-size:13px;font-weight:700;color:var(--accent)">查看周课表 ›</button></div>';
+  $("#goWeekBtn").onclick=()=>{S.stack=[];show("week")};
+ }else{
+  const col=courseColor(focus.c);
+  const ps=P[focus.p1-1],pe=P[focus.p2-1];
+  let tag,cd;
+  if(state==="in"){tag="正在上课";cd="距下课还有 "+(mins(pe.e)-n)+" 分钟"}
+  else if(state==="preview"){tag="当天第一节";cd=""}
+  else{const diff=mins(ps.s)-n;tag="下一节";cd=diff>=60?("还有 "+Math.floor(diff/60)+" 小时 "+diff%60+" 分"):("还有 "+diff+" 分钟")}
+  fa.innerHTML='<div class="focuscard gsurf pressable" id="focusCard" role="button">'+
+   '<span class="cstripe" style="background:'+col.bar+'"></span>'+
+   '<div class="stat"><span class="tag">'+tag+"</span>"+(cd?'<span class="cd">'+cd+"</span>":"")+"</div>"+
+   '<div class="ftime">'+ps.s+"<small>– "+pe.e+" · 第"+focus.p1+"-"+focus.p2+"节</small></div>"+
+   '<div class="fname">'+esc(focus.c.name)+'<span class="fmeta">'+esc(focus.room)+" · "+esc(focus.c.teacher)+"</span></div></div>";
+  $("#focusCard").onclick=()=>openDetail(focus.c.id);
+ }
+ const dp=$("#dayProg");
+ if(isToday&&occs.length){
+  const t0=mins("07:50"),t1=mins("21:10");
+  const pct=Math.min(100,Math.max(0,(n-t0)/(t1-t0)*100));
+  let stTxt=state==="in"?"上课中":state==="before"?(occs.some(o=>occStatus(o)==="ended")?"课间休息":"还没开始上课"):"今日课程已结束";
+  let segs="";
+  occs.forEach(o=>{const a=(mins(P[o.p1-1].s)-t0)/(t1-t0)*100,b=(mins(P[o.p2-1].e)-t0)/(t1-t0)*100;
+   segs+='<span class="seg" style="left:'+a+"%;width:"+(b-a)+"%;background:"+courseColor(o.c).bar+(o.cancelled?";opacity:.25":"")+'"></span>'});
+  dp.innerHTML='<div class="dayprog"><div class="lbl"><span>'+stTxt+" · "+scen().t+'</span><span>共 '+occs.filter(o=>!o.cancelled).length+' 节</span></div>'+
+   '<div class="track">'+segs+'<span class="nowdot" style="left:'+pct+'%"></span></div></div>';
+ }else dp.innerHTML="";
+ $("#todayListLabel").textContent=occs.length?(isToday?"今日安排":"当天安排"):"";
+ const list=$("#todayList");
+ let html="";
+ occs.forEach(o=>{
+  const col=courseColor(o.c),st=isToday?occStatus(o):"upcoming";
+  const oid=o.c.id+"-"+o.p1;
+  let chip="";
+  if(o.cancelled)chip='<span class="statechip chip-stop">停课</span>';
+  else if(o.chip==="调")chip='<span class="statechip chip-move">已调课</span>';
+  else if(st==="current")chip='<span class="statechip chip-now">上课中</span>';
+  else if(st==="ended")chip='<span class="statechip chip-end">已结束</span>';
+  html+='<div class="trow gsurf pressable'+(st==="ended"?" ended":"")+(o.cancelled?" cancelled":"")+(S.focusOcc===oid?" sel":"")+'" data-occ="'+oid+'" style="border-radius:18px">'+
+   '<div class="ttime"><b>'+P[o.p1-1].s+'</b><span>'+o.p1+"-"+o.p2+"节</span></div>"+
+   '<div class="tbar" style="background:'+col.bar+'"></div>'+
+   '<div class="tmain"><div class="tname">'+esc(o.c.name)+chip+"</div>"+
+   '<div class="tmeta">'+esc(o.room)+" · "+esc(o.c.teacher)+"</div></div></div>";
+ });
+ list.innerHTML=html;
+ S.menuOcc=null;
+ list.querySelectorAll(".trow").forEach(r=>r.onclick=ev=>rowTap(r.dataset.occ,ev));
+ if(occs.length){
+  $("#todayScroll").onclick=e=>{if(S.menuOcc&&!e.target.closest(".trow")&&!e.target.closest(".dropwrap"))closeDropMenu()};
+ }
+ $("#tDate").onclick=()=>{ if(S.viewDay!=null){S.viewDay=null;renderToday()} else openDateSheet(); };
+}
+function findOcc(oid,occs){if(!oid)return occs[0];return occs.find(o=>o.c.id+"-"+o.p1===oid)||occs[0]}
+/* 点一下选中（光边），再点一下弹出水滴菜单，第三下收起 */
+function rowTap(oid,ev){
+ if(S.focusOcc!==oid){
+  closeDropMenu();
+  S.focusOcc=oid;
+  document.querySelectorAll(".trow").forEach(r=>r.classList.toggle("sel",r.dataset.occ===oid));
+  return;
+ }
+ if(S.menuOcc===oid){closeDropMenu();return}
+ openDropMenu(oid,ev);
+}
+function openDropMenu(oid,ev){
+ closeDropMenu(true);
+ const row=document.querySelector('[data-occ="'+oid+'"]');if(!row)return;
+ S.menuOcc=oid;
+ const wrap=document.createElement("div");
+ wrap.className="dropwrap";
+ // 水滴凝聚点 = 点击位置在行内的 X 坐标（限制在 12%~88%）
+ let xPct=50;
+ if(ev&&typeof ev.clientX==="number"){
+  const r=row.getBoundingClientRect();
+  xPct=Math.min(88,Math.max(12,(ev.clientX-r.left)/r.width*100));
+ }
+ wrap.style.setProperty("--dropX",xPct.toFixed(1)+"%");
+ wrap.style.setProperty("--menuH",row.offsetHeight+"px");
+ wrap.innerHTML='<div class="dropfx"><span class="drop"></span><span class="spl spl1"></span><span class="spl spl2"></span><span class="pool"></span></div>'+
+  '<div class="dropmenu glass">'+
+  '<button class="dact" id="dmDetail"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/></svg>详情</button>'+
+  '<button class="dact" id="dmRemind"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>提醒</button>'+
+  '<button class="dact" id="dmNav"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M12 2a8 8 0 0 1 8 8c0 5.4-8 12-8 12S4 15.4 4 10a8 8 0 0 1 8-8Z"/></svg>导航</button>'+
+  "</div>";
+ row.after(wrap);
+ const occs=dayOccs(2,S.viewDay==null?today().day:S.viewDay);
+ wrap.querySelector("#dmDetail").onclick=e=>{e.stopPropagation();const o=findOcc(oid,occs);closeDropMenu();o&&openDetail(o.c.id)};
+ wrap.querySelector("#dmRemind").onclick=e=>{e.stopPropagation();openRemindSheet()};
+ wrap.querySelector("#dmNav").onclick=e=>{e.stopPropagation();openNavSheet()};
+ const skipFx=S.reduceMotion||S.glass==="solid"||S.outdoor;
+ if(skipFx){wrap.classList.add("open","p3");return}
+ // 时序：弹开间距+凝滴(0) → 坠落(110ms) → 铺成容器(270ms) → 按钮浮上(容器内延迟)
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  wrap.classList.add("open","p1");
+  wrap._t1=setTimeout(()=>wrap.classList.add("p2"),110);
+  wrap._t2=setTimeout(()=>wrap.classList.add("p3"),300);
+ }));
+}
+function closeDropMenu(instant){
+ S.menuOcc=null;
+ document.querySelectorAll(".dropwrap").forEach(w=>{
+  clearTimeout(w._t1);clearTimeout(w._t2);
+  if(instant){w.remove();return}
+  w.classList.remove("open","p1","p2","p3");
+  setTimeout(()=>w.remove(),S.reduceMotion?10:170);
+ });
+}
+/* 日期/周次 BottomSheet */
+function openDateSheet(){
+ const t=today();
+ let days="";
+ for(let d=1;d<=7;d++){const dt=fmtDate(2,d);const occ=dayOccs(2,d).length;
+  days+='<div class="opt'+((S.viewDay==null?t.day:S.viewDay)===d?" sel":"")+'" data-d="'+d+'"><span class="radio"></span>周'+DAYCN[d-1]+" · "+fmtMD(dt)+
+   "<small>"+(occ?occ+" 节课":"无课")+"</small></div>";}
+ sheet("<h3>选择日期 · 第2周 · 2026-2027-1</h3>"+days);
+ document.querySelectorAll("#overlay .opt").forEach(o=>o.onclick=()=>{
+  S.viewDay=Number(o.dataset.d)===t.day?null:Number(o.dataset.d);closeOverlay();renderToday();});
+}
+function openRemindSheet(){
+ const opts=[10,15,30];
+ sheet("<h3>上课提醒</h3>"+opts.map(m=>'<div class="opt'+(S.remindDefault===m?" sel":"")+'" data-m="'+m+'"><span class="radio"></span>提前 '+m+" 分钟"+(m===15?"<small>全局默认</small>":"")+"</div>").join("")+
+  '<div class="opt" data-m="0"><span class="radio"></span>本课不提醒</div>'+
+  '<p class="pnote">此处仅设置本课覆盖值，全局默认在 我的 › 提醒设置 中修改。</p>');
+ document.querySelectorAll("#overlay .opt").forEach(o=>o.onclick=()=>{
+  closeOverlay();toast(o.dataset.m==="0"?"本课已关闭提醒":"本课提醒：提前 "+o.dataset.m+" 分钟")});
+}
+function openNavSheet(){
+ const t=today();
+ const o=findOcc(S.focusOcc,dayOccs(2,S.viewDay==null?t.day:S.viewDay));
+ const room=o?o.room:"教室";
+ sheet("<h3>前往 "+esc(room)+"</h3>"+
+  '<div class="opt" id="navMap"><span class="radio" style="border:none">🗺</span>打开地图导航<small>外部应用</small></div>'+
+  '<div class="opt" id="navCopy"><span class="radio" style="border:none">⧉</span>复制教室名称</div>');
+ $("#navMap").onclick=()=>{closeOverlay();toast("原型演示：将调用系统地图")};
+ $("#navCopy").onclick=()=>{closeOverlay();toast("已复制「"+room+"」")};
+}
+/* ================= 周课表 ================= */
+const GRID_COLS="44px repeat(7,1fr)";
+function weekDates(w){const arr=[];for(let d=1;d<=7;d++)arr.push(fmtDate(w,d));return arr}
+function renderWeek(){
+ const w=S.week,t=today();
+ const ds=weekDates(w);
+ $("#wTitle").innerHTML='<span class="d1" style="font-size:15px">第'+w+"周</span>"+
+  (w===2?'<span class="d2" style="color:var(--accent)">本周</span>':'<span class="backweek" id="backThisWeek">回本周</span>');
+ const bt=$("#backThisWeek");if(bt)bt.onclick=e=>{e.stopPropagation();S.week=2;renderWeek()};
+ const set=effSet();
+ const bl=blocks(w,set);
+ const hasWeekend=bl.some(b=>b.d>=6);
+ const cols=hasWeekend?GRID_COLS:"44px repeat(5,1fr) repeat(2,.55fr)";
+ const head=$("#weekHead");head.style.gridTemplateColumns=cols;
+ // 左上角空格 = 变化预览按钮的显隐开关（仅当本周有待处理变化时出现）
+ const hasPreview=S.pending.length&&w===2;
+ let hh=hasPreview?
+  '<button class="cornerbtn pressable'+(S.previewBtnVisible?" on":"")+'" id="cornerToggle" aria-label="显示或隐藏变化预览按钮">'+
+   '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/></svg>'+
+   (S.previewBtnVisible?"":'<span class="cdot"></span>')+"</button>":
+  "<div></div>";
+ for(let d=1;d<=7;d++){const isT=w===2&&d===t.day;
+  hh+='<button class="whead pressable'+(isT?" today":"")+'" data-d="'+d+'"><div class="wd">周'+DAYCN[d-1]+'</div><div class="dt">'+fmtMD2(ds[d-1])+"</div></button>"}
+ head.innerHTML=hh;
+ const ct=$("#cornerToggle");
+ if(ct)ct.onclick=()=>{
+  S.previewBtnVisible=!S.previewBtnVisible;
+  if(!S.previewBtnVisible){S.previewHold=false;S.previewLock=false}
+  renderWeek();
+ };
+ head.querySelectorAll(".whead").forEach(b=>b.onclick=()=>{
+  S.viewDay=Number(b.dataset.d)===t.day&&w===2?null:Number(b.dataset.d);
+  S.stack=[];show("today");});
+ const grid=$("#weekGrid");grid.style.gridTemplateColumns=cols;
+ const lunchH=S.lunchOpen?"64px":"30px";
+ grid.style.gridTemplateRows="repeat(4,58px) "+lunchH+" repeat(6,58px)";
+ const rowOf=p=>p<=4?p:p+1;
+ let gh="";
+ for(let p=1;p<=10;p++){const r=rowOf(p);
+  gh+='<div class="wtime" style="grid-column:1;grid-row:'+r+'"><b>'+p+"</b><span>"+P[p-1].s+"</span><span>"+P[p-1].e+"</span></div>"}
+ for(let d=1;d<=7;d++)for(let p=1;p<=10;p++)
+  gh+='<div class="wcell" style="grid-column:'+(d+1)+";grid-row:"+rowOf(p)+'"></div>';
+ gh+='<button class="lunchband pressable" id="lunchBand" style="grid-row:5">'+
+  (S.lunchOpen?"午间 12:00 – 14:20 · 点击收起 ▲":"午间无课 · 点击展开 ▼")+"</button>";
+ bl.forEach((b,i)=>{
+  const col=courseColor(b.c);
+  const cls="wblock"+(b.cancelled?" cancelled":"")+(b.ghost?" ghost":"");
+  const style="grid-column:"+(b.d+1)+";grid-row:"+rowOf(b.p1)+" / "+(rowOf(b.p2)+1)+
+   (b.ghost?"":";background:"+col.bg+";color:"+col.tx);
+  let chip="";
+  if(b.chip==="调")chip='<span class="bchip" style="background:var(--warn-soft);color:var(--warn)">调</span>';
+  if(b.chip==="停")chip='<span class="bchip" style="background:var(--danger-soft);color:var(--danger)">停</span>';
+  gh+='<div class="'+cls+'" style="'+style+'" data-i="'+i+'">'+chip+
+   '<div class="bn">'+esc(b.ghost?"原时段":b.c.name)+"</div>"+
+   '<div class="br">'+esc(b.ghost?"已调至周四":b.room)+"</div></div>";
+ });
+ grid.innerHTML=gh;
+ $("#lunchBand").onclick=()=>{S.lunchOpen=!S.lunchOpen;renderWeek()};
+ grid.querySelectorAll(".wblock").forEach(el=>{
+  const b=bl[Number(el.dataset.i)];
+  if(b.ghost){el.onclick=()=>toast("该时段已调至周四 5-6 节");return}
+  el.onclick=()=>openDetail(b.c.id);
+ });
+ const foot=$("#weekFoot");
+ if(S.pending.length&&w===2&&S.previewBtnVisible){
+  foot.innerHTML='<div class="previewbtn glass pressable" id="holdBtn">'+
+   '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/></svg>'+
+   "按住看变化后<button class='toggle' id='holdToggle'>"+(S.previewLock?"退出预览":"切换")+"</button></div>";
+  const hb=$("#holdBtn");
+  const down=e=>{if(e.target.id==="holdToggle")return;e.preventDefault();S.previewHold=true;refreshPreview()};
+  const up=()=>{if(S.previewHold){S.previewHold=false;refreshPreview()}};
+  hb.addEventListener("pointerdown",down);
+  window.addEventListener("pointerup",up);window.addEventListener("pointercancel",up);
+  $("#holdToggle").onclick=e=>{e.stopPropagation();S.previewLock=!S.previewLock;refreshPreview()};
+ }else foot.innerHTML="";
+ $("#previewTip").style.display=(S.previewHold||S.previewLock)?"":"none";
+}
+function refreshPreview(){renderWeek()}
+/* ================= 课程详情 ================= */
+function openDetail(cid){S.detailCourse=cid;go("detail")}
+function renderDetail(){
+ const c=CID[S.detailCourse]||COURSES[0];
+ const col=courseColor(c);
+ const applied=new Set(S.applied);
+ let meets=c.meets.map(m=>{
+  let d=m.d,room=c.room,extra="";
+  if(c.id==="pm"&&applied.has("ch1")){d=4;room="朝阳305";extra=' <span class="statechip chip-move">已调课</span>'}
+  return'<div class="drow"><div class="dl">周'+DAYCN[d-1]+" 第"+m.p1+"-"+m.p2+'节</div><div class="dv">'+esc(room)+extra+"<small>"+m.wt+" · "+P[m.p1-1].s+" – "+P[m.p2-1].e+"</small></div></div>";
+ }).join("");
+ let chg="";
+ CHANGES.filter(x=>x.course===c.id).forEach(x=>{
+  const st=S.applied.includes(x.id)?'<span class="statechip chip-now">已应用</span>':
+    S.ignored.includes(x.id)?'<span class="statechip chip-end">已忽略</span>':
+    '<span class="statechip chip-move">待处理</span>';
+  chg+='<div class="drow"><div class="dl">'+x.type+"</div><div class=\"dv\">"+st+"<small>"+esc(x.after)+"</small></div></div>";
+ });
+ const heroBg=S.theme==="dark"?
+  "linear-gradient(140deg,"+col.bg+",rgba(16,28,36,.75))":
+  "linear-gradient(140deg,"+col.bg+",rgba(255,255,255,.8))";
+ $("#detailBody").innerHTML=
+  '<div class="dhero gsurf" style="background:'+heroBg+";color:"+col.tx+'">'+
+   "<h2>"+esc(c.name)+"</h2>"+
+   '<div class="dmeta">'+esc(c.teacher)+" · "+esc(c.room)+"</div>"+
+   '<div class="dchips"><span class="dchip">2026-2027-1</span><span class="dchip">'+c.meets.length+' 条安排</span><span class="dchip">教务导入</span></div></div>'+
+  '<div class="dsec gsurf"><h3>上课安排</h3>'+meets+"</div>"+
+  '<div class="dsec gsurf"><h3>共享信息</h3>'+
+   '<div class="drow"><div class="dl">教师</div><div class="dv">'+esc(c.teacher)+"</div></div>"+
+   '<div class="drow"><div class="dl">提醒</div><div class="dv">跟随全局 · 提前 '+S.remindDefault+" 分钟</div></div>"+
+   '<div class="drow"><div class="dl">课程颜色</div><div class="dv"><span style="display:inline-block;width:16px;height:16px;border-radius:5px;background:'+col.bar+';vertical-align:-3px"></span></div></div></div>'+
+  (chg?'<div class="dsec gsurf"><h3>变更记录</h3>'+chg+"</div>":"")+
+  '<p class="pnote" style="margin:12px 22px 0">数据来自教务导入，可编辑；恢复教务原值的入口在编辑状态提供。</p>';
+ $("#dRemind").onclick=openRemindSheet;
+ $("#dEdit").onclick=()=>toast("原型未包含编辑表单");
+}
+/* ================= 变更中心 ================= */
+function chgItem(x,mode){
+ const c=CID[x.course];
+ const chipCls=x.chip==="stop"?"chip-stop":"chip-move";
+ let act="";
+ if(mode==="hist"){
+  const st=S.applied.includes(x.id)?'<span class="statechip chip-now">已应用</span>':'<span class="statechip chip-end">已忽略</span>';
+  act='<div style="margin-top:8px;display:flex;justify-content:flex-end">'+st+"</div>";
+ }
+ return'<div class="chgitem gsurf'+(mode==="hist"?" histitem":"")+'">'+
+  '<div class="chgtop"><span class="statechip '+chipCls+'">'+x.type+'</span><span class="cname">'+esc(c.name)+"</span></div>"+
+  '<div class="chgba">'+
+   '<div class="ba ba-old"><span class="k">变化前</span><span class="v">'+esc(x.before)+"</span></div>"+
+   '<div class="ba ba-new"><span class="k">变化后</span><span class="v">'+esc(x.after)+"</span></div></div>"+
+  '<div class="chgnote">'+esc(x.note)+"</div>"+act+"</div>";
+}
+function renderChanges(){
+ const pend=CHANGES.filter(x=>S.pending.includes(x.id));
+ const hist=CHANGES.filter(x=>S.applied.includes(x.id)||S.ignored.includes(x.id));
+ let html="";
+ const nMove=pend.filter(x=>x.chip==="move").length,nStop=pend.filter(x=>x.chip==="stop").length;
+ if(pend.length){
+  html+='<div class="chgsummary">'+
+   '<div class="chgstat gsurf"><b>'+pend.length+'</b><span>待处理</span></div>'+
+   '<div class="chgstat gsurf"><b class="t-move">'+nMove+'</b><span>调课</span></div>'+
+   '<div class="chgstat gsurf"><b class="t-stop">'+nStop+'</b><span>停课</span></div></div>'+
+  '<div class="seclabel" style="margin-top:16px">8月28日 09:41 同步 · 待处理</div>'+
+  pend.map(x=>chgItem(x,"pend")).join("")+
+  '<div class="chgactions">'+
+   '<button class="abtn abtn-quiet gsurf pressable" id="chgIgnore">全部忽略</button>'+
+   '<button class="abtn abtn-primary pressable" id="chgApply">应用 '+pend.length+" 项</button></div>"+
+  '<p class="pnote" style="margin:12px 22px 0">应用前可在周课表按住"看变化后"预览；应用后仍可撤销。</p>';
+ }else{
+  html+='<div class="empty"><div class="eface">🍃</div><b>没有待处理的变化</b><p>教务课表发生调整时会先出现在这里，<br>由你决定是否应用，不会静默覆盖课表。</p></div>';
+ }
+ if(hist.length){
+  html+='<div class="seclabel" style="margin-top:18px">处理记录</div>'+hist.map(x=>chgItem(x,"hist")).join("");
+  if(S.applied.length)html+='<div class="chgactions"><button class="abtn abtn-danger pressable" id="chgUndo">撤销已应用的 '+S.applied.length+" 项</button></div>";
+ }
+ $("#changesBody").innerHTML=html;
+ const ap=$("#chgApply");if(ap)ap.onclick=()=>dialog("应用 "+pend.length+" 项变化？","调课、停课将写入正式课表；今日和周课表立即更新。应用后可随时撤销。","确认应用",doApply);
+ const ig=$("#chgIgnore");if(ig)ig.onclick=()=>dialog("忽略本次全部变化？","正式课表保持不变，这批变化会保留在处理记录中，可再次查看。","确认忽略",doIgnore);
+ const ud=$("#chgUndo");if(ud)ud.onclick=()=>dialog("撤销已应用的变化？","课表将恢复到应用前的状态，本次撤销会生成新的操作记录。","确认撤销",doUndo,true);
+}
+function doApply(){
+ S.applied=S.applied.concat(S.pending);S.pending=[];S.previewHold=S.previewLock=false;
+ renderAll();snackbar("已应用 "+S.applied.length+" 项变化","撤销",doUndo);
+}
+function doIgnore(){S.ignored=S.ignored.concat(S.pending);S.pending=[];renderAll();toast("已忽略本次变化")}
+function doUndo(){
+ S.pending=S.pending.concat(S.applied);S.applied=[];
+ renderAll();toast("已恢复到应用前的课表");
+}
+/* ================= 同步中心 ================= */
+function renderSync(){
+ const phase=S.syncPhase;
+ let stateHtml;
+ if(phase){
+  stateHtml='<div class="syncstate"><div class="sic" style="background:#3a7cb8"><svg class="spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/></svg></div>'+
+   '<div><div class="st1">'+phase+'</div><div class="st2">正在与教务系统核对课表…</div></div></div>';
+ }else{
+  stateHtml='<div class="syncstate"><div class="sic" style="background:#0e8a7b"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>'+
+   '<div><div class="st1">最近同步</div><div class="st2">'+esc(S.lastSync)+"</div></div></div>";
+ }
+ $("#syncBody").innerHTML=
+  '<div class="synccard gsurf">'+stateHtml+"</div>"+
+  '<button class="bigbtn pressable" id="syncNow"'+(phase?" disabled":"")+">"+(phase?"同步中…":"立即同步")+"</button>"+
+  '<div class="synccard gsurf" style="padding:4px 16px">'+
+   '<div class="drow"><div class="dl">自动同步</div><div class="dv">'+(S.autoSync?"每天 2 次 · 下次 18:00":"已关闭")+"</div></div>"+
+   '<div class="drow"><div class="dl">教务会话</div><div class="dv">有效<small>失效时引导你在学校页面重新登录</small></div></div>'+
+   '<div class="drow"><div class="dl">保存账号密码</div><div class="dv">未保存<small>仅本机加密保存，可在 我的 › 数据 开启</small></div></div></div>'+
+  '<div class="seclabel" style="margin-top:16px">最近记录</div>'+
+  '<div class="synccard gsurf" style="padding:4px 16px" id="syncLog">'+
+   '<div class="drow"><div class="dl">今天 09:41</div><div class="dv">发现 2 项变化<small>已生成待处理变更与快照</small></div></div>'+
+   '<div class="drow"><div class="dl">昨天 18:02</div><div class="dv">无变化</div></div>'+
+   '<div class="drow"><div class="dl">昨天 07:58</div><div class="dv">无变化</div></div>'+
+   '<div class="drow"><div class="dl">8月26日 18:01</div><div class="dv tdanger">失败 · 网络超时<small>已保留原课表，稍后自动重试成功</small></div></div></div>'+
+  '<p class="pnote" style="margin:12px 22px 0">后台同步不会代替你完成登录或验证码；失败时保留最后一份可用课表。</p>';
+ const btn=$("#syncNow");
+ if(btn&&!phase)btn.onclick=runSync;
+}
+function runSync(){
+ const phases=["连接教务系统…","解析课表页面…","对比本地课表…"];
+ let i=0;S.syncPhase=phases[0];renderSync();
+ const step=()=>{
+  i++;
+  if(i<phases.length){S.syncPhase=phases[i];renderSync();setTimeout(step,S.reduceMotion?60:750)}
+  else{
+   S.syncPhase=null;
+   const allResolved=CHANGES.every(x=>S.applied.includes(x.id)||S.ignored.includes(x.id));
+   if(S.pending.length){S.lastSync="刚刚 · 发现 "+S.pending.length+" 项变化（待处理）"}
+   else if(allResolved){S.lastSync="刚刚 · 无变化"}
+   else{S.pending=CHANGES.map(x=>x.id).filter(id=>!S.applied.includes(id)&&!S.ignored.includes(id));
+    S.lastSync="刚刚 · 发现 "+S.pending.length+" 项变化"}
+   renderAll();
+   if(S.pending.length)snackbar("发现 "+S.pending.length+" 项课表变化","去查看",()=>go("changes"));
+   else toast("同步完成，课表没有变化");
+  }
+ };
+ setTimeout(step,S.reduceMotion?60:750);
+}
+/* ================= 我的（小米设置风格保持） ================= */
+function micon(bg,path){return'<div class="mic" style="background:'+bg+'"><svg viewBox="0 0 24 24">'+path+"</svg></div>"}
+function renderMine(){
+ const homeLabel={today:"今日",week:"周课表",last:"记住上次"}[S.home];
+ $("#mineBody").innerHTML=
+ '<div class="mgroup"><div class="glabel">学期</div><div class="mcard">'+
+  '<div class="mrow pressable" id="mSemester">'+micon("#5273b8",'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>')+'<div class="ml">当前学期</div><div class="mv">2026-2027-1</div><span class="arrow">›</span></div>'+
+  '<div class="mrow pressable" id="mStart">'+micon("#3d9e96",'<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9.5h18M8.5 4v3M15.5 4v3"/>')+'<div class="ml">开学日期</div><div class="mv">8月17日 · 共20周</div><span class="arrow">›</span></div></div></div>'+
+ '<div class="mgroup"><div class="glabel">导入与同步</div><div class="mcard">'+
+  '<div class="mrow pressable" id="mImport">'+micon("#c08a2d",'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>')+'<div class="ml">教务导入<small>泉州师范学院教务系统</small></div><span class="arrow">›</span></div>'+
+  '<div class="mrow" id="mAutoRow">'+micon("#3a7cb8",'<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>')+'<div class="ml">自动同步<small>每天 08:00 / 18:00 检查变化</small></div><div class="msw'+(S.autoSync?" on":"")+'" id="mAutoSw" role="switch" aria-checked="'+S.autoSync+'"></div></div>'+
+  '<div class="mrow pressable" id="mPending">'+micon("#c05621",'<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 15.5v.5"/>')+'<div class="ml">待处理变化</div><div class="mv">'+(S.pending.length||"0")+'</div><span class="arrow">›</span></div></div></div>'+
+ '<div class="mgroup"><div class="glabel">作息与提醒</div><div class="mcard">'+
+  '<div class="mrow pressable" id="mPeriods">'+micon("#7a6bc6",'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')+'<div class="ml">节次与作息</div><div class="mv">10节 · 默认方案</div><span class="arrow">›</span></div>'+
+  '<div class="mrow pressable" id="mRemind">'+micon("#c96a57",'<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>')+'<div class="ml">提醒设置</div><div class="mv">提前 '+S.remindDefault+'分钟</div><span class="arrow">›</span></div></div></div>'+
+ '<div class="mgroup"><div class="glabel">个性化</div><div class="mcard">'+
+  '<div class="mrow pressable" id="mHome">'+micon("#2e8b6f",'<path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/>')+'<div class="ml">首页视图</div><div class="mv">'+homeLabel+'</div><span class="arrow">›</span></div>'+
+  '<div class="mrow pressable" id="mTheme">'+micon("#8a63c9",'<path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/>')+'<div class="ml">深色模式</div><div class="mv">'+(S.theme==="dark"?"已开启":"已关闭")+'</div><span class="arrow">›</span></div>'+
+  '<div class="mrow pressable" id="mGlass">'+micon("#7c9a3d",'<circle cx="12" cy="12" r="8.5"/><path d="M7 9c1.5-2 4-3 6.5-2.5"/>')+'<div class="ml">动态背景与玻璃</div><div class="mv">'+({full:"完整镜片",blur:"模糊色调",solid:"实色"}[S.glass])+'</div><span class="arrow">›</span></div>'+
+  '<div class="mrow pressable" id="mGlassAdj">'+micon("#4a90a4",'<path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2.2"/><circle cx="7" cy="16" r="2.2"/>')+'<div class="ml">玻璃透明度<small>可边预览边调节透明度与模糊度</small></div><div class="mv">'+Math.round(S.fnA*100)+'% · '+Math.round(S.ctA*100)+'%</div><span class="arrow">›</span></div></div></div>'+
+ '<div class="mgroup"><div class="glabel">数据</div><div class="mcard">'+
+  '<div class="mrow pressable" id="mData">'+micon("#5f7a72",'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>')+'<div class="ml">数据与快照<small>备份 · 导出 · 网页截图 · 清理</small></div><span class="arrow">›</span></div>'+
+  '<div class="mrow pressable" id="mAbout">'+micon("#8a9c96",'<circle cx="12" cy="12" r="9"/><path d="M12 8v.5M12 11v5"/>')+'<div class="ml">隐私与关于<small>数据仅保存在本机</small></div><span class="arrow">›</span></div></div></div>';
+ $("#mImport").onclick=()=>{S.importStep=0;go("import")};
+ $("#mPending").onclick=()=>go("changes");
+ $("#mGlass").onclick=()=>go("personal");
+ $("#mGlassAdj").onclick=()=>go("personal");
+ $("#mHome").onclick=openHomeSheet;
+ $("#mTheme").onclick=()=>{setTheme(S.theme==="dark"?"light":"dark");renderMine()};
+ $("#mAutoSw").onclick=()=>{
+  if(!S.autoSync){dialog("开启自动同步？","将每天 08:00 与 18:00 各检查一次教务课表，仅使用已保存的会话，不会代替你登录。","开启",()=>{S.autoSync=true;renderMine()})}
+  else{S.autoSync=false;renderMine();toast("已关闭自动同步，凭据与课表保留")}
+ };
+ $("#mAutoRow").querySelector(".ml").onclick=()=>go("sync");
+ $("#mRemind").onclick=()=>{
+  sheet("<h3>全局提醒默认值</h3>"+[10,15,30].map(m=>'<div class="opt'+(S.remindDefault===m?" sel":"")+'" data-m="'+m+'"><span class="radio"></span>提前 '+m+" 分钟</div>").join("")+
+   '<p class="pnote">单门课程可在课程详情中单独覆盖。</p>');
+  document.querySelectorAll("#overlay .opt").forEach(o=>o.onclick=()=>{S.remindDefault=Number(o.dataset.m);closeOverlay();renderMine();toast("默认提醒：提前 "+S.remindDefault+" 分钟")});
+ };
+ ["mSemester","mStart","mPeriods","mData","mAbout"].forEach(id=>{
+  $("#"+id).onclick=()=>toast("原型未展开该二级页");
+ });
+}
+function openHomeSheet(){
+ const opts=[["today","今日","打开即看到当前或下一节课"],["week","周课表","打开即浏览整周"],["last","记住上次","恢复上次停留的页面"]];
+ sheet("<h3>启动首页</h3>"+opts.map(o=>'<div class="opt'+(S.home===o[0]?" sel":"")+'" data-h="'+o[0]+'"><span class="radio"></span>'+o[1]+"<small>"+o[2]+"</small></div>").join("")+
+  '<p class="pnote">"我的"不能设为启动首页。</p>');
+ document.querySelectorAll("#overlay .opt").forEach(o=>o.onclick=()=>{
+  S.home=o.dataset.h;closeOverlay();renderMine();toast("已保存首页偏好")});
+}
+/* ================= 个性化 ================= */
+function renderPersonal(){
+ const seg=(id,opts,cur)=>'<div class="segmented" id="'+id+'">'+opts.map(o=>'<button class="segbtn'+(o[0]===cur?" act":"")+'" data-v="'+o[0]+'">'+o[1]+"</button>").join("")+"</div>";
+ const sld=(id,label,min,max,val,unit)=>'<div class="sliderrow"><span class="sl">'+label+'</span>'+
+  '<input type="range" id="sl-'+id+'" min="'+min+'" max="'+max+'" value="'+val+'">'+
+  '<span class="sv" id="sv-'+id+'">'+val+unit+"</span></div>";
+ $("#personalBody").innerHTML=
+  '<div class="dsec gsurf"><h3>主题</h3>'+
+   seg("segTheme",[["light","浅色"],["dark","深色"]],S.theme)+
+   '<p class="pnote">内置场景随主题切换：晨空 / 夜空；自定义图片则叠加主题遮罩。</p></div>'+
+  '<div class="dsec gsurf"><h3>背景</h3>'+
+   seg("segBgSrc",[["scene","内置场景"],["image","自定义图片"]],S.bgSource)+
+   (S.bgSource==="image"?'<div style="display:flex;gap:8px;margin-top:10px">'+
+     '<button class="bgpick pressable" id="bgPick">选择图片</button>'+
+     '<button class="bgpick pressable" id="bgSample">示例图</button>'+
+     (S.bgImage?'<button class="bgpick pressable" id="bgAdjust">调整位置</button>':"")+"</div>":"")+
+   seg("segBg",[["dynamic","动态"],["static","静态首帧"],["off","关闭"]],S.bgMode)+
+   '<p class="pnote">尺寸不合的图片会进入裁剪预览，拖动选择保留位置。背景只提供气氛，"我的"、教务页面与快照不使用背景。</p></div>'+
+  '<div class="dsec gsurf"><h3>玻璃材质调节</h3>'+
+   sld("fnA","功能层 透明度",15,80,Math.round(S.fnA*100),"%")+
+   sld("fnB","功能层 模糊",0,30,S.fnB,"px")+
+   sld("ctA","内容层 透明度",20,95,Math.round(S.ctA*100),"%")+
+   sld("ctB","内容层 模糊",0,30,S.ctB,"px")+
+   '<div style="display:flex;justify-content:flex-end;margin-top:4px"><button class="pressable" id="glassReset" style="font-size:12px;font-weight:700;color:var(--accent)">恢复默认</button></div>'+
+   '<p class="pnote">拖动即实时预览：本页卡片、顶栏和底栏都会立即变化。功能层=导航与控制，内容层=课程卡等正文表面。</p></div>'+
+  '<div class="dsec gsurf"><h3>液态玻璃质量</h3>'+
+   seg("segGlass",[["full","完整镜片"],["blur","模糊色调"],["solid","实色"]],S.glass)+
+   '<p class="pnote">完整镜片含折射、色散与按压光扫，对应 Android 13+；模糊色调对应 Android 12；实色用于旧设备与户外。三档下功能与操作路径完全相同。</p></div>'+
+  '<div class="dsec gsurf"><h3>可读性</h3>'+
+   '<div class="drow"><div class="dl">户外高可读</div><div class="msw'+(S.outdoor?" on":"")+'" id="swOutdoor" role="switch" aria-checked="'+S.outdoor+'"></div></div>'+
+   '<div class="drow"><div class="dl">减少动态效果</div><div class="msw'+(S.reduceMotion?" on":"")+'" id="swRm" role="switch" aria-checked="'+S.reduceMotion+'"></div></div>'+
+   '<p class="pnote">户外模式关闭透明与模糊，切换为高对比实色表面；这是正式可用状态，不是低配版。</p></div>';
+ $("#segTheme").querySelectorAll(".segbtn").forEach(b=>b.onclick=()=>{setTheme(b.dataset.v);renderPersonal()});
+ $("#segBgSrc").querySelectorAll(".segbtn").forEach(b=>b.onclick=()=>{
+  S.bgSource=b.dataset.v;
+  if(S.bgSource==="image"&&!S.bgImage){renderPersonal();toast("选择图片或点示例图");applyTier();return}
+  applyTier();renderPersonal();
+ });
+ const bp=$("#bgPick");if(bp)bp.onclick=()=>$("#bgFile").click();
+ const bs=$("#bgSample");if(bs)bs.onclick=()=>openCropper("91237595_p0_master1200.jpg");
+ const ba=$("#bgAdjust");if(ba)ba.onclick=()=>openCropper(S.bgImage,true);
+ [["fnA",v=>S.fnA=v/100,"%"],["fnB",v=>S.fnB=v,"px"],["ctA",v=>S.ctA=v/100,"%"],["ctB",v=>S.ctB=v,"px"]].forEach(([id,set,unit])=>{
+  const el=$("#sl-"+id);if(!el)return;
+  el.oninput=()=>{set(Number(el.value));$("#sv-"+id).textContent=el.value+unit;applyGlassVars()};
+ });
+ $("#glassReset").onclick=()=>{S.fnA=.45;S.fnB=13;S.ctA=.5;S.ctB=14;applyGlassVars();renderPersonal();toast("玻璃参数已恢复默认")};
+ $("#segGlass").querySelectorAll(".segbtn").forEach(b=>b.onclick=()=>{S.glass=b.dataset.v;applyTier();renderPersonal()});
+ $("#segBg").querySelectorAll(".segbtn").forEach(b=>b.onclick=()=>{S.bgMode=b.dataset.v;applyTier();renderPersonal()});
+ $("#swOutdoor").onclick=()=>{S.outdoor=!S.outdoor;applyTier();renderPersonal()};
+ $("#swRm").onclick=()=>{S.reduceMotion=!S.reduceMotion;applyTier();renderPersonal()};
+}
+function setTheme(t){S.theme=t;applyTier();renderAll()}
+function applyGlassVars(){
+ app.style.setProperty("--fn-a",S.fnA);
+ app.style.setProperty("--fn-blur",S.fnB+"px");
+ app.style.setProperty("--ct-a",S.ctA);
+ app.style.setProperty("--ct-blur",S.ctB+"px");
+}
+function applyTier(){
+ const imgOn=S.bgSource==="image"&&S.bgImage;
+ app.className=S.theme+" q-"+S.glass+" bg-"+(S.bgMode==="dynamic"?"dynamic":S.bgMode==="static"?"static":"off")+
+  (imgOn?" bgimg-on":"")+(S.outdoor?" outdoor":"")+(S.reduceMotion?" rm":"");
+ const bi=$("#bgImg");
+ if(imgOn){bi.style.backgroundImage='url("'+S.bgImage+'")';
+  bi.style.setProperty("--bgx",S.bgPos.x+"%");bi.style.setProperty("--bgy",S.bgPos.y+"%")}
+ applyGlassVars();
+ renderRail();
+}
+/* ================= 导入向导 ================= */
+function renderImport(){
+ const stepDots='<div class="steps">'+[0,1,2,3,4].map(i=>"<i class='"+(i<S.importStep?"done":i===S.importStep?"cur":"")+"'></i>").join("")+"</div>";
+ let body="";
+ if(S.importStep===0){
+  body='<div class="empty" style="margin-top:26px"><div class="eface">🎓</div><b>从教务系统导入课表</b>'+
+   '<p>你将在学校的统一认证页面完成登录，<br>验证码等步骤都由你亲自操作。<br>App 不会代替你登录，也不会上传你的密码。</p></div>'+
+   '<button class="bigbtn pressable" id="impGo">前往学校登录页</button>';
+ }else if(S.importStep===1){
+  body='<div class="webview"><div class="wvbar">🔒 jwgl.qztc.edu.cn · 泉州师范学院<span style="margin-left:auto"><button id="impShot" style="font-size:11px;color:#1a3a6b;font-weight:700">📷 截图</button></span></div>'+
+   '<div class="wvbody"><h4>统一身份认证</h4><div class="wsub">泉州师范学院教务管理系统</div>'+
+   '<input class="winput" placeholder="学号" value="20241001**">'+
+   '<input class="winput" type="password" placeholder="密码" value="········">'+
+   '<input class="winput" placeholder="验证码（在此页面完成）">'+
+   '<button class="wlogin" id="impLogin">登 录</button></div></div>'+
+   '<p class="pnote" style="margin:6px 22px 0">这是学校页面的模拟示意。真实 App 中此处为教务 WebView，动态背景与玻璃在本页关闭。</p>';
+ }else if(S.importStep===2){
+  body='<div class="empty" style="margin-top:40px"><div class="eface"><svg class="spin" viewBox="0 0 24 24" style="width:36px;height:36px;stroke:var(--accent);fill:none;stroke-width:2;stroke-linecap:round"><path d="M21 12a9 9 0 1 1-3-6.7"/></svg></div>'+
+   "<b>正在解析课表页面</b><p>已读取页面 · 正在识别星期与节次网格<br>解析在本机完成，页面原件不会上传</p></div>";
+ }else if(S.importStep===3){
+  const rows=COURSES.map(c=>{const col=courseColor(c);
+   return'<div class="drow"><div class="dl" style="display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600"><span style="width:10px;height:10px;border-radius:3px;background:'+col.bar+';flex:0 0 auto"></span>'+esc(c.name)+'</div><div class="dv"><small>'+c.meets.map(m=>"周"+DAYCN[m.d-1]+" "+m.p1+"-"+m.p2+"节").join(" · ")+"</small></div></div>"}).join("");
+  body='<div class="synccard" style="background:var(--solid);border:1px solid var(--line);border-radius:20px"><div class="syncstate"><div class="sic" style="background:#0e8a7b"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>'+
+   '<div><div class="st1">解析成功</div><div class="st2">2026-2027-1 · 共 9 门课程 · 12 条安排 · 20 周</div></div></div></div>'+
+   '<div class="synccard" style="background:var(--solid);border:1px solid var(--line);border-radius:20px;padding:4px 16px">'+rows+"</div>"+
+   '<button class="bigbtn pressable" id="impApply">导入这份课表</button>'+
+   '<button class="bigbtn quiet pressable" id="impCancel">取消</button>';
+ }else{
+  body='<div class="empty" style="margin-top:30px"><div class="eface">🎉</div><b>课表已导入</b>'+
+   "<p>之后可以开启自动同步，<br>课表变化会先通知你，由你决定是否应用。</p></div>"+
+   '<button class="bigbtn pressable" id="impDone">看看今天的课</button>';
+ }
+ $("#importBody").innerHTML=stepDots+body;
+ const bind=(id,fn)=>{const el=$("#"+id);if(el)el.onclick=fn};
+ bind("impGo",()=>{S.importStep=1;renderImport()});
+ bind("impShot",()=>toast("已截取当前页面，保存到 数据与快照"));
+ bind("impLogin",()=>{S.importStep=2;renderImport();setTimeout(()=>{S.importStep=3;renderImport()},S.reduceMotion?80:1500)});
+ bind("impApply",()=>{S.importStep=4;renderImport()});
+ bind("impCancel",()=>back());
+ bind("impDone",()=>{S.stack=[];show("today");toast("导入完成")});
+}
+/* ================= 舞台控制栏 ================= */
+function renderRail(){
+ $("#railTheme").innerHTML=[["light","浅色 · 晨空"],["dark","深色 · 夜空"]].map(t=>
+  '<button class="railbtn'+(S.theme===t[0]?" act":"")+'" data-th="'+t[0]+'">'+t[1]+"</button>").join("");
+ document.querySelectorAll("#railTheme .railbtn").forEach(b=>b.onclick=()=>setTheme(b.dataset.th));
+ $("#railScen").innerHTML=SCENARIOS.map(s=>'<button class="railbtn'+(S.scenario===s.id?" act":"")+'" data-s="'+s.id+'">'+s.label+"</button>").join("");
+ document.querySelectorAll("#railScen .railbtn").forEach(b=>b.onclick=()=>{
+  S.scenario=b.dataset.s;S.viewDay=null;$("#sbTime").textContent=scen().t;renderRail();renderAll()});
+ const tiers=[["full","完整镜片"],["blur","模糊色调"],["solid","实色"],["outdoor",S.outdoor?"退出户外":"户外模式"]];
+ $("#railTier").innerHTML=tiers.map(t=>'<button class="railbtn'+((t[0]===S.glass&&!S.outdoor&&t[0]!=="outdoor")||(t[0]==="outdoor"&&S.outdoor)?" act":"")+'" data-t="'+t[0]+'">'+t[1]+"</button>").join("");
+ document.querySelectorAll("#railTier .railbtn").forEach(b=>b.onclick=()=>{
+  if(b.dataset.t==="outdoor")S.outdoor=!S.outdoor;
+  else{S.glass=b.dataset.t;S.outdoor=false}
+  applyTier();
+  if(S.screen==="personal")renderPersonal();
+ });
+}
+$("#railReset").onclick=()=>{const th=S.theme,g=S.glass,bg=S.bgMode;S=initState();S.theme=th;S.glass=g;S.bgMode=bg;applyTier();$("#sbTime").textContent=scen().t;renderRail();S.stack=[];show("today");toast("演示数据已重置")};
+/* ================= 渲染调度 ================= */
+function renderScreen(id){
+ if(id==="today")renderToday();
+ else if(id==="week")renderWeek();
+ else if(id==="mine")renderMine();
+ else if(id==="detail")renderDetail();
+ else if(id==="changes")renderChanges();
+ else if(id==="sync")renderSync();
+ else if(id==="import")renderImport();
+ else if(id==="personal")renderPersonal();
+}
+function renderAll(){renderScreen(S.screen);
+ if(S.screen!=="today")$("#tChgBadge").textContent=S.pending.length}
+/* 顶栏入口 */
+$("#tSync").onclick=()=>go("sync");
+$("#tChg").onclick=()=>go("changes");
+$("#wSync").onclick=()=>go("sync");
+$("#wPrev").onclick=()=>{if(S.week>1){S.week--;renderWeek()}};
+$("#wNext").onclick=()=>{if(S.week<20){S.week++;renderWeek()}};
+$("#wTitle").onclick=openWeekSheet;
+function openWeekSheet(){
+ let list="";
+ for(let w=1;w<=20;w++){const ds=weekDates(w);
+  list+='<div class="opt'+(S.week===w?" sel":"")+'" data-w="'+w+'"><span class="radio"></span>第'+w+"周"+(w===2?'<small style="color:var(--accent);font-weight:700">本周</small>':"<small>"+fmtMD2(ds[0])+" – "+fmtMD2(ds[6])+"</small>")+"</div>"}
+ sheet("<h3>跳转到某一周</h3>"+list);
+ document.querySelectorAll("#overlay .opt").forEach(o=>o.onclick=()=>{S.week=Number(o.dataset.w);closeOverlay();renderWeek()});
+}
+/* 周表横滑换周 */
+(function(){
+ const body=document.querySelector("#scr-week .wgrid-body");
+ let sx=0,sy=0,locked=null;
+ body.addEventListener("touchstart",e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY;locked=null},{passive:true});
+ body.addEventListener("touchmove",e=>{
+  if(locked===null){const dx=Math.abs(e.touches[0].clientX-sx),dy=Math.abs(e.touches[0].clientY-sy);
+   if(dx>14||dy>14)locked=dx>dy?"h":"v"}
+ },{passive:true});
+ body.addEventListener("touchend",e=>{
+  if(locked==="h"){const dx=e.changedTouches[0].clientX-sx;
+   if(dx<-60&&S.week<20){S.week++;renderWeek()}
+   if(dx>60&&S.week>1){S.week--;renderWeek()}}
+ });
+})();
+/* ================= 按压光扫（一次性斜向扫光，替代跟手光点） ================= */
+app.addEventListener("pointerdown",e=>{
+ if(S.glass!=="full"||S.outdoor||S.reduceMotion)return;
+ const g=e.target.closest(".glass");if(!g)return;
+ g.classList.remove("glint");void g.offsetWidth;
+ g.classList.add("glint");
+ g.addEventListener("animationend",()=>g.classList.remove("glint"),{once:true});
+},true);
+/* ================= 自定义背景：文件选择 + 裁剪预览 ================= */
+const cropSt={src:null,iw:0,ih:0,x:50,y:50};
+$("#bgFile").addEventListener("change",e=>{
+ const f=e.target.files&&e.target.files[0];if(!f)return;
+ const rd=new FileReader();
+ rd.onload=()=>openCropper(rd.result);
+ rd.readAsDataURL(f);
+ e.target.value="";
+});
+function openCropper(src,keepPos){
+ const img=new Image();
+ img.onload=()=>{
+  cropSt.src=src;cropSt.iw=img.naturalWidth;cropSt.ih=img.naturalHeight;
+  cropSt.x=keepPos?S.bgPos.x:50;cropSt.y=keepPos?S.bgPos.y:50;
+  const fr=$("#cropFrame");
+  fr.style.backgroundImage='url("'+src+'")';
+  fr.style.backgroundPosition=cropSt.x+"% "+cropSt.y+"%";
+  $("#cropper").classList.add("on");
+ };
+ img.onerror=()=>toast("图片加载失败");
+ img.src=src;
+}
+(function(){
+ const fr=$("#cropFrame");
+ const FW=246,FH=533;
+ let dragging=false,lx=0,ly=0;
+ const ov=()=>{ // cover 模式下两个方向的可平移像素
+  const cs=Math.max(FW/cropSt.iw,FH/cropSt.ih);
+  return{x:cropSt.iw*cs-FW,y:cropSt.ih*cs-FH};
+ };
+ fr.addEventListener("pointerdown",e=>{dragging=true;lx=e.clientX;ly=e.clientY;fr.setPointerCapture(e.pointerId)});
+ fr.addEventListener("pointermove",e=>{
+  if(!dragging)return;
+  const o=ov();
+  if(o.x>1)cropSt.x=Math.min(100,Math.max(0,cropSt.x-(e.clientX-lx)/o.x*100));
+  if(o.y>1)cropSt.y=Math.min(100,Math.max(0,cropSt.y-(e.clientY-ly)/o.y*100));
+  lx=e.clientX;ly=e.clientY;
+  fr.style.backgroundPosition=cropSt.x+"% "+cropSt.y+"%";
+ });
+ const end=()=>dragging=false;
+ fr.addEventListener("pointerup",end);fr.addEventListener("pointercancel",end);
+ $("#cropCancel").onclick=()=>$("#cropper").classList.remove("on");
+ $("#cropOk").onclick=()=>{
+  S.bgImage=cropSt.src;S.bgPos={x:Math.round(cropSt.x),y:Math.round(cropSt.y)};S.bgSource="image";
+  $("#cropper").classList.remove("on");
+  applyTier();
+  if(S.screen==="personal")renderPersonal();
+  toast("背景已更新");
+ };
+})();
+/* ================= 滚动环境响应 ================= */
+function bindScrollThicken(scrollEl,barEl){
+ scrollEl.addEventListener("scroll",()=>{barEl.classList.toggle("scrolled",scrollEl.scrollTop>12)},{passive:true});
+}
+bindScrollThicken($("#todayScroll"),$("#todayTopbar"));
+$("#todayScroll").addEventListener("scroll",()=>{if(S.menuOcc)closeDropMenu()},{passive:true});
+bindScrollThicken(document.querySelector("#scr-week .wgrid-body"),$("#weekTopbar"));
+/* 缩放适配矮视口 */
+function fitPhone(){
+ const ph=document.querySelector(".phone");
+ if(window.innerWidth<=430){ph.style.transform="";return}
+ const sc=Math.min(1,(window.innerHeight-40)/872);
+ ph.style.transform=sc<1?"scale("+sc+")":"";
+ ph.parentElement.style.height=(872*sc)+"px";
+}
+window.addEventListener("resize",fitPhone);
+/* 启动 */
+$("#sbTime").textContent=scen().t;
+applyTier();renderRail();fitPhone();
+show(S.home==="week"?"week":"today");
+</script>
