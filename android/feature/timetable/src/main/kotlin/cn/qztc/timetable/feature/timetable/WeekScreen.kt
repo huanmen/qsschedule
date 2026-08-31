@@ -73,7 +73,11 @@ private val periodHeight = 54.dp
 private val lunchFoldedHeight = 30.dp
 private val lunchExpandedHeight = 64.dp
 private val gridGap = 3.dp
-private val weekHeaderHeight = 50.dp
+private val weekHeaderHeight = 44.dp
+private val weekHeaderGap = 6.dp
+
+private data class DisplayCell(val weekday: Int, val period: Int)
+
 private fun dayWeight(day: Int, compactWeekend: Boolean): Float =
     if (compactWeekend && day >= 6) .55f else 1f
 
@@ -82,6 +86,8 @@ fun WeekScreen(
     scheduleState: DemoScheduleState,
     onOpenDay: (Int) -> Unit,
     onOpenSync: () -> Unit = {},
+    onSaveCourseEdit: (DemoOccurrence, CourseEditDraft) -> Unit = { _, _ -> },
+    onDeleteCourse: (DemoOccurrence) -> Unit = {},
     resetToCurrentWeekRequest: Int = 0,
     weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.FOLD_EMPTY,
     onVisualTransition: () -> Unit = {},
@@ -118,7 +124,13 @@ fun WeekScreen(
 
     detailOccurrence?.let { occurrence ->
         BackHandler { detailOccurrence = null }
-        CourseDetailPage(occurrence = occurrence, onBack = { detailOccurrence = null })
+        CourseDetailPage(
+            occurrence = occurrence,
+            totalWeeks = scheduleState.importedSchedule?.semester?.totalWeeks ?: 20,
+            onSaveEdit = { draft -> onSaveCourseEdit(occurrence, draft) },
+            onDelete = { onDeleteCourse(occurrence) },
+            onBack = { detailOccurrence = null },
+        )
         return
     }
 
@@ -132,6 +144,16 @@ fun WeekScreen(
             appliedChanges = previewChanges,
             includeMovedGhost = includeMovedGhost,
         )
+    }
+    val occupiedCells = remember(occurrences) {
+        occurrences
+            .filterNot { it.ghost }
+            .flatMap { occurrence ->
+                (occurrence.layoutPeriodStart..occurrence.layoutPeriodEnd).map { period ->
+                    DisplayCell(occurrence.weekday, period)
+                }
+            }
+            .toSet()
     }
     // The prototype keeps noon as a foldable band; imported noon meetings expand it automatically.
     val hasLunchClass = occurrences.any { it.periodStart in 5..6 && !it.ghost }
@@ -197,10 +219,11 @@ fun WeekScreen(
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 14.dp, end = 14.dp, bottom = 150.dp),
+                        .padding(start = 14.dp, end = 14.dp, top = weekHeaderGap, bottom = 150.dp),
                 ) {
                     WeekGrid(
                         occurrences = occurrences,
+                        occupiedCells = occupiedCells,
                         lunchHeight = lunchHeight,
                         lunchExpanded = lunchExpanded,
                         hasLunchClass = hasLunchClass,
@@ -341,7 +364,7 @@ private fun WeekHeader(
             GlassSurface(
                 role = GlassRole.CONTENT,
                 modifier = Modifier
-                        .width(timeColumnWidth)
+                    .width(timeColumnWidth)
                     .height(weekHeaderHeight)
                     .clickable(onClick = onTogglePreviewControls),
                 shape = RoundedCornerShape(10.dp),
@@ -385,6 +408,7 @@ private fun WeekHeader(
 @Composable
 private fun WeekGrid(
     occurrences: List<DemoOccurrence>,
+    occupiedCells: Set<DisplayCell>,
     lunchHeight: Dp,
     lunchExpanded: Boolean,
     hasLunchClass: Boolean,
@@ -403,12 +427,12 @@ private fun WeekGrid(
             Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(gridGap),
         ) {
-            (1..4).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor) }
+            (1..4).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
             LunchGridRow(lunchHeight, lunchExpanded, hasLunchClass, onToggleLunch)
-            (5..10).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor) }
+            (5..10).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
         }
         occurrences.forEach { occurrence ->
-            CourseBlock(
+            MergedCourseCell(
                 occurrence = occurrence,
                 unitWidth = unitWidth,
                 compactWeekend = compactWeekend,
@@ -426,6 +450,7 @@ private fun PeriodGridRow(
     visibleDays: List<Int>,
     compactWeekend: Boolean,
     periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
+    occupiedCells: Set<DisplayCell>,
 ) {
     val colors = LocalQztcColors.current
     val period = periodFor(periodNo)
@@ -462,19 +487,23 @@ private fun PeriodGridRow(
             var left = 0f
             visibleDays.forEachIndexed { index, day ->
                 val cellWidth = unitWidth * dayWeight(day, compactWeekend)
-                drawRoundRect(
-                    color = colors.solid.copy(alpha = .34f),
-                    topLeft = Offset(left, 0f),
-                    size = androidx.compose.ui.geometry.Size(cellWidth, size.height),
-                    cornerRadius = CornerRadius(10.dp.toPx()),
-                )
-                drawRoundRect(
-                    color = colors.line,
-                    topLeft = Offset(left, 0f),
-                    size = androidx.compose.ui.geometry.Size(cellWidth, size.height),
-                    cornerRadius = CornerRadius(10.dp.toPx()),
-                    style = Stroke(width = .5.dp.toPx()),
-                )
+                // An occupied range is a real merged course cell. Leave its slot empty
+                // so the course surface is not drawn over a stack of visible cells.
+                if (DisplayCell(day, periodNo) !in occupiedCells) {
+                    drawRoundRect(
+                        color = colors.solid.copy(alpha = .34f),
+                        topLeft = Offset(left, 0f),
+                        size = androidx.compose.ui.geometry.Size(cellWidth, size.height),
+                        cornerRadius = CornerRadius(10.dp.toPx()),
+                    )
+                    drawRoundRect(
+                        color = colors.line,
+                        topLeft = Offset(left, 0f),
+                        size = androidx.compose.ui.geometry.Size(cellWidth, size.height),
+                        cornerRadius = CornerRadius(10.dp.toPx()),
+                        style = Stroke(width = .5.dp.toPx()),
+                    )
+                }
                 left += cellWidth
                 if (index < visibleDays.lastIndex) left += gapPx
             }
@@ -504,7 +533,7 @@ private fun LunchGridRow(height: Dp, expanded: Boolean, hasClass: Boolean, onCli
 }
 
 @Composable
-private fun CourseBlock(
+private fun MergedCourseCell(
     occurrence: DemoOccurrence,
     unitWidth: Dp,
     compactWeekend: Boolean,

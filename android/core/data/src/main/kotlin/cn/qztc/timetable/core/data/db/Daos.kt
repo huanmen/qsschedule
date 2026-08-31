@@ -36,6 +36,21 @@ interface TimetableDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertExceptions(exceptions: List<ScheduleExceptionEntity>)
 
+    @Upsert
+    suspend fun upsertCourse(course: CourseEntity)
+
+    @Upsert
+    suspend fun upsertMeeting(meeting: MeetingEntity)
+
+    @Query("DELETE FROM meetings WHERE id = :id")
+    suspend fun deleteMeeting(id: String)
+
+    @Query("DELETE FROM meetings WHERE courseId = :courseId")
+    suspend fun deleteMeetingsByCourse(courseId: String)
+
+    @Query("DELETE FROM courses WHERE id = :id")
+    suspend fun deleteCourse(id: String)
+
     @Query("DELETE FROM courses WHERE semesterId = :semesterId AND sourceType = :sourceType")
     suspend fun deleteCoursesBySource(semesterId: String, sourceType: String)
 

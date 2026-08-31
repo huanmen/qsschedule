@@ -1,16 +1,19 @@
 package cn.qztc.timetable.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -18,7 +21,6 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.domain.model.PeriodScheme
@@ -114,13 +117,12 @@ fun SemesterScheduleSettingsScreen(
         ) {
             item {
                 Text("开学日期", style = QztcTypography.section, color = colors.mut)
-                OutlinedTextField(
+                ScheduleTextField(
                     value = startDate,
+                    label = "第 1 周开始日期",
                     onValueChange = { startDate = it; validationMessage = null },
-                    label = { Text("第 1 周开始日期") },
-                    supportingText = { Text("用于计算当前周次，例如 2026-08-17") },
-                    singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    supportingText = "用于计算当前周次，例如 2026-08-17",
                     modifier = Modifier.fillMaxWidth().padding(top = QztcSpacing.sm),
                 )
             }
@@ -133,7 +135,11 @@ fun SemesterScheduleSettingsScreen(
                     modifier = Modifier.padding(top = QztcSpacing.xs),
                 )
             }
-            itemsIndexed(periods, key = { index, _ -> index }) { index, draft ->
+            itemsIndexed(
+                periods,
+                key = { index, _ -> index },
+                contentType = { _, _ -> "period" },
+            ) { index, draft ->
                 PeriodDraftRow(
                     number = index + 1,
                     draft = draft,
@@ -185,21 +191,58 @@ private fun PeriodDraftRow(number: Int, draft: PeriodDraft, onChange: (PeriodDra
     ) {
         Text("第${number}节", style = QztcTypography.body, color = colors.ink)
         Row(horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
-            OutlinedTextField(
+            ScheduleTextField(
                 value = draft.start,
+                label = "开始",
                 onValueChange = { onChange(draft.copy(start = it)) },
-                label = { Text("开始") },
-                singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
+            ScheduleTextField(
                 value = draft.end,
+                label = "结束",
                 onValueChange = { onChange(draft.copy(end = it)) },
-                label = { Text("结束") },
-                singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScheduleTextField(
+    value: String,
+    label: String,
+    onValueChange: (String) -> Unit,
+    keyboardOptions: KeyboardOptions,
+    modifier: Modifier = Modifier,
+    supportingText: String? = null,
+) {
+    val colors = LocalQztcColors.current
+    Column(modifier) {
+        Text(label, style = QztcTypography.compact, color = colors.mut)
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+                .height(46.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.solid2)
+                .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            textStyle = QztcTypography.body.copy(color = colors.ink),
+            cursorBrush = SolidColor(colors.accent),
+            singleLine = true,
+            keyboardOptions = keyboardOptions,
+        )
+        supportingText?.let {
+            Text(
+                it,
+                style = QztcTypography.meta,
+                color = colors.mut,
+                modifier = Modifier.padding(start = 12.dp, top = 4.dp),
             )
         }
     }

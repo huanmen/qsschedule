@@ -36,6 +36,8 @@ data class DemoOccurrence(
     /** 页面投影后的格子编号；课程详情仍使用真实教务节次。 */
     val layoutPeriodStart: Int = periodStart,
     val layoutPeriodEnd: Int = periodEnd,
+    val meetingId: String? = null,
+    val weeks: List<Int> = emptyList(),
 ) {
     val id: String = "${course.id}-$weekday-$periodStart"
 }
@@ -127,7 +129,7 @@ class DemoScheduleState {
                 val layoutEnd = occurrence.periodEnd.toLayoutPeriod()
                 DemoOccurrence(
                     course = course,
-                    paletteIndex = course.id.hashCode().and(Int.MAX_VALUE) % CoursePalette.size,
+                    paletteIndex = (course.color ?: course.id.hashCode()).and(Int.MAX_VALUE) % CoursePalette.size,
                     weekday = occurrence.weekday,
                     periodStart = occurrence.periodStart,
                     periodEnd = occurrence.periodEnd,
@@ -137,6 +139,8 @@ class DemoScheduleState {
                     moved = occurrence.state == OccurrenceState.MOVED_IN,
                     layoutPeriodStart = layoutStart,
                     layoutPeriodEnd = layoutEnd,
+                    meetingId = occurrence.meetingId,
+                    weeks = schedule.state.meetings.firstOrNull { it.id == occurrence.meetingId }?.weekRule?.weeks.orEmpty(),
                 )
             }
             .sortedWith(compareBy(DemoOccurrence::weekday, DemoOccurrence::periodStart))

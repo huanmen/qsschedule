@@ -10,6 +10,8 @@ import cn.qztc.timetable.core.domain.diff.TimetableDiffApplier
 import cn.qztc.timetable.core.domain.diff.TimetableDiffer
 import cn.qztc.timetable.core.domain.imports.ImportDiagnostic
 import cn.qztc.timetable.core.domain.imports.ImportedTimetable
+import cn.qztc.timetable.core.domain.model.Course
+import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.domain.model.PeriodScheme
 import cn.qztc.timetable.core.domain.model.PeriodSchemeFactory
 import cn.qztc.timetable.core.domain.model.Semester
@@ -196,6 +198,31 @@ class TimetableRepository(private val db: TimetableDatabase) {
 
     suspend fun updateSettings(settings: UserSettings) =
         settingsDao.upsertSettings(EntityMappers.toEntity(settings))
+
+    /** 保存单门课程及其一条安排，保证改节次时旧安排不会残留。 */
+    suspend fun updateCourseAndMeeting(
+        course: Course,
+        previousMeeting: CourseMeeting?,
+        meeting: CourseMeeting?,
+    ) {
+        db.withTransaction {
+            timetableDao.upsertCourse(EntityMappers.toEntity(course))
+            if (previousMeeting != null && (meeting == null || previousMeeting.id != meeting.id)) {
+                timetableDao.deleteMeeting(previousMeeting.id)
+            }
+            if (meeting != null) {
+                timetableDao.upsertMeeting(EntityMappers.toEntity(meeting, course.semesterId))
+            }
+        }
+    }
+
+    /** 删除课程和所有关联安排。 */
+    suspend fun deleteCourse(courseId: String) {
+        db.withTransaction {
+            timetableDao.deleteMeetingsByCourse(courseId)
+            timetableDao.deleteCourse(courseId)
+        }
+    }
 
     private suspend fun requireChangeSet(id: String): ChangeSetRecord =
         checkNotNull(changeSet(id)) { "变更集不存在: $id" }

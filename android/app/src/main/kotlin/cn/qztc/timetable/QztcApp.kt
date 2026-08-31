@@ -11,6 +11,12 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,10 +62,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.qztc.timetable.core.domain.model.HomeView
+import cn.qztc.timetable.core.domain.model.CourseMeeting
+import cn.qztc.timetable.core.domain.model.MeetingField
 import cn.qztc.timetable.core.domain.model.PeriodScheme
 import cn.qztc.timetable.core.domain.model.PeriodSchemeFactory
 import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
 import cn.qztc.timetable.core.domain.model.Semester
+import cn.qztc.timetable.core.domain.model.WeekRule
 import cn.qztc.timetable.core.data.db.TimetableDatabase
 import cn.qztc.timetable.core.data.db.SyncRunEntity
 import cn.qztc.timetable.core.data.repository.ChangeSetRecord
@@ -90,6 +99,8 @@ import cn.qztc.timetable.feature.settings.MineUiState
 import cn.qztc.timetable.feature.settings.PersonalizationScreen
 import cn.qztc.timetable.feature.settings.SemesterScheduleSettingsScreen
 import cn.qztc.timetable.feature.timetable.DemoScheduleState
+import cn.qztc.timetable.feature.timetable.CourseEditDraft
+import cn.qztc.timetable.feature.timetable.DemoOccurrence
 import cn.qztc.timetable.feature.timetable.ImportedSchedule
 import cn.qztc.timetable.feature.timetable.ChangeCenterScreen
 import cn.qztc.timetable.feature.timetable.SyncCenterScreen
@@ -278,6 +289,64 @@ fun QztcApp() {
             visualTransitionToken += 1
         }
 
+        val saveCourseEdit: (DemoOccurrence, CourseEditDraft) -> Unit = { occurrence, draft ->
+            scope.launch {
+                runCatching {
+                    val semesterId = activeSemesterId ?: occurrence.course.semesterId
+                    val state = timetableRepository.state(semesterId)
+                    val course = state.courses.firstOrNull { it.id == occurrence.course.id }
+                        ?: error("这门课程不在本地课表中")
+                    val previousMeeting = state.meetings.firstOrNull { it.id == occurrence.meetingId }
+                        ?: state.meetings.firstOrNull {
+                            it.courseId == occurrence.course.id &&
+                                it.weekday == occurrence.weekday &&
+                                it.periodStart == occurrence.periodStart &&
+                                it.periodEnd == occurrence.periodEnd
+                        }
+                    val updatedMeeting = previousMeeting?.copy(
+                        id = CourseMeeting.stableId(
+                            courseId = course.id,
+                            weekday = draft.weekday,
+                            periodStart = draft.periodStart,
+                            periodEnd = draft.periodEnd,
+                        ),
+                        weekday = draft.weekday,
+                        periodStart = draft.periodStart,
+                        periodEnd = draft.periodEnd,
+                        weekRule = WeekRule.of(draft.weeks, "自定义周次"),
+                        teacher = draft.teacher.trim().ifEmpty { null },
+                        room = draft.room.trim().ifEmpty { null },
+                        overrideMask = previousMeeting.overrideMask + setOf(
+                            MeetingField.TEACHER,
+                            MeetingField.ROOM,
+                            MeetingField.WEEKS,
+                        ),
+                    )
+                    timetableRepository.updateCourseAndMeeting(
+                        course = course.copy(name = draft.name.trim(), color = draft.color),
+                        previousMeeting = previousMeeting,
+                        meeting = updatedMeeting,
+                    )
+                    refreshSchedule(semesterId)
+                    snackbarHostState.showSnackbar("课程已保存")
+                }.onFailure { error ->
+                    snackbarHostState.showSnackbar(error.message ?: "课程保存失败")
+                }
+            }
+        }
+
+        val deleteCourse: (DemoOccurrence) -> Unit = { occurrence ->
+            scope.launch {
+                runCatching {
+                    timetableRepository.deleteCourse(occurrence.course.id)
+                    activeSemesterId?.let { refreshSchedule(it) }
+                    snackbarHostState.showSnackbar("课程已删除")
+                }.onFailure { error ->
+                    snackbarHostState.showSnackbar(error.message ?: "课程删除失败")
+                }
+            }
+        }
+
         val destination = current ?: TopDestination.Today
         val showingSecondaryPage = secondaryPage != SecondaryPage.NONE
         val glassSettings = LocalGlassSettings.current
@@ -337,8 +406,20 @@ fun QztcApp() {
                         .background(if (destination == TopDestination.Mine) colors.solid2 else Color.Transparent)
                         .padding(padding),
                 ) {
-                    if (showingSecondaryPage) {
-                        when (secondaryPage) {
+                    AnimatedContent(
+                        targetState = PageKey(
+                            destination = destination,
+                            secondary = if (showingSecondaryPage) secondaryPage else SecondaryPage.NONE,
+                        ),
+                        transitionSpec = {
+                            (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 28 }) togetherWith
+                                (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 28 })
+                        },
+                        label = "page-content-transition",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { page ->
+                    if (page.secondary != SecondaryPage.NONE) {
+                        when (page.secondary) {
                             SecondaryPage.PERSONALIZATION -> PersonalizationScreen(
                                 themeMode = preferences.themeMode,
                                 onThemeModeChange = { mode ->
@@ -608,9 +689,11 @@ fun QztcApp() {
                             SecondaryPage.NONE -> Unit
                         }
                     } else {
-                        when (destination) {
+                        when (page.destination) {
                             TopDestination.Today -> TodayScreen(
                                 scheduleState = demoScheduleState,
+                                onSaveCourseEdit = saveCourseEdit,
+                                onDeleteCourse = deleteCourse,
                                 reminderMinutes = preferences.reminderMinutes,
                                 reminderOverrideFor = { courseId -> preferences.courseReminderOverrides[courseId] },
                                 onReminderOverrideChange = { courseId, minutes ->
@@ -631,6 +714,8 @@ fun QztcApp() {
                             )
                             TopDestination.Week -> WeekScreen(
                                 scheduleState = demoScheduleState,
+                                onSaveCourseEdit = saveCourseEdit,
+                                onDeleteCourse = deleteCourse,
                                 onOpenSync = {
                                     scope.launch {
                                         refreshSyncState()
@@ -753,6 +838,7 @@ fun QztcApp() {
                             )
                         }
                     }
+                    }
                 }
             }
         }
@@ -785,6 +871,11 @@ private suspend fun TimetableRepository.semestersWithinImportWindow(): List<Seme
         .filter { it.schoolYear in (currentYear - 5)..currentYear }
         .filter { state(it.id).courses.isNotEmpty() }
 }
+
+private data class PageKey(
+    val destination: TopDestination,
+    val secondary: SecondaryPage,
+)
 
 @Composable
 private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Unit) {
