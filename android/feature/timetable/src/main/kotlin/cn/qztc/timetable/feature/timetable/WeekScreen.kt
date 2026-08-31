@@ -1,6 +1,7 @@
 package cn.qztc.timetable.feature.timetable
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -72,6 +73,7 @@ private val periodHeight = 54.dp
 private val lunchFoldedHeight = 30.dp
 private val lunchExpandedHeight = 64.dp
 private val gridGap = 3.dp
+private val weekHeaderHeight = 50.dp
 private fun dayWeight(day: Int, compactWeekend: Boolean): Float =
     if (compactWeekend && day >= 6) .55f else 1f
 
@@ -115,6 +117,7 @@ fun WeekScreen(
     }
 
     detailOccurrence?.let { occurrence ->
+        BackHandler { detailOccurrence = null }
         CourseDetailPage(occurrence = occurrence, onBack = { detailOccurrence = null })
         return
     }
@@ -330,7 +333,7 @@ private fun WeekHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(weekHeaderHeight)
             .padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(gridGap),
     ) {
@@ -338,8 +341,8 @@ private fun WeekHeader(
             GlassSurface(
                 role = GlassRole.CONTENT,
                 modifier = Modifier
-                    .width(timeColumnWidth)
-                    .height(54.dp)
+                        .width(timeColumnWidth)
+                    .height(weekHeaderHeight)
                     .clickable(onClick = onTogglePreviewControls),
                 shape = RoundedCornerShape(10.dp),
             ) {
@@ -354,7 +357,7 @@ private fun WeekHeader(
                 }
             }
         } else {
-            Spacer(Modifier.width(timeColumnWidth).height(54.dp))
+            Spacer(Modifier.width(timeColumnWidth).height(weekHeaderHeight))
         }
         visibleDays.forEach { day ->
             val name = names[day - 1]
@@ -363,10 +366,9 @@ private fun WeekHeader(
             Box(
                 Modifier
                     .weight(if (compactWeekend && day >= 6) .55f else 1f)
-                    .height(54.dp)
+                    .height(weekHeaderHeight)
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (isToday) colors.accent else colors.solid.copy(alpha = .78f))
-                    .border(.5.dp, colors.line)
                     .clickable { onOpenDay(day) }
                     .pressable(),
                 contentAlignment = Alignment.Center,
@@ -431,10 +433,12 @@ private fun PeriodGridRow(
         Modifier.fillMaxWidth().height(periodHeight),
         horizontalArrangement = Arrangement.spacedBy(gridGap),
     ) {
-        GlassSurface(
-            role = GlassRole.CONTENT,
-            modifier = Modifier.width(timeColumnWidth).height(periodHeight),
-            shape = RoundedCornerShape(9.dp),
+        Box(
+            modifier = Modifier
+                .width(timeColumnWidth)
+                .height(periodHeight)
+                .clip(RoundedCornerShape(9.dp))
+                .background(colors.solid.copy(alpha = .80f)),
         ) {
             Column(
                 Modifier.fillMaxSize(),
@@ -560,8 +564,8 @@ private fun CourseBlock(
                     occurrence.course.name,
                     style = QztcTypography.compact.copy(textDecoration = if (occurrence.cancelled) TextDecoration.LineThrough else null),
                     color = palette.tx(colors.isDark),
-                    maxLines = if (periodCount == 1) 1 else 2,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = if (periodCount == 1) 2 else 3,
+                    overflow = TextOverflow.Clip,
                     modifier = Modifier.weight(1f),
                 )
                 if (occurrence.cancelled || occurrence.moved) {
@@ -579,16 +583,16 @@ private fun CourseBlock(
                         occurrence.teacher,
                         style = QztcTypography.compact,
                         color = palette.tx(colors.isDark).copy(alpha = .84f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
+                        overflow = TextOverflow.Clip,
                     )
                 }
                 Text(
                     occurrence.room,
                     style = QztcTypography.compact,
                     color = palette.tx(colors.isDark).copy(alpha = .72f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
+                    overflow = TextOverflow.Clip,
                 )
             }
         }

@@ -50,8 +50,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.domain.model.HomePreference
+import cn.qztc.timetable.core.domain.model.PeriodScheme
+import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.domain.model.WeekendDisplayMode
 import cn.qztc.timetable.core.ui.background.BackgroundMotion
 import cn.qztc.timetable.core.ui.background.BackgroundSource
@@ -77,6 +80,8 @@ data class MineUiState(
     val activeSemesterId: String? = null,
     val activeSemesterLabel: String = "尚未导入",
     val activeSemesterStartDateLabel: String = "未设置",
+    val activeSemester: Semester? = null,
+    val periodScheme: PeriodScheme? = null,
     val semesters: List<MineSemesterOption> = emptyList(),
 )
 
@@ -108,6 +113,7 @@ fun MineScreen(
     onReminderMinutesChange: (Int) -> Unit,
     onEduAccountClick: () -> Unit,
     onEduImportClick: () -> Unit,
+    onScheduleSettingsClick: () -> Unit,
     onSemesterSelect: (String) -> Unit,
     onPlaceholderClick: (String) -> Unit,
 ) {
@@ -154,7 +160,7 @@ fun MineScreen(
                 "用于计算当前周次",
                 Icons.Outlined.Schedule,
                 value = state.activeSemesterStartDateLabel,
-                onClick = { onPlaceholderClick("开学日期") },
+                onClick = onScheduleSettingsClick,
             ),
         ),
         "导入与同步" to listOf(
@@ -183,7 +189,7 @@ fun MineScreen(
             ),
         ),
         "作息与提醒" to listOf(
-            SettingItem("节次与作息", "设置每天的上课时间", Icons.Outlined.Schedule, onClick = { onPlaceholderClick("节次与作息") }),
+            SettingItem("节次与作息", "设置每天的上课时间", Icons.Outlined.Schedule, onClick = onScheduleSettingsClick),
             SettingItem(
                 "提醒设置",
                 "仅安排未来 7 天的本机提醒",
@@ -351,7 +357,6 @@ private fun SettingRow(item: SettingItem) {
             .fillMaxWidth()
             .heightIn(min = 58.dp)
             .clickable(onClick = item.onClick)
-            .pressable()
             .padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -410,6 +415,8 @@ private fun <T> ChoiceSheet(
 
 @Composable
 fun PersonalizationScreen(
+    themeMode: QztcThemeMode,
+    onThemeModeChange: (QztcThemeMode) -> Unit,
     glassQuality: GlassQuality,
     onGlassQualityChange: (GlassQuality) -> Unit,
     functionalAlpha: Float,
@@ -456,16 +463,22 @@ fun PersonalizationScreen(
                     .padding(QztcSpacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(QztcSpacing.xs),
             ) {
-                listOf("跟随系统", "浅色", "深色").forEachIndexed { index, label ->
+                listOf(
+                    QztcThemeMode.SYSTEM to "跟随系统",
+                    QztcThemeMode.LIGHT to "浅色",
+                    QztcThemeMode.DARK to "深色",
+                ).forEach { (mode, label) ->
                     Text(
                         label,
                         style = QztcTypography.meta,
-                        color = if (index == 0) colors.accentDeep else colors.mut,
+                        color = if (themeMode == mode) colors.onAccent else colors.mut,
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(QztcSpacing.md))
-                            .clickable { }
+                            .background(if (themeMode == mode) colors.accent else colors.solid)
+                            .clickable { onThemeModeChange(mode) }
                             .padding(vertical = QztcSpacing.md),
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -494,6 +507,7 @@ fun PersonalizationScreen(
                             .clickable { onGlassQualityChange(quality) }
                             .pressable()
                             .padding(vertical = QztcSpacing.md),
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -506,7 +520,7 @@ fun PersonalizationScreen(
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcCorners.content)).background(colors.solid)
                     .padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(QztcSpacing.xs),
             ) {
                 GlassParameterSlider("功能层透明度", "${(functionalAlpha * 100).toInt()}%", functionalAlpha, .15f..0.80f, onFunctionalAlphaChange)
                 GlassParameterSlider("功能层模糊", "${functionalBlur.toInt()} dp", functionalBlur, 0f..30f, onFunctionalBlurChange)
@@ -551,6 +565,7 @@ fun PersonalizationScreen(
                                 .background(if (backgroundMotion == motion) colors.accent else colors.solid)
                                 .clickable { onBackgroundMotionChange(motion) }.pressable()
                                 .padding(vertical = QztcSpacing.md),
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -573,7 +588,12 @@ private fun GlassParameterSlider(
             Text(title, style = QztcTypography.body, color = colors.ink, modifier = Modifier.weight(1f))
             Text(valueLabel, style = QztcTypography.meta, color = colors.mut)
         }
-        Slider(value = value.coerceIn(range.start, range.endInclusive), onValueChange = onValueChange, valueRange = range)
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range,
+            modifier = Modifier.fillMaxWidth().height(30.dp),
+        )
     }
 }
 
@@ -581,7 +601,7 @@ private fun GlassParameterSlider(
 private fun BackgroundChoiceRow(title: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalQztcColors.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(onClick = onClick).pressable().padding(horizontal = QztcSpacing.lg),
+        Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(onClick = onClick).padding(horizontal = QztcSpacing.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = onClick)

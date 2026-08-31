@@ -71,6 +71,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import org.json.JSONTokener
 import org.json.JSONObject
+import java.time.LocalDate
 
 /**
  * 前台教务登录与首次导入页面。WebView 只负责学校网页交互，解析和持久化由原生层完成。
@@ -156,8 +157,8 @@ fun QnuImportScreen(
         onDispose { job.cancel() }
     }
 
-    BackHandler(enabled = webView?.canGoBack() == true && !importStarted) {
-        webView?.goBack()
+    BackHandler(enabled = !importStarted) {
+        if (webView?.canGoBack() == true) webView?.goBack() else onBack()
     }
 
     Column(modifier.fillMaxSize().background(colors.solid2)) {
@@ -311,6 +312,9 @@ fun QnuImportScreen(
                                                 pendingSemester = null
                                                 selectedSemester = requested
                                                 status = "正在打开 ${requested.label} 个人课表…"
+                                                openPersonalTimetable(view)
+                                            } else if (savedCredentials != null && pageSemester != null) {
+                                                status = "正在打开 ${pageSemester.label} 当前课表…"
                                                 openPersonalTimetable(view)
                                             } else {
                                                 status = "请选择要导入的学期"
@@ -514,7 +518,13 @@ private fun QnuSemesterPickerSheet(
 ) {
     val colors = LocalQztcColors.current
     val years = remember(catalog) {
-        catalog.years.sortedByDescending { it.label.toIntOrNull() ?: Int.MIN_VALUE }
+        val currentYear = LocalDate.now().year
+        catalog.years
+            .filter { option ->
+                val year = option.label.take(4).toIntOrNull()
+                year == null || year in (currentYear - 5)..currentYear
+            }
+            .sortedByDescending { it.label.toIntOrNull() ?: Int.MIN_VALUE }
     }
     val initialYearIndex = remember(years, catalog.selectedYearId) {
         years.indexOfFirst { it.id == catalog.selectedYearId }.coerceAtLeast(0)

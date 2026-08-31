@@ -5,6 +5,7 @@ import android.Manifest
 import android.content.Context
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
@@ -55,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.qztc.timetable.core.domain.model.HomeView
+import cn.qztc.timetable.core.domain.model.PeriodScheme
+import cn.qztc.timetable.core.domain.model.PeriodSchemeFactory
 import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
 import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.data.db.TimetableDatabase
@@ -85,6 +88,7 @@ import cn.qztc.timetable.feature.settings.MineScreen
 import cn.qztc.timetable.feature.settings.MineSemesterOption
 import cn.qztc.timetable.feature.settings.MineUiState
 import cn.qztc.timetable.feature.settings.PersonalizationScreen
+import cn.qztc.timetable.feature.settings.SemesterScheduleSettingsScreen
 import cn.qztc.timetable.feature.timetable.DemoScheduleState
 import cn.qztc.timetable.feature.timetable.ImportedSchedule
 import cn.qztc.timetable.feature.timetable.ChangeCenterScreen
@@ -105,6 +109,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 /** 一级目的地。启动首页可配置为今日/周课表/记住上次（T2），“我的”不可为首页。 */
 enum class TopDestination(val label: String, val icon: ImageVector) {
@@ -143,6 +148,7 @@ fun QztcApp() {
         val snackbarHostState = remember { SnackbarHostState() }
         val demoScheduleState = remember { DemoScheduleState() }
         var current by remember { mutableStateOf<TopDestination?>(null) }
+        var transientParentDestination by rememberSaveable { mutableStateOf<TopDestination?>(null) }
         var suspendVisualEffects by remember { mutableStateOf(false) }
         var visualTransitionToken by remember { mutableIntStateOf(0) }
         var weekResetRequest by rememberSaveable { mutableIntStateOf(0) }
@@ -151,6 +157,8 @@ fun QztcApp() {
         var cropImagePath by rememberSaveable { mutableStateOf<String?>(null) }
         var importedSemesters by remember { mutableStateOf<List<Semester>>(emptyList()) }
         var activeSemesterId by rememberSaveable { mutableStateOf<String?>(null) }
+        var activeSemester by remember { mutableStateOf<Semester?>(null) }
+        var activePeriodScheme by remember { mutableStateOf<PeriodScheme?>(null) }
         var changeSets by remember { mutableStateOf<List<ChangeSetRecord>>(emptyList()) }
         var syncRuns by remember { mutableStateOf<List<SyncRunEntity>>(emptyList()) }
         var snapshots by remember { mutableStateOf<List<SnapshotRecord>>(emptyList()) }
@@ -192,9 +200,13 @@ fun QztcApp() {
 
         suspend fun refreshSchedule(semesterId: String) {
             val semester = checkNotNull(timetableRepository.semester(semesterId))
+            val periodScheme = timetableRepository.periodScheme(semester.id)
+                ?: PeriodSchemeFactory.forSemester(semester.id)
             val imported = timetableRepository.importedSchedule(semester)
             demoScheduleState.loadImported(imported)
             activeSemesterId = semester.id
+            activeSemester = semester
+            activePeriodScheme = periodScheme
             refreshSyncState(semester.id)
             CourseReminderScheduler.reschedule(
                 context = context,
@@ -207,7 +219,7 @@ fun QztcApp() {
 
         LaunchedEffect(timetableRepository) {
             val settings = timetableRepository.settings()
-            val available = timetableRepository.semestersWithCourses()
+            val available = timetableRepository.semestersWithinImportWindow()
             importedSemesters = available
             val semester = available.firstOrNull { it.id == settings.activeSemesterId }
                 ?: available.firstOrNull()
@@ -270,6 +282,21 @@ fun QztcApp() {
         val showingSecondaryPage = secondaryPage != SecondaryPage.NONE
         val glassSettings = LocalGlassSettings.current
 
+        BackHandler(enabled = showingSecondaryPage && secondaryPage != SecondaryPage.QNU_IMPORT) {
+            when (secondaryPage) {
+                SecondaryPage.BACKGROUND_CROP -> cropImagePath?.let { path ->
+                    backgroundImageStore.discardCandidate(path)
+                    cropImagePath = null
+                    secondaryPage = SecondaryPage.PERSONALIZATION
+                } ?: run { secondaryPage = SecondaryPage.PERSONALIZATION }
+                else -> secondaryPage = SecondaryPage.NONE
+            }
+        }
+        BackHandler(enabled = !showingSecondaryPage && transientParentDestination != null) {
+            current = transientParentDestination
+            transientParentDestination = null
+        }
+
         GlassBackdropHost(
             background = {
                 if (destination != TopDestination.Mine && secondaryPage == SecondaryPage.NONE) {
@@ -282,7 +309,7 @@ fun QztcApp() {
                     Box(Modifier.fillMaxSize().background(colors.solid2))
                 }
             },
-            suspendEffects = suspendVisualEffects,
+            suspendEffects = suspendVisualEffects || destination == TopDestination.Mine,
             content = {
             Scaffold(
                 containerColor = Color.Transparent,
@@ -291,6 +318,7 @@ fun QztcApp() {
                     if (!showingSecondaryPage) {
                         GlassDock(destination) { dest ->
                             pauseVisualEffects()
+                            transientParentDestination = null
                             if (dest == TopDestination.Today) {
                                 demoScheduleState.selectedDay = demoScheduleState.scenario.weekday
                             }
@@ -312,6 +340,10 @@ fun QztcApp() {
                     if (showingSecondaryPage) {
                         when (secondaryPage) {
                             SecondaryPage.PERSONALIZATION -> PersonalizationScreen(
+                                themeMode = preferences.themeMode,
+                                onThemeModeChange = { mode ->
+                                    scope.launch { preferencesStore.setThemeMode(mode) }
+                                },
                                 glassQuality = preferences.glassQuality,
                                 onGlassQualityChange = { quality ->
                                     scope.launch { preferencesStore.setGlassQuality(quality) }
@@ -354,6 +386,32 @@ fun QztcApp() {
                                 },
                                 onBack = { secondaryPage = SecondaryPage.NONE },
                             )
+
+                            SecondaryPage.SEMESTER_SCHEDULE -> {
+                                val semester = activeSemester
+                                val periodScheme = activePeriodScheme
+                                if (semester != null && periodScheme != null) {
+                                    SemesterScheduleSettingsScreen(
+                                        semester = semester,
+                                        periodScheme = periodScheme,
+                                        onBack = { secondaryPage = SecondaryPage.NONE },
+                                        onSave = { updatedSemester, updatedScheme ->
+                                            scope.launch {
+                                                runCatching {
+                                                    timetableRepository.upsertSemester(updatedSemester)
+                                                    timetableRepository.upsertPeriodScheme(updatedScheme)
+                                                    importedSemesters = timetableRepository.semestersWithinImportWindow()
+                                                    refreshSchedule(updatedSemester.id)
+                                                    secondaryPage = SecondaryPage.NONE
+                                                    snackbarHostState.showSnackbar("学期与作息已保存")
+                                                }.onFailure { error ->
+                                                    snackbarHostState.showSnackbar(error.message ?: "学期与作息保存失败")
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                            }
 
                             SecondaryPage.BACKGROUND_CROP -> cropImagePath?.let { path ->
                                 BackgroundCropScreen(
@@ -524,7 +582,7 @@ fun QztcApp() {
                                                 if (imported.state.courses.isNotEmpty()) {
                                                     activeSemesterId = semester.id
                                                     demoScheduleState.loadImported(imported)
-                                                    importedSemesters = timetableRepository.semestersWithCourses()
+                                                    importedSemesters = timetableRepository.semestersWithinImportWindow()
                                                     val settings = timetableRepository.settings()
                                                     timetableRepository.updateSettings(
                                                         settings.copy(activeSemesterId = semester.id),
@@ -584,6 +642,7 @@ fun QztcApp() {
                                 onVisualTransition = pauseVisualEffects,
                                 onOpenDay = { day ->
                                     demoScheduleState.selectedDay = day
+                                    transientParentDestination = TopDestination.Week
                                     current = TopDestination.Today
                                 },
                             )
@@ -611,6 +670,8 @@ fun QztcApp() {
                                         ?.startDate
                                         ?.let { "${it.year}年${it.monthValue}月${it.dayOfMonth}日" }
                                         ?: "未设置",
+                                    activeSemester = activeSemester,
+                                    periodScheme = activePeriodScheme,
                                     semesters = importedSemesters.map { MineSemesterOption(it.id, it.name) },
                                 ),
                                 onHomePreferenceChange = { value ->
@@ -659,6 +720,13 @@ fun QztcApp() {
                                 },
                                 onEduAccountClick = { secondaryPage = SecondaryPage.QNU_ACCOUNT },
                                 onEduImportClick = { secondaryPage = SecondaryPage.QNU_IMPORT },
+                                onScheduleSettingsClick = {
+                                    if (activeSemester != null && activePeriodScheme != null) {
+                                        secondaryPage = SecondaryPage.SEMESTER_SCHEDULE
+                                    } else {
+                                        secondaryPage = SecondaryPage.QNU_IMPORT
+                                    }
+                                },
                                 onSemesterSelect = { semesterId ->
                                     scope.launch {
                                         runCatching {
@@ -701,6 +769,7 @@ private enum class SecondaryPage {
     SNAPSHOTS,
     QNU_ACCOUNT,
     QNU_IMPORT,
+    SEMESTER_SCHEDULE,
 }
 
 private suspend fun TimetableRepository.importedSchedule(semester: Semester): ImportedSchedule =
@@ -710,8 +779,12 @@ private suspend fun TimetableRepository.importedSchedule(semester: Semester): Im
         state = state(semester.id),
     )
 
-private suspend fun TimetableRepository.semestersWithCourses(): List<Semester> =
-    semesters().filter { state(it.id).courses.isNotEmpty() }
+private suspend fun TimetableRepository.semestersWithinImportWindow(): List<Semester> {
+    val currentYear = LocalDate.now().year
+    return semesters()
+        .filter { it.schoolYear in (currentYear - 5)..currentYear }
+        .filter { state(it.id).courses.isNotEmpty() }
+}
 
 @Composable
 private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Unit) {
@@ -726,7 +799,7 @@ private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Un
             val itemWidth = maxWidth / TopDestination.entries.size
             val selectedPosition by animateFloatAsState(
                 targetValue = selected.ordinal.toFloat(),
-                animationSpec = tween(360, easing = MotionSpec.DockPill),
+                animationSpec = tween(190, easing = MotionSpec.DockPill),
                 label = "dock-pill",
             )
             Box(
@@ -744,12 +817,16 @@ private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Un
             )
             Row(Modifier.fillMaxSize()) {
                 TopDestination.entries.forEach { destination ->
+                    val interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .clickable { onSelect(destination) }
-                            .pressable(),
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelect(destination) },
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {

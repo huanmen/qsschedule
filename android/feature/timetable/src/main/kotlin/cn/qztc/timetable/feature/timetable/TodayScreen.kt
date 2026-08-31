@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,6 +134,7 @@ fun TodayScreen(
     }
 
     detailOccurrence?.let { occurrence ->
+        BackHandler { detailOccurrence = null }
         CourseDetailPage(
             occurrence = occurrence,
             reminderLabel = occurrence.reminderLabel(reminderMinutes, reminderOverrideFor(occurrence.course.id)),
@@ -507,7 +509,10 @@ private fun CourseRow(
                             )
                         }
                     }
-                    Text("${occurrence.room} · ${occurrence.teacher}", style = QztcTypography.meta, color = colors.mut, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (occurrence.teacher.isNotBlank()) {
+                        Text(occurrence.teacher, style = QztcTypography.meta, color = colors.mut, maxLines = 1, overflow = TextOverflow.Clip)
+                    }
+                    Text(occurrence.room, style = QztcTypography.meta, color = colors.mut, maxLines = 1, overflow = TextOverflow.Clip)
                 }
             }
         }
