@@ -96,6 +96,7 @@ import cn.qztc.timetable.core.ui.theme.QztcTypography
 import cn.qztc.timetable.feature.settings.MineScreen
 import cn.qztc.timetable.feature.settings.MineSemesterOption
 import cn.qztc.timetable.feature.settings.MineUiState
+import cn.qztc.timetable.feature.settings.CourseColorSettingsScreen
 import cn.qztc.timetable.feature.settings.PersonalizationScreen
 import cn.qztc.timetable.feature.settings.SemesterScheduleSettingsScreen
 import cn.qztc.timetable.feature.timetable.DemoScheduleState
@@ -420,6 +421,14 @@ fun QztcApp() {
                     ) { page ->
                     if (page.secondary != SecondaryPage.NONE) {
                         when (page.secondary) {
+                            SecondaryPage.COURSE_COLORS -> CourseColorSettingsScreen(
+                                presetColors = preferences.coursePresetColors,
+                                onColorsChange = { values ->
+                                    scope.launch { preferencesStore.setCoursePresetColors(values) }
+                                },
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                            )
+
                             SecondaryPage.PERSONALIZATION -> PersonalizationScreen(
                                 themeMode = preferences.themeMode,
                                 onThemeModeChange = { mode ->
@@ -692,6 +701,7 @@ fun QztcApp() {
                         when (page.destination) {
                             TopDestination.Today -> TodayScreen(
                                 scheduleState = demoScheduleState,
+                                coursePresetColors = preferences.coursePresetColors,
                                 onSaveCourseEdit = saveCourseEdit,
                                 onDeleteCourse = deleteCourse,
                                 reminderMinutes = preferences.reminderMinutes,
@@ -714,6 +724,7 @@ fun QztcApp() {
                             )
                             TopDestination.Week -> WeekScreen(
                                 scheduleState = demoScheduleState,
+                                coursePresetColors = preferences.coursePresetColors,
                                 onSaveCourseEdit = saveCourseEdit,
                                 onDeleteCourse = deleteCourse,
                                 onOpenSync = {
@@ -767,6 +778,9 @@ fun QztcApp() {
                                 },
                                 onWeekendDisplayModeChange = { value ->
                                     scope.launch { preferencesStore.setWeekendDisplayMode(value) }
+                                },
+                                onCourseColorsClick = {
+                                    secondaryPage = SecondaryPage.COURSE_COLORS
                                 },
                                 onPersonalizationClick = {
                                     secondaryPage = SecondaryPage.PERSONALIZATION
@@ -848,6 +862,7 @@ fun QztcApp() {
 
 private enum class SecondaryPage {
     NONE,
+    COURSE_COLORS,
     PERSONALIZATION,
     BACKGROUND_CROP,
     CHANGE_CENTER,

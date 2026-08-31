@@ -129,6 +129,7 @@ data class CourseEditDraft(
 @Composable
 fun TodayScreen(
     scheduleState: DemoScheduleState,
+    coursePresetColors: List<Int> = CoursePalette.indices.toList(),
     onOpenSync: () -> Unit = {},
     onOpenChanges: () -> Unit = {},
     reminderMinutes: Int = 15,
@@ -166,6 +167,7 @@ fun TodayScreen(
         BackHandler { detailOccurrence = null }
         CourseDetailPage(
             occurrence = occurrence,
+            presetColors = coursePresetColors,
             reminderLabel = occurrence.reminderLabel(reminderMinutes, reminderOverrideFor(occurrence.course.id)),
             totalWeeks = scheduleState.importedSchedule?.semester?.totalWeeks ?: 20,
             onSaveEdit = { draft -> onSaveCourseEdit(occurrence, draft) },
@@ -600,6 +602,7 @@ private fun CourseRow(
 @Composable
 internal fun CourseDetailPage(
     occurrence: DemoOccurrence,
+    presetColors: List<Int> = CoursePalette.indices.toList(),
     reminderLabel: String = "跟随全局 · 提前 15 分钟",
     totalWeeks: Int = 20,
     onSaveEdit: (CourseEditDraft) -> Unit = {},
@@ -612,6 +615,7 @@ internal fun CourseDetailPage(
     if (editing) {
         CourseEditPage(
             occurrence = occurrence,
+            presetColors = presetColors,
             totalWeeks = totalWeeks,
             onBack = { editing = false },
             onSave = {
@@ -660,13 +664,14 @@ internal fun CourseDetailPage(
 @Composable
 private fun CourseEditPage(
     occurrence: DemoOccurrence,
+    presetColors: List<Int>,
     totalWeeks: Int,
     onBack: () -> Unit,
     onSave: (CourseEditDraft) -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
-    val paletteCount = CoursePalette.size
+    val paletteCount = presetColors.size
     val initialWeeks = remember(occurrence.id, totalWeeks) {
         occurrence.weeks.ifEmpty { (1..totalWeeks.coerceAtLeast(1)).toList() }.toSet()
     }
@@ -682,15 +687,6 @@ private fun CourseEditPage(
     }
     var colorValue by remember(occurrence.id, paletteCount) {
         mutableStateOf(initialColorValue)
-    }
-    var colorHex by remember(occurrence.id, paletteCount) {
-        mutableStateOf(
-            if (initialColorValue in CoursePalette.indices) {
-                argbHex(CoursePalette[initialColorValue].bar.toArgb())
-            } else {
-                argbHex(initialColorValue)
-            },
-        )
     }
     var startMenuOpen by remember { mutableStateOf(false) }
     var endMenuOpen by remember { mutableStateOf(false) }
@@ -815,51 +811,36 @@ private fun CourseEditPage(
                         Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(if (colorValue in CoursePalette.indices) CoursePalette[colorValue].bar else Color(colorValue)),
+                            .background(coursePresetColor(colorValue)),
                     )
                     Column(Modifier.padding(start = 10.dp).weight(1f)) {
                         Text("当前颜色", style = QztcTypography.compact, color = colors.ink)
-                        Text(argbHex(if (colorValue in CoursePalette.indices) CoursePalette[colorValue].bar.toArgb() else colorValue), style = QztcTypography.meta, color = colors.mut)
+                        Text("从下方调色盘选择", style = QztcTypography.meta, color = colors.mut)
                     }
-                    BasicTextField(
-                        value = colorHex,
-                        onValueChange = { value ->
-                            colorHex = value.take(9)
-                            parseArgbHex(value)?.let { colorValue = it }
-                        },
-                        modifier = Modifier
-                            .width(132.dp)
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.solid.copy(alpha = .82f))
-                            .border(1.dp, colors.line, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 11.dp),
-                        singleLine = true,
-                        textStyle = QztcTypography.compact.copy(color = colors.ink),
-                        cursorBrush = SolidColor(colors.accent),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    )
                 }
-                CoursePalette.indices.toList().chunked(6).forEach { rowColors ->
+                if (presetColors.isEmpty()) {
+                    Text("暂无预选颜色，请先到“我的”管理调色盘。", style = QztcTypography.meta, color = colors.mut)
+                }
+                presetColors.chunked(6).forEach { rowColors ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rowColors.forEach { index ->
+                        rowColors.forEach { presetColor ->
                             Box(
                                 Modifier
                                     .weight(1f)
                                     .height(34.dp)
                                     .clip(CircleShape)
-                                    .background(CoursePalette[index].bg(colors.isDark))
+                                    .background(coursePresetColor(presetColor))
                                     .border(
-                                        width = if (colorValue == index) 2.dp else 0.dp,
-                                        color = if (colorValue == index) colors.accent else Color.Transparent,
+                                        width = if (colorValue == presetColor) 2.dp else 0.dp,
+                                        color = if (colorValue == presetColor) colors.accent else Color.Transparent,
                                         shape = CircleShape,
                                     )
                                     .clickable {
-                                        colorValue = index
-                                        colorHex = argbHex(CoursePalette[index].bar.toArgb())
+                                        colorValue = presetColor
                                     },
                             )
                         }
+                        repeat(6 - rowColors.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 OutlinedButton(
@@ -917,20 +898,8 @@ private fun EditCourseField(label: String, value: String, onValueChange: (String
     }
 }
 
-private fun argbHex(value: Int): String {
-    val hex = value.toUInt().toString(16).padStart(8, '0').uppercase()
-    return if (hex.startsWith("FF")) "#${hex.substring(2)}" else "#$hex"
-}
-
-private fun parseArgbHex(value: String): Int? {
-    val normalized = value.trim().removePrefix("#")
-    val argb = when (normalized.length) {
-        6 -> "FF$normalized"
-        8 -> normalized
-        else -> return null
-    }
-    return argb.toLongOrNull(16)?.toInt()
-}
+private fun coursePresetColor(value: Int): Color =
+    if (value in CoursePalette.indices) CoursePalette[value].bar else Color(value)
 
 @Composable
 private fun EditChoice(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {

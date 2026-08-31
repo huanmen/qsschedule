@@ -104,6 +104,7 @@ fun MineScreen(
     onHomePreferenceChange: (HomePreference) -> Unit,
     onThemeModeChange: (QztcThemeMode) -> Unit,
     onWeekendDisplayModeChange: (WeekendDisplayMode) -> Unit,
+    onCourseColorsClick: () -> Unit,
     onPersonalizationClick: () -> Unit,
     onChangeCenterClick: () -> Unit,
     onSyncCenterClick: () -> Unit,
@@ -209,6 +210,7 @@ fun MineScreen(
         "个性化" to listOf(
             SettingItem("首页视图", "启动时先打开的页面", Icons.Outlined.CalendarMonth, value = homeLabel, onClick = { homeSheetOpen = true }),
             SettingItem("深色模式", "系统、浅色或深色外观", Icons.Outlined.DarkMode, value = themeLabel, onClick = { themeSheetOpen = true }),
+            SettingItem("课程颜色", "管理编辑课程时使用的预选颜色", Icons.Outlined.Palette, onClick = onCourseColorsClick),
             SettingItem("动态背景与玻璃", "调整页面外观与材质", Icons.Outlined.Palette, value = state.backgroundLabel, onClick = onPersonalizationClick),
             SettingItem("玻璃透明度", "功能层与内容层的显示参数", Icons.Outlined.Tune, value = state.glassLabel, onClick = onPersonalizationClick),
         ),

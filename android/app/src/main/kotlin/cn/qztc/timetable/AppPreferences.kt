@@ -17,6 +17,7 @@ import cn.qztc.timetable.core.ui.background.BackgroundMotion
 import cn.qztc.timetable.core.ui.background.BackgroundSource
 import cn.qztc.timetable.core.ui.glass.GlassQuality
 import cn.qztc.timetable.core.ui.glass.GlassSettings
+import cn.qztc.timetable.core.ui.theme.CoursePalette
 import androidx.compose.ui.unit.dp
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +48,8 @@ data class AppPreferences(
     val contentAlpha: Float = .50f,
     val contentBlur: Float = 14f,
     val weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.FOLD_EMPTY,
+    /** Built-in palette indexes (0..7) or custom opaque ARGB colors. */
+    val coursePresetColors: List<Int> = CoursePalette.indices.toList(),
 ) {
     fun startDestination(): TopDestination = when (homePreference) {
         HomePreference.TODAY -> TopDestination.Today
@@ -88,6 +91,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
         val contentAlpha = floatPreferencesKey("glass_content_alpha")
         val contentBlur = floatPreferencesKey("glass_content_blur")
         val weekendDisplayMode = stringPreferencesKey("weekend_display_mode")
+        val coursePresetColors = stringPreferencesKey("course_preset_colors")
     }
 
     val preferences: Flow<AppPreferences> = dataStore.data
@@ -114,6 +118,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
                 contentAlpha = values[Keys.contentAlpha]?.coerceIn(.20f, .95f) ?: .50f,
                 contentBlur = values[Keys.contentBlur]?.coerceIn(0f, 30f) ?: 14f,
                 weekendDisplayMode = values[Keys.weekendDisplayMode].toWeekendDisplayMode(),
+                coursePresetColors = values[Keys.coursePresetColors].toCoursePresetColors(),
             )
         }
 
@@ -195,6 +200,10 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[Keys.weekendDisplayMode] = value.name.lowercase() }
     }
 
+    suspend fun setCoursePresetColors(value: List<Int>) {
+        dataStore.edit { it[Keys.coursePresetColors] = value.distinct().joinToString(",") }
+    }
+
     suspend fun resetGlassParameters() {
         dataStore.edit {
             it[Keys.functionalAlpha] = .45f
@@ -244,6 +253,15 @@ private fun String?.toWeekendDisplayMode(): WeekendDisplayMode = when (this) {
     "hide_empty" -> WeekendDisplayMode.HIDE_EMPTY
     else -> WeekendDisplayMode.FOLD_EMPTY
 }
+
+private fun String?.toCoursePresetColors(): List<Int> =
+    if (this == null) {
+        CoursePalette.indices.toList()
+    } else if (this.isBlank()) {
+        emptyList()
+    } else {
+        this.split(',').mapNotNull { it.trim().toIntOrNull() }.distinct()
+    }
 
 private fun String?.toCourseReminderOverrides(): Map<String, Int> =
     this.orEmpty()

@@ -85,6 +85,7 @@ private fun dayWeight(day: Int, compactWeekend: Boolean): Float =
 fun WeekScreen(
     scheduleState: DemoScheduleState,
     onOpenDay: (Int) -> Unit,
+    coursePresetColors: List<Int> = CoursePalette.indices.toList(),
     onOpenSync: () -> Unit = {},
     onSaveCourseEdit: (DemoOccurrence, CourseEditDraft) -> Unit = { _, _ -> },
     onDeleteCourse: (DemoOccurrence) -> Unit = {},
@@ -126,6 +127,7 @@ fun WeekScreen(
         BackHandler { detailOccurrence = null }
         CourseDetailPage(
             occurrence = occurrence,
+            presetColors = coursePresetColors,
             totalWeeks = scheduleState.importedSchedule?.semester?.totalWeeks ?: 20,
             onSaveEdit = { draft -> onSaveCourseEdit(occurrence, draft) },
             onDelete = { onDeleteCourse(occurrence) },
