@@ -114,6 +114,7 @@ fun QnuImportScreen(
     DisposableEffect(lifecycleOwner, vpnLaunchAttempted) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && vpnLaunchAttempted) {
+                vpnLaunchAttempted = false
                 webView?.reload()
             }
         }
@@ -172,16 +173,18 @@ fun QnuImportScreen(
         onDispose { job.cancel() }
     }
 
-    BackHandler(enabled = !importStarted) {
+    fun goBackWithinImport() {
         if (webView?.canGoBack() == true) webView?.goBack() else onBack()
     }
+
+    BackHandler(enabled = !importStarted, onBack = ::goBackWithinImport)
 
     Column(modifier.fillMaxSize().background(colors.solid2)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.sm, vertical = QztcSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, enabled = !importStarted) {
+            IconButton(onClick = ::goBackWithinImport, enabled = !importStarted) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink)
             }
             Column(Modifier.weight(1f)) {

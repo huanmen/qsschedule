@@ -1,9 +1,7 @@
 package cn.qztc.timetable.snapshot
 
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,19 +20,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import cn.qztc.timetable.core.data.db.SyncRunEntity
+import cn.qztc.timetable.core.data.repository.SyncRunStatus
+import cn.qztc.timetable.core.ui.glass.GlassRole
+import cn.qztc.timetable.core.ui.glass.GlassSurface
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcCorners
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
@@ -46,6 +54,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun SnapshotGalleryScreen(
     records: List<SnapshotRecord>,
+    syncRuns: List<SyncRunEntity>,
     onBack: () -> Unit,
     onShare: (SnapshotRecord) -> Unit,
     onSave: (SnapshotRecord) -> Unit,
@@ -76,9 +85,9 @@ fun SnapshotGalleryScreen(
                 TextButton(onClick = onExportIcs) { Text("ICS") }
             }
         }
-        if (records.isEmpty()) {
+        if (records.isEmpty() && syncRuns.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("还没有保存的课表快照", style = QztcTypography.body, color = colors.mut)
+                Text("还没有导入或保存记录", style = QztcTypography.body, color = colors.mut)
             }
         } else {
             LazyColumn(
@@ -87,14 +96,37 @@ fun SnapshotGalleryScreen(
             ) {
                 item {
                     Text(
-                        "变更对比和你主动截取的教务课表仅保存在本机。",
+                        "导入记录与快照仅保存在本机。截图默认收起，需要时再放大查看。",
                         style = QztcTypography.meta,
                         color = colors.mut,
                         modifier = Modifier.padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.sm),
                     )
                 }
-                items(records, key = { it.file.absolutePath }) { record ->
-                    SnapshotRow(record, onShare, onSave, onDelete)
+                if (syncRuns.isNotEmpty()) {
+                    item {
+                        Text(
+                            "导入与同步记录",
+                            style = QztcTypography.section,
+                            color = colors.mut,
+                            modifier = Modifier.padding(horizontal = QztcSpacing.lg),
+                        )
+                    }
+                    items(syncRuns.take(20), key = { "sync-${it.id}" }) { run ->
+                        SyncRunRow(run)
+                    }
+                }
+                if (records.isNotEmpty()) {
+                    item {
+                        Text(
+                            "截图记录",
+                            style = QztcTypography.section,
+                            color = colors.mut,
+                            modifier = Modifier.padding(horizontal = QztcSpacing.lg),
+                        )
+                    }
+                    items(records, key = { it.file.absolutePath }) { record ->
+                        SnapshotRow(record, onShare, onSave, onDelete)
+                    }
                 }
                 item { Spacer(Modifier.height(QztcSpacing.xxl)) }
             }
@@ -110,9 +142,7 @@ private fun SnapshotRow(
     onDelete: (SnapshotRecord) -> Unit,
 ) {
     val colors = LocalQztcColors.current
-    val bitmap = remember(record.file.absolutePath, record.file.lastModified()) {
-        BitmapFactory.decodeFile(record.file.absolutePath)
-    }
+    var viewerOpen by remember(record.file.absolutePath) { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -130,6 +160,9 @@ private fun SnapshotRow(
                     color = if (record.pending) colors.accentDeep else colors.mut,
                 )
             }
+            IconButton(onClick = { viewerOpen = true }) {
+                Icon(Icons.Outlined.Fullscreen, contentDescription = "放大查看", tint = colors.mut)
+            }
             IconButton(onClick = { onShare(record) }) {
                 Icon(Icons.Outlined.Share, contentDescription = "分享快照", tint = colors.mut)
             }
@@ -140,18 +173,66 @@ private fun SnapshotRow(
                 Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除快照", tint = colors.mut)
             }
         }
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap.asImageBitmap(),
-                contentDescription = record.label,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .padding(top = QztcSpacing.sm)
-                    .fillMaxWidth()
-                    .height(168.dp)
-                    .background(colors.solid2, RoundedCornerShape(QztcCorners.content))
-                    .clickable { onShare(record) },
-            )
+    }
+    if (viewerOpen) {
+        val bitmap = remember(record.file.absolutePath, record.file.lastModified()) {
+            BitmapFactory.decodeFile(record.file.absolutePath)
+        }
+        Dialog(
+            onDismissRequest = { viewerOpen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = .92f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bitmap != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = record.label,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 760.dp),
+                    )
+                } else {
+                    Text("截图文件不可用", color = Color.White)
+                }
+                IconButton(
+                    onClick = { viewerOpen = false },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                ) {
+                    Text("关闭", color = Color.White, style = QztcTypography.meta)
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun SyncRunRow(run: SyncRunEntity) {
+    val colors = LocalQztcColors.current
+    GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg)) {
+        Column(Modifier.padding(QztcSpacing.md), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(run.syncStatusLabel(), style = QztcTypography.body, color = colors.ink)
+            Text(
+                "${run.source} · ${formatSnapshotTime(run.startedAt)}",
+                style = QztcTypography.meta,
+                color = colors.mut,
+            )
+            run.errorMessage?.takeIf { it.isNotBlank() }?.let {
+                Text("原因：$it", style = QztcTypography.meta, color = colors.warn)
+            }
+        }
+    }
+}
+
+private fun SyncRunEntity.syncStatusLabel(): String = when (runCatching { SyncRunStatus.valueOf(status) }.getOrNull()) {
+    SyncRunStatus.SUCCESS_NO_CHANGE -> "导入完成 · 课表没有变化"
+    SyncRunStatus.SUCCESS_PENDING -> "同步完成 · 有待确认变化"
+    SyncRunStatus.SUCCESS_APPLIED -> "导入完成 · 已写入本机"
+    SyncRunStatus.FAILED -> "导入失败 · 原课表已保留"
+    null -> "导入记录 · $status"
+}
+
+private fun formatSnapshotTime(epochMillis: Long): String = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm")
+    .format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))

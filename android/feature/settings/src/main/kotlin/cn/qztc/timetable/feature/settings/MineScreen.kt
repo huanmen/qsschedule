@@ -114,9 +114,10 @@ fun MineScreen(
     onReminderMinutesChange: (Int) -> Unit,
     onEduAccountClick: () -> Unit,
     onEduImportClick: () -> Unit,
-    onScheduleSettingsClick: () -> Unit,
+    onStartDateClick: () -> Unit,
     onSemesterSelect: (String) -> Unit,
-    onPlaceholderClick: (String) -> Unit,
+    onDataClick: () -> Unit,
+    onPrivacyAboutClick: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
     var homeSheetOpen by remember { mutableStateOf(false) }
@@ -161,7 +162,7 @@ fun MineScreen(
                 "用于计算当前周次",
                 Icons.Outlined.Schedule,
                 value = state.activeSemesterStartDateLabel,
-                onClick = onScheduleSettingsClick,
+                onClick = onStartDateClick,
             ),
         ),
         "导入与同步" to listOf(
@@ -189,8 +190,7 @@ fun MineScreen(
                 onClick = onChangeCenterClick,
             ),
         ),
-        "作息与提醒" to listOf(
-            SettingItem("节次与作息", "设置每天的上课时间", Icons.Outlined.Schedule, onClick = onScheduleSettingsClick),
+        "提醒" to listOf(
             SettingItem(
                 "提醒设置",
                 "仅安排未来 7 天的本机提醒",
@@ -215,8 +215,8 @@ fun MineScreen(
             SettingItem("玻璃透明度", "功能层与内容层的显示参数", Icons.Outlined.Tune, value = state.glassLabel, onClick = onPersonalizationClick),
         ),
         "数据" to listOf(
-            SettingItem("数据与快照", "查看、分享或保存本地记录", Icons.Outlined.Storage, onClick = { onPlaceholderClick("数据与快照") }),
-            SettingItem("隐私与关于", "本地优先与版本信息", Icons.Outlined.Info, onClick = { onPlaceholderClick("隐私与关于") }),
+            SettingItem("数据与快照", "查看、分享或保存本地记录", Icons.Outlined.Storage, onClick = onDataClick),
+            SettingItem("隐私与关于", "本地优先与版本信息", Icons.Outlined.Info, onClick = onPrivacyAboutClick),
         ),
     )
 

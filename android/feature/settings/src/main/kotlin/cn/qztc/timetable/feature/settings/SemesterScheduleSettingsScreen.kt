@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,16 +39,6 @@ import cn.qztc.timetable.core.ui.theme.QztcCorners
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-
-private val timeFormatter = DateTimeFormatter.ofPattern("H:mm")
-
-private data class PeriodDraft(
-    val label: String,
-    val start: String,
-    val end: String,
-)
 
 @Composable
 fun SemesterScheduleSettingsScreen(
@@ -61,14 +50,17 @@ fun SemesterScheduleSettingsScreen(
 ) {
     val colors = LocalQztcColors.current
     var startDate by remember(semester) { mutableStateOf(semester.startDate.toString()) }
-    var periods by remember(periodScheme) {
-        mutableStateOf(
-            periodScheme.periods.map { period ->
-                PeriodDraft(period.label, period.startTime.format(timeFormatter), period.endTime.format(timeFormatter))
-            },
-        )
-    }
     var validationMessage by remember(semester, periodScheme) { mutableStateOf<String?>(null) }
+
+    fun save() {
+        val parsedDate = runCatching { LocalDate.parse(startDate.trim()) }.getOrNull()
+        if (parsedDate == null) {
+            validationMessage = "开学日期格式应为 yyyy-MM-dd"
+        } else {
+            validationMessage = null
+            onSave(semester.copy(startDate = parsedDate), periodScheme)
+        }
+    }
 
     Column(modifier.fillMaxSize().background(colors.solid2)) {
         Row(
@@ -79,32 +71,11 @@ fun SemesterScheduleSettingsScreen(
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink)
             }
             Column(Modifier.weight(1f)) {
-                Text("学期与作息", style = QztcTypography.pageTitle, color = colors.ink)
+                Text("开学日期", style = QztcTypography.pageTitle, color = colors.ink)
                 Text(semester.name, style = QztcTypography.meta, color = colors.mut)
             }
             IconButton(onClick = {
-                val parsedDate = runCatching { LocalDate.parse(startDate.trim()) }.getOrNull()
-                val parsedPeriods = periods.mapIndexed { index, draft ->
-                    val start = runCatching { LocalTime.parse(draft.start.trim(), timeFormatter) }.getOrNull()
-                    val end = runCatching { LocalTime.parse(draft.end.trim(), timeFormatter) }.getOrNull()
-                    if (start == null || end == null || !end.isAfter(start)) null
-                    else periodScheme.periods.getOrNull(index)?.copy(
-                        label = draft.label.trim().ifEmpty { "第${index + 1}节" },
-                        startTime = start,
-                        endTime = end,
-                    )
-                }
-                when {
-                    parsedDate == null -> validationMessage = "开学日期格式应为 yyyy-MM-dd"
-                    parsedPeriods.any { it == null } -> validationMessage = "请检查每一节的开始和结束时间"
-                    else -> {
-                        validationMessage = null
-                        onSave(
-                            semester.copy(startDate = parsedDate),
-                            periodScheme.copy(periods = parsedPeriods.filterNotNull()),
-                        )
-                    }
-                }
+                save()
             }) {
                 Icon(Icons.Outlined.Save, contentDescription = "保存", tint = colors.accentDeep)
             }
@@ -127,84 +98,19 @@ fun SemesterScheduleSettingsScreen(
                 )
             }
             item {
-                Text("每天的节次与作息", style = QztcTypography.section, color = colors.mut)
-                Text(
-                    "时间只影响显示和提醒，不会改变课程所属的教务节次。",
-                    style = QztcTypography.meta,
-                    color = colors.mut,
-                    modifier = Modifier.padding(top = QztcSpacing.xs),
-                )
-            }
-            itemsIndexed(
-                periods,
-                key = { index, _ -> index },
-                contentType = { _, _ -> "period" },
-            ) { index, draft ->
-                PeriodDraftRow(
-                    number = index + 1,
-                    draft = draft,
-                    onChange = { updated -> periods = periods.toMutableList().also { it[index] = updated }; validationMessage = null },
-                )
-            }
-            item {
                 validationMessage?.let {
                     Text(it, style = QztcTypography.meta, color = colors.danger)
                 }
                 Button(
                     onClick = {
-                        val parsedDate = runCatching { LocalDate.parse(startDate.trim()) }.getOrNull()
-                        val parsedPeriods = periods.mapIndexed { index, draft ->
-                            val start = runCatching { LocalTime.parse(draft.start.trim(), timeFormatter) }.getOrNull()
-                            val end = runCatching { LocalTime.parse(draft.end.trim(), timeFormatter) }.getOrNull()
-                            if (start == null || end == null || !end.isAfter(start)) null
-                            else periodScheme.periods.getOrNull(index)?.copy(
-                                label = draft.label.trim().ifEmpty { "第${index + 1}节" },
-                                startTime = start,
-                                endTime = end,
-                            )
-                        }
-                        when {
-                            parsedDate == null -> validationMessage = "开学日期格式应为 yyyy-MM-dd"
-                            parsedPeriods.any { it == null } -> validationMessage = "请检查每一节的开始和结束时间"
-                            else -> {
-                                validationMessage = null
-                                onSave(semester.copy(startDate = parsedDate), periodScheme.copy(periods = parsedPeriods.filterNotNull()))
-                            }
-                        }
+                        save()
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = QztcSpacing.sm),
                 ) {
                     Icon(Icons.Outlined.Save, contentDescription = null)
-                    Text("保存学期与作息", modifier = Modifier.padding(start = QztcSpacing.sm))
+                    Text("保存开学日期", modifier = Modifier.padding(start = QztcSpacing.sm))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PeriodDraftRow(number: Int, draft: PeriodDraft, onChange: (PeriodDraft) -> Unit) {
-    val colors = LocalQztcColors.current
-    Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcCorners.content)).background(colors.solid).padding(QztcSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(QztcSpacing.xs),
-    ) {
-        Text("第${number}节", style = QztcTypography.body, color = colors.ink)
-        Row(horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
-            ScheduleTextField(
-                value = draft.start,
-                label = "开始",
-                onValueChange = { onChange(draft.copy(start = it)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                modifier = Modifier.weight(1f),
-            )
-            ScheduleTextField(
-                value = draft.end,
-                label = "结束",
-                onValueChange = { onChange(draft.copy(end = it)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

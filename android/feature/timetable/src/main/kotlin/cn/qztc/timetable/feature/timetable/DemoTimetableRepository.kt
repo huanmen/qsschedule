@@ -118,6 +118,14 @@ class DemoScheduleState {
             SemesterCalendar.weekOf(schedule.semester, LocalDate.now()) ?: 1
         } ?: DEMO_CURRENT_WEEK
 
+    val currentSemesterWeek: Int?
+        get() = importedSchedule?.let { schedule ->
+            SemesterCalendar.weekOf(schedule.semester, LocalDate.now())
+        } ?: DEMO_CURRENT_WEEK
+
+    val todayWeekday: Int
+        get() = importedSchedule?.let { LocalDate.now().dayOfWeek.value } ?: scenario.weekday
+
     /** 原型的第 5 个显示格对应教务第 7 节，午间独立显示。 */
     fun periodFor(displayNo: Int): Period = importedSchedule?.let { schedule ->
         val actualNo = if (displayNo <= 4) displayNo else displayNo + 2
@@ -139,6 +147,10 @@ class DemoScheduleState {
         includeMovedGhost: Boolean = false,
     ): List<DemoOccurrence> = importedSchedule?.let { schedule ->
         val courses = schedule.state.courses.associateBy { it.id }
+        val importedPalette = courses.values
+            .sortedBy { it.id }
+            .mapIndexed { index, course -> course.id to (index % CoursePalette.size) }
+            .toMap()
         OccurrenceExpander.expand(schedule.semester, schedule.state)
             .filter { it.week == week }
             .mapNotNull { occurrence ->
@@ -147,7 +159,7 @@ class DemoScheduleState {
                 val layoutEnd = occurrence.periodEnd.toLayoutPeriod()
                 DemoOccurrence(
                     course = course,
-                    paletteIndex = (course.color ?: course.id.hashCode()).and(Int.MAX_VALUE) % CoursePalette.size,
+                    paletteIndex = importedPalette[course.id] ?: 0,
                     weekday = occurrence.weekday,
                     periodStart = occurrence.periodStart,
                     periodEnd = occurrence.periodEnd,
@@ -166,6 +178,7 @@ class DemoScheduleState {
 
     fun loadImported(schedule: ImportedSchedule) {
         importedSchedule = schedule
+        selectedDay = todayWeekday
         pending.clear()
         applied.clear()
         ignored.clear()

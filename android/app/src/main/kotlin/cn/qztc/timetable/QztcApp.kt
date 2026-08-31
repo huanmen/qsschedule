@@ -14,8 +14,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,7 +86,6 @@ import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
 import cn.qztc.timetable.core.ui.glass.LocalGlassSettings
 import cn.qztc.timetable.core.ui.motion.MotionSpec
-import cn.qztc.timetable.core.ui.motion.pressable
 import cn.qztc.timetable.core.ui.theme.QztcThemeMode
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcTheme
@@ -99,6 +96,7 @@ import cn.qztc.timetable.feature.settings.MineUiState
 import cn.qztc.timetable.feature.settings.CourseColorSettingsScreen
 import cn.qztc.timetable.feature.settings.PersonalizationScreen
 import cn.qztc.timetable.feature.settings.SemesterScheduleSettingsScreen
+import cn.qztc.timetable.feature.settings.PrivacyAboutScreen
 import cn.qztc.timetable.feature.timetable.DemoScheduleState
 import cn.qztc.timetable.feature.timetable.CourseEditDraft
 import cn.qztc.timetable.feature.timetable.DemoOccurrence
@@ -107,6 +105,7 @@ import cn.qztc.timetable.feature.timetable.ChangeCenterScreen
 import cn.qztc.timetable.feature.timetable.SyncCenterScreen
 import cn.qztc.timetable.feature.timetable.TodayScreen
 import cn.qztc.timetable.feature.timetable.WeekScreen
+import cn.qztc.timetable.feature.timetable.DayScheduleScreen
 import cn.qztc.timetable.qnu.QnuAccountSettingsScreen
 import cn.qztc.timetable.qnu.QnuCredentialStore
 import cn.qztc.timetable.qnu.QnuImportScreen
@@ -174,6 +173,8 @@ fun QztcApp() {
         var changeSets by remember { mutableStateOf<List<ChangeSetRecord>>(emptyList()) }
         var syncRuns by remember { mutableStateOf<List<SyncRunEntity>>(emptyList()) }
         var snapshots by remember { mutableStateOf<List<SnapshotRecord>>(emptyList()) }
+        var dayDetailWeek by rememberSaveable { mutableIntStateOf(1) }
+        var dayDetailDay by rememberSaveable { mutableIntStateOf(1) }
         val savedCredentials = remember(credentialStore, credentialRevision) { credentialStore.load() }
         val backgroundImageStore = remember(context) { BackgroundImageStore(context) }
         val snapshotStore = remember(context) { SnapshotStore(context) }
@@ -387,10 +388,9 @@ fun QztcApp() {
                 bottomBar = {
                     if (!showingSecondaryPage) {
                         GlassDock(destination) { dest ->
-                            pauseVisualEffects()
                             transientParentDestination = null
                             if (dest == TopDestination.Today) {
-                                demoScheduleState.selectedDay = demoScheduleState.scenario.weekday
+                                demoScheduleState.selectedDay = demoScheduleState.todayWeekday
                             }
                             if (dest == TopDestination.Week) {
                                 weekResetRequest += 1
@@ -413,19 +413,29 @@ fun QztcApp() {
                             secondary = if (showingSecondaryPage) secondaryPage else SecondaryPage.NONE,
                         ),
                         transitionSpec = {
-                            (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 28 }) togetherWith
-                                (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 28 })
+                            fadeIn(tween(120)) togetherWith fadeOut(tween(80))
                         },
                         label = "page-content-transition",
                         modifier = Modifier.fillMaxSize(),
                     ) { page ->
-                    if (page.secondary != SecondaryPage.NONE) {
-                        when (page.secondary) {
+                        if (page.secondary != SecondaryPage.NONE) {
+                            when (page.secondary) {
                             SecondaryPage.COURSE_COLORS -> CourseColorSettingsScreen(
                                 presetColors = preferences.coursePresetColors,
                                 onColorsChange = { values ->
                                     scope.launch { preferencesStore.setCoursePresetColors(values) }
                                 },
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                            )
+
+                            SecondaryPage.DAY_DETAIL -> DayScheduleScreen(
+                                scheduleState = demoScheduleState,
+                                week = dayDetailWeek,
+                                day = dayDetailDay,
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                            )
+
+                            SecondaryPage.PRIVACY_ABOUT -> PrivacyAboutScreen(
                                 onBack = { secondaryPage = SecondaryPage.NONE },
                             )
 
@@ -493,7 +503,7 @@ fun QztcApp() {
                                                     importedSemesters = timetableRepository.semestersWithinImportWindow()
                                                     refreshSchedule(updatedSemester.id)
                                                     secondaryPage = SecondaryPage.NONE
-                                                    snackbarHostState.showSnackbar("学期与作息已保存")
+                                                    snackbarHostState.showSnackbar("开学日期已保存")
                                                 }.onFailure { error ->
                                                     snackbarHostState.showSnackbar(error.message ?: "学期与作息保存失败")
                                                 }
@@ -570,6 +580,7 @@ fun QztcApp() {
 
                             SecondaryPage.SNAPSHOTS -> SnapshotGalleryScreen(
                                 records = snapshots,
+                                syncRuns = syncRuns,
                                 onBack = { secondaryPage = SecondaryPage.NONE },
                                 onShare = { record -> snapshotStore.share(record) },
                                 onSave = { record ->
@@ -696,9 +707,9 @@ fun QztcApp() {
                             )
 
                             SecondaryPage.NONE -> Unit
-                        }
-                    } else {
-                        when (page.destination) {
+                            }
+                        } else {
+                            when (page.destination) {
                             TopDestination.Today -> TodayScreen(
                                 scheduleState = demoScheduleState,
                                 coursePresetColors = preferences.coursePresetColors,
@@ -713,12 +724,6 @@ fun QztcApp() {
                                     scope.launch {
                                         refreshSyncState()
                                         secondaryPage = SecondaryPage.SYNC_CENTER
-                                    }
-                                },
-                                onOpenChanges = {
-                                    scope.launch {
-                                        refreshSyncState()
-                                        secondaryPage = SecondaryPage.CHANGE_CENTER
                                     }
                                 },
                             )
@@ -736,10 +741,16 @@ fun QztcApp() {
                                 resetToCurrentWeekRequest = weekResetRequest,
                                 weekendDisplayMode = preferences.weekendDisplayMode,
                                 onVisualTransition = pauseVisualEffects,
-                                onOpenDay = { day ->
-                                    demoScheduleState.selectedDay = day
-                                    transientParentDestination = TopDestination.Week
-                                    current = TopDestination.Today
+                                onOpenDay = { selectedWeek, day ->
+                                    if (selectedWeek == demoScheduleState.currentWeek && day == demoScheduleState.todayWeekday) {
+                                        demoScheduleState.selectedDay = day
+                                        transientParentDestination = TopDestination.Week
+                                        current = TopDestination.Today
+                                    } else {
+                                        dayDetailWeek = selectedWeek
+                                        dayDetailDay = day
+                                        secondaryPage = SecondaryPage.DAY_DETAIL
+                                    }
                                 },
                             )
                             TopDestination.Mine -> MineScreen(
@@ -819,7 +830,7 @@ fun QztcApp() {
                                 },
                                 onEduAccountClick = { secondaryPage = SecondaryPage.QNU_ACCOUNT },
                                 onEduImportClick = { secondaryPage = SecondaryPage.QNU_IMPORT },
-                                onScheduleSettingsClick = {
+                                onStartDateClick = {
                                     if (activeSemester != null && activePeriodScheme != null) {
                                         secondaryPage = SecondaryPage.SEMESTER_SCHEDULE
                                     } else {
@@ -841,17 +852,16 @@ fun QztcApp() {
                                         }
                                     }
                                 },
-                                onPlaceholderClick = { label ->
-                                    if (label == "数据与快照") {
-                                        refreshSnapshots()
-                                        secondaryPage = SecondaryPage.SNAPSHOTS
-                                    } else {
-                                        scope.launch { snackbarHostState.showSnackbar("${label}将在后续任务接入") }
-                                    }
+                                onDataClick = {
+                                    refreshSnapshots()
+                                    secondaryPage = SecondaryPage.SNAPSHOTS
+                                },
+                                onPrivacyAboutClick = {
+                                    secondaryPage = SecondaryPage.PRIVACY_ABOUT
                                 },
                             )
+                            }
                         }
-                    }
                     }
                 }
             }
@@ -863,6 +873,8 @@ fun QztcApp() {
 private enum class SecondaryPage {
     NONE,
     COURSE_COLORS,
+    DAY_DETAIL,
+    PRIVACY_ABOUT,
     PERSONALIZATION,
     BACKGROUND_CROP,
     CHANGE_CENTER,
@@ -899,13 +911,13 @@ private fun GlassDock(selected: TopDestination, onSelect: (TopDestination) -> Un
         role = GlassRole.FUNCTIONAL,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp).navigationBarsPadding().fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        pressGlint = true,
+        pressGlint = false,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(62.dp)) {
             val itemWidth = maxWidth / TopDestination.entries.size
             val selectedPosition by animateFloatAsState(
                 targetValue = selected.ordinal.toFloat(),
-                animationSpec = tween(190, easing = MotionSpec.DockPill),
+                animationSpec = tween(120, easing = MotionSpec.DockPill),
                 label = "dock-pill",
             )
             Box(
