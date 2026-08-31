@@ -17,6 +17,8 @@ import cn.qztc.timetable.core.domain.model.WeekRule
 import cn.qztc.timetable.core.domain.schedule.OccurrenceExpander
 import cn.qztc.timetable.core.domain.schedule.TimetableState
 import cn.qztc.timetable.core.ui.theme.CoursePalette
+import cn.qztc.timetable.core.ui.theme.CourseColor
+import androidx.compose.ui.graphics.Color
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -40,6 +42,22 @@ data class DemoOccurrence(
     val weeks: List<Int> = emptyList(),
 ) {
     val id: String = "${course.id}-$weekday-$periodStart"
+}
+
+/** 预设色仍以索引保存；超出预设范围的值按 ARGB 自定义色处理。 */
+internal fun DemoOccurrence.visualColor(dark: Boolean): CourseColor {
+    val stored = course.color
+    if (stored == null || stored in CoursePalette.indices) return CoursePalette[paletteIndex]
+    val custom = Color(stored)
+    val luminance = custom.red * .2126f + custom.green * .7152f + custom.blue * .0722f
+    val text = if (luminance > .58f) Color(0xFF17352F) else Color.White
+    return CourseColor(
+        bar = custom,
+        lightBg = custom.copy(alpha = .24f),
+        lightTx = text,
+        darkBg = custom.copy(alpha = .48f),
+        darkTx = text,
+    )
 }
 
 /**

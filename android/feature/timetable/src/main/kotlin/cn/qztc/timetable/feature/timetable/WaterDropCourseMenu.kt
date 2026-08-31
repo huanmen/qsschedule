@@ -58,6 +58,7 @@ internal fun WaterDropCourseMenu(
     onNavigate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalQztcColors.current
     val settings = LocalGlassSettings.current
     val animateLiquid = !settings.reduceMotion && settings.effectiveQuality != GlassQuality.SOLID_SURFACE
     val progress = remember(occurrence.id) { Animatable(0f) }
@@ -87,7 +88,7 @@ internal fun WaterDropCourseMenu(
     }
 
     if (height > 0.dp) {
-        val liquid = CoursePalette[occurrence.paletteIndex].bar
+        val liquid = occurrence.visualColor(colors.isDark).bar
         // These phase boundaries mirror the prototype: the menu begins to show as
         // the drop spreads, then its actions settle in a short stagger.
         val reveal = phase(progress.value, .54f, .80f)

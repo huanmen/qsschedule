@@ -543,7 +543,7 @@ private fun MergedCourseCell(
 ) {
     if (occurrence.weekday !in visibleDays) return
     val colors = LocalQztcColors.current
-    val palette = CoursePalette[occurrence.paletteIndex]
+    val palette = occurrence.visualColor(colors.isDark)
     val y = when (occurrence.weekGridSegment()) {
         WeekGridSegment.MORNING -> (periodHeight + gridGap) * (occurrence.periodStart - 1)
         WeekGridSegment.NOON -> (periodHeight + gridGap) * 4 + gridGap +

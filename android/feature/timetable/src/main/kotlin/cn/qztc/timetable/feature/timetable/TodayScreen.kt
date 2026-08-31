@@ -400,7 +400,7 @@ private fun FocusCard(
                 else -> ""
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 150.dp)) {
-                Box(Modifier.padding(vertical = QztcSpacing.lg).width(4.dp).fillMaxHeight().background(CoursePalette[focus.paletteIndex].bar))
+                Box(Modifier.padding(vertical = QztcSpacing.lg).width(4.dp).fillMaxHeight().background(focus.visualColor(colors.isDark).bar))
                 Column(Modifier.padding(QztcSpacing.xl).weight(1f), verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, style = QztcTypography.compact, color = colors.accent)
@@ -446,7 +446,7 @@ private fun DayProgress(
                 val pEnd = periodFor(occurrence.periodEnd).endTime.toMinutes()
                 val x1 = ((pStart - start) / total).coerceIn(0f, 1f) * size.width
                 val x2 = ((pEnd - start) / total).coerceIn(0f, 1f) * size.width
-                drawLine(CoursePalette[occurrence.paletteIndex].bar.copy(alpha = if (occurrence.cancelled) .25f else .85f), Offset(x1, size.height / 2), Offset(x2, size.height / 2), 5.dp.toPx(), StrokeCap.Round)
+                drawLine(occurrence.visualColor(colors.isDark).bar.copy(alpha = if (occurrence.cancelled) .25f else .85f), Offset(x1, size.height / 2), Offset(x2, size.height / 2), 5.dp.toPx(), StrokeCap.Round)
             }
             val nowX = ((now.toMinutes() - start) / total).coerceIn(0f, 1f) * size.width
             drawCircle(colors.accent, 5.5.dp.toPx(), Offset(nowX, size.height / 2))
@@ -467,7 +467,7 @@ private fun CourseRow(
 ) {
     val colors = LocalQztcColors.current
     val settings = LocalGlassSettings.current
-    val palette = CoursePalette[occurrence.paletteIndex]
+    val palette = occurrence.visualColor(colors.isDark)
     var rowSize by remember(occurrence.id) { mutableStateOf(IntSize.Zero) }
     val edgeRotation = remember(occurrence.id) { Animatable(0f) }
     LaunchedEffect(selected, settings.reduceMotion, settings.effectiveQuality) {
@@ -607,7 +607,7 @@ internal fun CourseDetailPage(
     onBack: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
-    val palette = CoursePalette[occurrence.paletteIndex]
+    val palette = occurrence.visualColor(colors.isDark)
     var editing by remember(occurrence.id) { mutableStateOf(false) }
     if (editing) {
         CourseEditPage(
@@ -677,8 +677,20 @@ private fun CourseEditPage(
     var periodStart by remember(occurrence.id) { mutableStateOf(occurrence.periodStart) }
     var periodEnd by remember(occurrence.id) { mutableStateOf(occurrence.periodEnd) }
     var selectedWeeks by remember(occurrence.id, totalWeeks) { mutableStateOf(initialWeeks) }
-    var colorIndex by remember(occurrence.id, paletteCount) {
-        mutableStateOf((occurrence.course.color ?: occurrence.paletteIndex).coerceIn(0, paletteCount - 1))
+    val initialColorValue = remember(occurrence.id, paletteCount) {
+        occurrence.course.color ?: occurrence.paletteIndex
+    }
+    var colorValue by remember(occurrence.id, paletteCount) {
+        mutableStateOf(initialColorValue)
+    }
+    var colorHex by remember(occurrence.id, paletteCount) {
+        mutableStateOf(
+            if (initialColorValue in CoursePalette.indices) {
+                argbHex(CoursePalette[initialColorValue].bar.toArgb())
+            } else {
+                argbHex(initialColorValue)
+            },
+        )
     }
     var startMenuOpen by remember { mutableStateOf(false) }
     var endMenuOpen by remember { mutableStateOf(false) }
@@ -695,7 +707,7 @@ private fun CourseEditPage(
                 periodStart = periodStart,
                 periodEnd = periodEnd.coerceAtLeast(periodStart),
                 weeks = selectedWeeks.sorted(),
-                color = colorIndex.coerceIn(0, paletteCount - 1),
+                color = colorValue,
             ),
         )
     }
@@ -798,6 +810,36 @@ private fun CourseEditPage(
                     }
                 }
                 Text("颜色", style = QztcTypography.meta, color = colors.mut)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(if (colorValue in CoursePalette.indices) CoursePalette[colorValue].bar else Color(colorValue)),
+                    )
+                    Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                        Text("当前颜色", style = QztcTypography.compact, color = colors.ink)
+                        Text(argbHex(if (colorValue in CoursePalette.indices) CoursePalette[colorValue].bar.toArgb() else colorValue), style = QztcTypography.meta, color = colors.mut)
+                    }
+                    BasicTextField(
+                        value = colorHex,
+                        onValueChange = { value ->
+                            colorHex = value.take(9)
+                            parseArgbHex(value)?.let { colorValue = it }
+                        },
+                        modifier = Modifier
+                            .width(132.dp)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.solid.copy(alpha = .82f))
+                            .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 11.dp),
+                        singleLine = true,
+                        textStyle = QztcTypography.compact.copy(color = colors.ink),
+                        cursorBrush = SolidColor(colors.accent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    )
+                }
                 CoursePalette.indices.toList().chunked(6).forEach { rowColors ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         rowColors.forEach { index ->
@@ -808,11 +850,14 @@ private fun CourseEditPage(
                                     .clip(CircleShape)
                                     .background(CoursePalette[index].bg(colors.isDark))
                                     .border(
-                                        width = if (colorIndex == index) 2.dp else 0.dp,
-                                        color = if (colorIndex == index) colors.accent else Color.Transparent,
+                                        width = if (colorValue == index) 2.dp else 0.dp,
+                                        color = if (colorValue == index) colors.accent else Color.Transparent,
                                         shape = CircleShape,
                                     )
-                                    .clickable { colorIndex = index },
+                                    .clickable {
+                                        colorValue = index
+                                        colorHex = argbHex(CoursePalette[index].bar.toArgb())
+                                    },
                             )
                         }
                     }
@@ -870,6 +915,21 @@ private fun EditCourseField(label: String, value: String, onValueChange: (String
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
         )
     }
+}
+
+private fun argbHex(value: Int): String {
+    val hex = value.toUInt().toString(16).padStart(8, '0').uppercase()
+    return if (hex.startsWith("FF")) "#${hex.substring(2)}" else "#$hex"
+}
+
+private fun parseArgbHex(value: String): Int? {
+    val normalized = value.trim().removePrefix("#")
+    val argb = when (normalized.length) {
+        6 -> "FF$normalized"
+        8 -> normalized
+        else -> return null
+    }
+    return argb.toLongOrNull(16)?.toInt()
 }
 
 @Composable
