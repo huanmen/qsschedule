@@ -69,6 +69,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.json.JSONTokener
 import org.json.JSONObject
 import java.time.LocalDate
@@ -88,6 +91,7 @@ fun QnuImportScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val colors = LocalQztcColors.current
     val scope = rememberCoroutineScope()
     val capture = remember { QnuWebSessionCapture() }
@@ -105,6 +109,17 @@ fun QnuImportScreen(
     var pendingSemester by remember { mutableStateOf<QnuSchoolSemester?>(null) }
     var showSemesterPicker by remember { mutableStateOf(false) }
     var semesterPickerOffered by remember { mutableStateOf(false) }
+    var vpnLaunchAttempted by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner, vpnLaunchAttempted) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && vpnLaunchAttempted) {
+                webView?.reload()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -343,7 +358,16 @@ fun QnuImportScreen(
                             }
 
                             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                                if (request.isForMainFrame) status = "教务页面加载失败，请检查网络或学校 VPN"
+                                if (request.isForMainFrame) {
+                                    status = if (EasyConnectBridge.isInstalled(context)) {
+                                        "未连接学校内网，已打开 EasyConnect，请点击连接后返回"
+                                    } else {
+                                        "教务页面加载失败，请安装或打开学校 VPN"
+                                    }
+                                    if (!vpnLaunchAttempted && EasyConnectBridge.open(context)) {
+                                        vpnLaunchAttempted = true
+                                    }
+                                }
                             }
 
                             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {

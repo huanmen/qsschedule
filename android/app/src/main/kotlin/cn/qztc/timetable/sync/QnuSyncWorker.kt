@@ -57,7 +57,15 @@ class QnuSyncWorker(
                     Result.success()
                 }
                 is QnuAcquisitionResult.Failed -> when (result.reason) {
-                    QnuAcquisitionFailure.FETCH_FAILED -> Result.retry()
+                    QnuAcquisitionFailure.FETCH_FAILED -> {
+                        if (result.fetchFailure == cn.qztc.timetable.integration.qnu.android.QnuFetchFailure.NETWORK) {
+                            QztcNotifications.notifySchoolVpnRequired(
+                                applicationContext,
+                                "school-vpn-required".hashCode(),
+                            )
+                        }
+                        Result.retry()
+                    }
                     QnuAcquisitionFailure.INVALID_PAGE,
                     QnuAcquisitionFailure.EMPTY_TIMETABLE -> Result.success()
                 }
