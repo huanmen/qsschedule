@@ -557,14 +557,14 @@ private fun CourseBlock(
     ) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 5.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 Text(
                     occurrence.course.name,
                     style = QztcTypography.compact.copy(textDecoration = if (occurrence.cancelled) TextDecoration.LineThrough else null),
                     color = palette.tx(colors.isDark),
-                    maxLines = if (periodCount == 1) 2 else 3,
+                    maxLines = if (periodCount == 1) 1 else 3,
                     overflow = TextOverflow.Clip,
                     modifier = Modifier.weight(1f),
                 )
@@ -583,7 +583,7 @@ private fun CourseBlock(
                         occurrence.teacher,
                         style = QztcTypography.compact,
                         color = palette.tx(colors.isDark).copy(alpha = .84f),
-                        maxLines = 2,
+                        maxLines = if (periodCount == 1) 1 else 2,
                         overflow = TextOverflow.Clip,
                     )
                 }
@@ -591,7 +591,7 @@ private fun CourseBlock(
                     occurrence.room,
                     style = QztcTypography.compact,
                     color = palette.tx(colors.isDark).copy(alpha = .72f),
-                    maxLines = 2,
+                    maxLines = if (periodCount == 1) 1 else 2,
                     overflow = TextOverflow.Clip,
                 )
             }
