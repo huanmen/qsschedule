@@ -64,7 +64,7 @@ internal fun scheduleDateLabel(date: LocalDate): String =
     if (date.year == LocalDate.now().year) {
         "${date.monthValue}.${date.dayOfMonth}"
     } else {
-        "${date.year}.${date.monthValue}.${date.dayOfMonth}"
+        "${(date.year % 100).toString().padStart(2, '0')}.${date.monthValue}.${date.dayOfMonth}"
     }
 
 data class DemoOccurrence(
@@ -96,9 +96,9 @@ internal fun DemoOccurrence.visualColor(dark: Boolean): CourseColor {
     val text = if (luminance > .58f) Color(0xFF17352F) else Color.White
     return CourseColor(
         bar = custom,
-        lightBg = custom.copy(alpha = .24f),
+        lightBg = custom.copy(alpha = .88f),
         lightTx = text,
-        darkBg = custom.copy(alpha = .48f),
+        darkBg = custom.copy(alpha = .76f),
         darkTx = text,
     )
 }

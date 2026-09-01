@@ -80,7 +80,7 @@ fun SyncCenterScreen(
                             Text("发现 $pendingCount 项待确认变化，课表尚未改动。", style = QztcTypography.body, color = colors.warn)
                         }
                         Button(onClick = onOpenForegroundCheck, modifier = Modifier.fillMaxWidth()) {
-                            Text("立即在前台检查")
+                            Text("立即打开教务系统检查当前课表")
                         }
                         if (syncEnabled) {
                             Button(onClick = onRunBackgroundCheck, modifier = Modifier.fillMaxWidth()) {

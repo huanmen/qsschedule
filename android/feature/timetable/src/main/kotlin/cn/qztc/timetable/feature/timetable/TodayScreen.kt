@@ -127,6 +127,8 @@ data class CourseEditDraft(
 fun TodayScreen(
     scheduleState: DemoScheduleState,
     coursePresetColors: List<Int> = CoursePalette.indices.toList(),
+    amapWebKey: String = "",
+    amapSecurityJsCode: String = "",
     onOpenSync: () -> Unit = {},
     reminderMinutes: Int = 15,
     reminderOverrideFor: (String) -> Int? = { null },
@@ -181,6 +183,8 @@ fun TodayScreen(
         CourseDetailPage(
             occurrence = occurrence,
             presetColors = coursePresetColors,
+            amapWebKey = amapWebKey,
+            amapSecurityJsCode = amapSecurityJsCode,
             reminderLabel = occurrence.reminderLabel(reminderMinutes, reminderOverrideFor(occurrence.course.id)),
             totalWeeks = scheduleState.importedSchedule?.semester?.totalWeeks ?: 20,
             onSaveEdit = { draft -> onSaveCourseEdit(occurrence, draft) },
@@ -194,6 +198,8 @@ fun TodayScreen(
         BackHandler { offlineNavigationOccurrence = null }
         CampusRouteScreen(
             rawDestination = occurrence.room,
+            amapWebKey = amapWebKey,
+            amapSecurityJsCode = amapSecurityJsCode,
             onBack = { offlineNavigationOccurrence = null },
         )
         return
@@ -628,6 +634,8 @@ private fun CourseRow(
 internal fun CourseDetailPage(
     occurrence: DemoOccurrence,
     presetColors: List<Int> = CoursePalette.indices.toList(),
+    amapWebKey: String = "",
+    amapSecurityJsCode: String = "",
     reminderLabel: String = "跟随全局 · 提前 15 分钟",
     totalWeeks: Int = 20,
     onSaveEdit: (CourseEditDraft) -> Unit = {},
@@ -640,7 +648,12 @@ internal fun CourseDetailPage(
     var routing by remember(occurrence.id) { mutableStateOf(false) }
     if (routing) {
         BackHandler { routing = false }
-        CampusRouteScreen(rawDestination = occurrence.room, onBack = { routing = false })
+        CampusRouteScreen(
+            rawDestination = occurrence.room,
+            amapWebKey = amapWebKey,
+            amapSecurityJsCode = amapSecurityJsCode,
+            onBack = { routing = false },
+        )
         return
     }
     if (editing) {

@@ -25,6 +25,29 @@ class BackgroundImageStore(private val context: Context) {
         target.absolutePath
     }
 
+    suspend fun finalizeCandidate(path: String): String = withContext(Dispatchers.IO) {
+        val directory = File(context.filesDir, "backgrounds").apply { mkdirs() }
+        val source = File(path).canonicalFile
+        require(source.parentFile == directory.canonicalFile && source.name.startsWith("background-candidate-")) {
+            "背景图片来源无效"
+        }
+        val target = File(directory, "background-${System.currentTimeMillis()}-${System.nanoTime()}.image")
+        check(source.renameTo(target) || run {
+            source.copyTo(target, overwrite = false)
+            source.delete()
+        }) { "无法保存背景图片" }
+        target.absolutePath
+    }
+
+    fun listImportedImages(): List<String> {
+        val directory = File(context.filesDir, "backgrounds")
+        return directory.listFiles()
+            .orEmpty()
+            .filter { it.isFile && it.name.startsWith("background-") && !it.name.startsWith("background-candidate-") }
+            .sortedByDescending(File::lastModified)
+            .map(File::getAbsolutePath)
+    }
+
     fun discardCandidate(path: String?) {
         val file = path?.let(::File) ?: return
         val directory = File(context.filesDir, "backgrounds")

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +67,11 @@ import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcThemeMode
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 
+data class ImportedBackground(
+    val path: String,
+    val label: String,
+)
+
 data class MineUiState(
     val homePreference: HomePreference = HomePreference.TODAY,
     val themeMode: QztcThemeMode = QztcThemeMode.SYSTEM,
@@ -74,8 +80,7 @@ data class MineUiState(
     val reminderMinutes: Int = 15,
     val pendingChanges: Int = 0,
     val backgroundLabel: String = "内置场景",
-    val glassLabel: String = "功能 45% · 内容 50%",
-    val weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.FOLD_EMPTY,
+    val weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.HIDE_EMPTY,
     val eduAccountConfigured: Boolean = false,
     val activeSemesterId: String? = null,
     val activeSemesterLabel: String = "尚未导入",
@@ -212,7 +217,6 @@ fun MineScreen(
             SettingItem("深色模式", "系统、浅色或深色外观", Icons.Outlined.DarkMode, value = themeLabel, onClick = { themeSheetOpen = true }),
             SettingItem("课程颜色", "管理编辑课程时使用的预选颜色", Icons.Outlined.Palette, onClick = onCourseColorsClick),
             SettingItem("动态背景与玻璃", "调整页面外观与材质", Icons.Outlined.Palette, value = state.backgroundLabel, onClick = onPersonalizationClick),
-            SettingItem("玻璃透明度", "功能层与内容层的显示参数", Icons.Outlined.Tune, value = state.glassLabel, onClick = onPersonalizationClick),
         ),
         "数据" to listOf(
             SettingItem("数据与快照", "查看、分享或保存本地记录", Icons.Outlined.Storage, onClick = onDataClick),
@@ -432,14 +436,17 @@ fun PersonalizationScreen(
     onResetGlassParameters: () -> Unit,
     backgroundSource: BackgroundSource,
     backgroundMotion: BackgroundMotion,
-    hasCustomBackground: Boolean,
+    importedBackgrounds: List<ImportedBackground>,
+    selectedBackgroundPath: String?,
     onBackgroundSourceChange: (BackgroundSource) -> Unit,
     onBackgroundMotionChange: (BackgroundMotion) -> Unit,
+    onBackgroundImageSelect: (String) -> Unit,
     onChooseBackgroundImage: () -> Unit,
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
+    var backgroundSheetOpen by remember { mutableStateOf(false) }
     Column(
         modifier = modifier.fillMaxSize().background(colors.solid2),
     ) {
@@ -541,12 +548,11 @@ fun PersonalizationScreen(
                     selected = backgroundSource == BackgroundSource.SCENE && backgroundMotion != BackgroundMotion.OFF,
                 ) { onBackgroundSourceChange(BackgroundSource.SCENE) }
                 BackgroundChoiceRow(
-                    title = if (hasCustomBackground) "自定义图片" else "选择自定义图片",
+                    title = if (importedBackgrounds.isEmpty()) "导入背景图片" else "已导入图片",
                     selected = backgroundSource == BackgroundSource.IMAGE && backgroundMotion != BackgroundMotion.OFF,
                 ) {
-                    if (hasCustomBackground) onBackgroundSourceChange(BackgroundSource.IMAGE) else onChooseBackgroundImage()
+                    if (importedBackgrounds.isEmpty()) onChooseBackgroundImage() else backgroundSheetOpen = true
                 }
-                BackgroundChoiceRow(title = "选择新图片", selected = false, onClick = onChooseBackgroundImage)
                 BackgroundChoiceRow(
                     title = "关闭背景",
                     selected = backgroundMotion == BackgroundMotion.OFF,
@@ -573,6 +579,22 @@ fun PersonalizationScreen(
                 }
             }
         }
+    }
+
+    if (backgroundSheetOpen) {
+        BackgroundImageSheet(
+            images = importedBackgrounds,
+            selectedPath = selectedBackgroundPath,
+            onSelect = { path ->
+                backgroundSheetOpen = false
+                onBackgroundImageSelect(path)
+            },
+            onImport = {
+                backgroundSheetOpen = false
+                onChooseBackgroundImage()
+            },
+            onDismiss = { backgroundSheetOpen = false },
+        )
     }
 }
 
@@ -608,5 +630,41 @@ private fun BackgroundChoiceRow(title: String, selected: Boolean, onClick: () ->
     ) {
         RadioButton(selected = selected, onClick = onClick)
         Text(title, style = QztcTypography.body, color = colors.ink, modifier = Modifier.padding(start = QztcSpacing.md))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BackgroundImageSheet(
+    images: List<ImportedBackground>,
+    selectedPath: String?,
+    onSelect: (String) -> Unit,
+    onImport: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm),
+        ) {
+            Text("已导入图片", style = QztcTypography.pageTitle, color = colors.ink)
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(images, key = { it.path }) { image ->
+                    BackgroundChoiceRow(
+                        title = image.label,
+                        selected = image.path == selectedPath,
+                        onClick = { onSelect(image.path) },
+                    )
+                }
+            }
+            OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
+                Text("导入背景图片")
+            }
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }

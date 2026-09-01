@@ -159,4 +159,27 @@ class DemoTimetableRepositoryTest {
         val tokens = (0 until 32).map(::automaticCourseColorToken)
         assertEquals(tokens.size, tokens.toSet().size)
     }
+
+    @Test
+    fun `custom imported colors remain mostly opaque in both themes`() {
+        val occurrence = DemoOccurrence(
+            course = Course(
+                id = "custom-color",
+                semesterId = "semester",
+                sourceType = SourceType.MANUAL,
+                sourceKey = "custom-color",
+                name = "自定义颜色",
+                color = 0xFF3B82F6.toInt(),
+            ),
+            paletteIndex = 0,
+            weekday = 1,
+            periodStart = 1,
+            periodEnd = 1,
+            room = "教室",
+            teacher = "教师",
+        )
+
+        assertEquals(224f / 255f, occurrence.visualColor(dark = false).lightBg.alpha, .001f)
+        assertEquals(194f / 255f, occurrence.visualColor(dark = true).darkBg.alpha, .001f)
+    }
 }

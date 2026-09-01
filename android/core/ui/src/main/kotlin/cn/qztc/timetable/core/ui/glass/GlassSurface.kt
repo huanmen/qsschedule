@@ -93,7 +93,7 @@ fun GlassSurface(
     val alpha = if (role == GlassRole.FUNCTIONAL) settings.functionalAlpha else settings.contentAlpha
     val blur = if (role == GlassRole.FUNCTIONAL) settings.functionalBlur else settings.contentBlur
     val fallback = if (quality == GlassQuality.SOLID_SURFACE) colors.solid else base.copy(alpha = alpha.coerceIn(.12f, .92f))
-    val usesBackdrop = !effectsSuspended && role == GlassRole.FUNCTIONAL && quality != GlassQuality.SOLID_SURFACE && hazeState != null
+    val usesBackdrop = !effectsSuspended && quality != GlassQuality.SOLID_SURFACE && hazeState != null
     val hazeModifier = if (usesBackdrop) {
         Modifier.hazeEffect(
             state = hazeState,
@@ -124,7 +124,7 @@ fun GlassSurface(
     }
 
     val opticalModifier = Modifier.drawWithCache {
-        val fullOptics = !effectsSuspended && quality == GlassQuality.FULL_LENS && role == GlassRole.FUNCTIONAL
+        val fullOptics = !effectsSuspended && quality == GlassQuality.FULL_LENS
         val borderWidth = if (fullOptics) 1.4.dp.toPx() else 1.dp.toPx()
         val opticalCorner = (if (role == GlassRole.FUNCTIONAL) QztcCorners.functional else QztcCorners.content).toPx()
         val borderBrush = when (quality) {

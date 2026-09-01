@@ -9,8 +9,8 @@ import org.junit.Test
 
 class AppPreferencesTest {
     @Test
-    fun `weekend columns default to folded when empty`() {
-        assertEquals(WeekendDisplayMode.FOLD_EMPTY, AppPreferences().weekendDisplayMode)
+    fun `weekend columns default to hidden when empty`() {
+        assertEquals(WeekendDisplayMode.HIDE_EMPTY, AppPreferences().weekendDisplayMode)
     }
 
     @Test

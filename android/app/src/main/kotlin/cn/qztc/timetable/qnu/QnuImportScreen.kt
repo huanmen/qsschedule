@@ -173,9 +173,9 @@ fun QnuImportScreen(
         onDispose { job.cancel() }
     }
 
-    fun goBackWithinImport() {
-        if (webView?.canGoBack() == true) webView?.goBack() else onBack()
-    }
+    // The web page owns its own login history. App back should leave the import flow instead of
+    // replaying an earlier login page, especially when this screen was opened from Sync Center.
+    fun goBackWithinImport() = onBack()
 
     BackHandler(enabled = !importStarted, onBack = ::goBackWithinImport)
 

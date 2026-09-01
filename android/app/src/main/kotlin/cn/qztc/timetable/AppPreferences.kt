@@ -47,7 +47,7 @@ data class AppPreferences(
     val functionalBlur: Float = 13f,
     val contentAlpha: Float = .50f,
     val contentBlur: Float = 14f,
-    val weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.FOLD_EMPTY,
+    val weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.HIDE_EMPTY,
     /** Built-in palette indexes (0..7) or custom opaque ARGB colors. */
     val coursePresetColors: List<Int> = CoursePalette.indices.toList(),
 ) {
@@ -251,7 +251,7 @@ private fun String?.toGlassQuality(): GlassQuality = when (this) {
 private fun String?.toWeekendDisplayMode(): WeekendDisplayMode = when (this) {
     "show_all" -> WeekendDisplayMode.SHOW_ALL
     "hide_empty" -> WeekendDisplayMode.HIDE_EMPTY
-    else -> WeekendDisplayMode.FOLD_EMPTY
+    else -> WeekendDisplayMode.HIDE_EMPTY
 }
 
 private fun String?.toCoursePresetColors(): List<Int> =
