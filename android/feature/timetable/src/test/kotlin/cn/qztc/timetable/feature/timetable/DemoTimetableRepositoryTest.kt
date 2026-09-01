@@ -106,7 +106,7 @@ class DemoTimetableRepositoryTest {
             ),
         )
 
-        assertEquals(2, state.selectedDay)
+        assertEquals(LocalDate.now().dayOfWeek.value, state.selectedDay)
         val occurrence = state.occurrences(1).single()
         assertEquals(7, occurrence.periodStart)
         assertEquals(8, occurrence.periodEnd)

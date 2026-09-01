@@ -2,18 +2,18 @@
   "version": 1,
   "updatedAt": "2026-09-01T00:00:00.000Z",
   "places": [
-    {"id":"qnu-main-entrance","name":"东海校区大门","aliases":["校门","泉州师范学院","正门"],"category":"entrance","latitude":24.868266,"longitude":118.670557,"note":"东海校区主要入口","status":"published","source":"app-catalog"},
-    {"id":"qnu-east-gate","name":"东门","aliases":["东侧门"],"category":"entrance","latitude":24.867975,"longitude":118.671925,"note":"东侧出入口","status":"published","source":"app-catalog"},
-    {"id":"qnu-chaoyang","name":"朝阳楼","aliases":["朝阳","黄朝阳教学楼"],"category":"building","latitude":24.869275,"longitude":118.673275,"note":"教学楼；例如朝阳404可搜索朝阳楼后再看教室号","status":"published","source":"app-catalog"},
-    {"id":"qnu-baolong","name":"宝龙实验楼","aliases":["实验楼","实验楼A"],"category":"building","latitude":24.868476,"longitude":118.672386,"note":"实验教学区域","status":"published","source":"app-catalog"},
-    {"id":"qnu-wangaiyue","name":"王爱约实验楼","aliases":["王爱约楼"],"category":"building","latitude":24.869725,"longitude":118.672225,"note":"实验教学区域","status":"published","source":"app-catalog"},
-    {"id":"qnu-ligong","name":"理工学院","aliases":["慈山楼","慈山"],"category":"building","latitude":24.868325,"longitude":118.673125,"note":"理工学院教学区域","status":"published","source":"app-catalog"},
-    {"id":"qnu-zhongshan","name":"中山广场","aliases":["求是路","行知路"],"category":"landmark","latitude":24.865776,"longitude":118.668366,"note":"校内公共空间","status":"published","source":"app-catalog"},
-    {"id":"qnu-wenke","name":"文科楼","aliases":["文科楼A栋"],"category":"building","latitude":24.866375,"longitude":118.667425,"note":"文科教学区域","status":"published","source":"app-catalog"},
-    {"id":"qnu-rongmao","name":"荣茂楼","aliases":["荣茂","荣茂综合楼"],"category":"building","latitude":24.865217,"longitude":118.667999,"note":"教学与办公区域","status":"published","source":"app-catalog"},
-    {"id":"qnu-sports","name":"风雨操场","aliases":["操场","体育馆"],"category":"landmark","latitude":24.865675,"longitude":118.669647,"note":"体育活动区域","status":"published","source":"app-catalog"},
-    {"id":"qnu-education","name":"教育科学学院","aliases":["教育学院"],"category":"building","latitude":24.864333,"longitude":118.668194,"note":"学院教学区域","status":"published","source":"app-catalog"},
-    {"id":"qnu-north-junction","name":"明德路","aliases":["北侧路口"],"category":"landmark","latitude":24.869,"longitude":118.67255,"note":"校内道路节点","status":"published","source":"app-catalog"}
+    {"id":"qnu-main-entrance","name":"东海校区大门","aliases":["校门","泉州师范学院","正门"],"category":"entrance","latitude":24.8711932,"longitude":118.6660304,"note":"东海校区主要入口","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-east-gate","name":"东门","aliases":["东侧门"],"category":"entrance","latitude":24.8708996,"longitude":118.6673956,"note":"东侧出入口","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-chaoyang","name":"朝阳楼","aliases":["朝阳","黄朝阳教学楼"],"category":"building","latitude":24.8721969,"longitude":118.6687428,"note":"教学楼；例如朝阳404可搜索朝阳楼后再看教室号","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-baolong","name":"宝龙实验楼","aliases":["实验楼","实验楼A"],"category":"building","latitude":24.8713997,"longitude":118.6678557,"note":"实验教学区域","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-wangaiyue","name":"王爱约实验楼","aliases":["王爱约楼"],"category":"building","latitude":24.8726488,"longitude":118.6676949,"note":"实验教学区域","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-ligong","name":"理工学院","aliases":["慈山楼","慈山"],"category":"building","latitude":24.8712473,"longitude":118.6685932,"note":"理工学院教学区域","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-zhongshan","name":"中山广场","aliases":["求是路","行知路"],"category":"landmark","latitude":24.8687077,"longitude":118.6638441,"note":"校内公共空间","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-wenke","name":"文科楼","aliases":["文科楼A栋"],"category":"building","latitude":24.8693083,"longitude":118.6629049,"note":"文科教学区域","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-rongmao","name":"荣茂楼","aliases":["荣茂","荣茂综合楼"],"category":"building","latitude":24.8681494,"longitude":118.6634778,"note":"教学与办公区域","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-sports","name":"风雨操场","aliases":["操场","体育馆"],"category":"landmark","latitude":24.8686042,"longitude":118.6651225,"note":"体育活动区域","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-education","name":"教育科学学院","aliases":["教育学院"],"category":"building","latitude":24.8672652,"longitude":118.6636725,"note":"学院教学区域","status":"published","source":"app-catalog","coordinateSystem":"WGS84"},
+    {"id":"qnu-north-junction","name":"明德路","aliases":["北侧路口"],"category":"landmark","latitude":24.8719233,"longitude":118.6680193,"note":"校内道路节点","status":"published","source":"app-catalog","coordinateSystem":"WGS84"}
   ],
   "aliasSuggestions": []
 }

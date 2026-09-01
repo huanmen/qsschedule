@@ -9,7 +9,7 @@ const DATA_PATH = path.join(ROOT, "data", "places.json");
 const PORT = Number(process.env.PORT || 19120);
 const ADMIN_TOKEN = String(process.env.MAP_ADMIN_TOKEN || "");
 const CATEGORIES = new Set(["building", "service", "entrance", "landmark", "other"]);
-const MAP_BOUNDS = { minLatitude: 24.862, minLongitude: 118.66, maxLatitude: 24.878, maxLongitude: 118.678 };
+const MAP_BOUNDS = { minLatitude: 24.8648803, minLongitude: 118.6599167, maxLatitude: 24.8775869, maxLongitude: 118.6725089 };
 const submissions = new Map();
 
 const now = () => new Date().toISOString();
@@ -69,7 +69,7 @@ function coordinates(value) {
   const latitude = Number(value?.latitude);
   const longitude = Number(value?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  if (latitude < MAP_BOUNDS.minLatitude - .01 || latitude > MAP_BOUNDS.maxLatitude + .01 || longitude < MAP_BOUNDS.minLongitude - .01 || longitude > MAP_BOUNDS.maxLongitude + .01) return null;
+  if (latitude < MAP_BOUNDS.minLatitude || latitude > MAP_BOUNDS.maxLatitude || longitude < MAP_BOUNDS.minLongitude || longitude > MAP_BOUNDS.maxLongitude) return null;
   return { latitude: Number(latitude.toFixed(7)), longitude: Number(longitude.toFixed(7)) };
 }
 
@@ -87,7 +87,7 @@ function publicDatabase(database) {
 
 function exportPackage(database, includePending) {
   const places = includePending ? database.places : database.places.filter((place) => place.status === "published");
-  return { formatVersion: 1, source: "QNU community map", attribution: "© OpenStreetMap contributors · ODbL 1.0", bounds: MAP_BOUNDS, exportedAt: now(), places };
+  return { formatVersion: 1, source: "QNU community map", coordinateSystem: "WGS84", attribution: "© OpenStreetMap contributors · ODbL 1.0", bounds: MAP_BOUNDS, exportedAt: now(), places };
 }
 
 async function handleApi(request, response, url) {
@@ -101,7 +101,7 @@ async function handleApi(request, response, url) {
     let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
     const name = text(body.name, 80); const position = coordinates(body); const values = aliases(body.aliases); const category = CATEGORIES.has(body.category) ? body.category : "other";
     if (!name || !position) { fail(response, 400, "请提供地点名称和地图范围内的坐标"); return true; }
-    const place = { id: `community-${randomUUID()}`, name, aliases: values, category, ...position, note: text(body.note, 160), status: "pending", source: "community", createdAt: now() };
+    const place = { id: `community-${randomUUID()}`, name, aliases: values, category, ...position, note: text(body.note, 160), status: "pending", source: "community", coordinateSystem: "WGS84", createdAt: now() };
     database.places.push(place); await writeDatabase(database); send(response, 201, { place }); return true;
   }
   if (segments[0] !== "api") return false;

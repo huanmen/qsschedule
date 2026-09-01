@@ -73,4 +73,19 @@ class CampusMapDataTest {
         assertTrue(route!!.points.size >= 2)
         assertTrue(route.distanceMeters > 0)
     }
+
+    @Test
+    fun `official campus points use the WGS84 map coordinate system`() {
+        val dataset = CampusMapRepository.parse(
+            File("src/main/assets/campus/campus-map.json").readText(),
+        )
+        val entrance = CampusRouteGraph.point("main-entrance").coordinate
+
+        assertEquals(24.8711932, entrance.latitude, 0.0000001)
+        assertEquals(118.6660304, entrance.longitude, 0.0000001)
+        CampusRouteGraph.points.forEach { point ->
+            assertTrue(point.coordinate.latitude in dataset.bounds.minLatitude..dataset.bounds.maxLatitude)
+            assertTrue(point.coordinate.longitude in dataset.bounds.minLongitude..dataset.bounds.maxLongitude)
+        }
+    }
 }
