@@ -774,8 +774,6 @@ fun QztcApp() {
                             TopDestination.Today -> TodayScreen(
                                 scheduleState = demoScheduleState,
                                 coursePresetColors = preferences.coursePresetColors,
-                                amapWebKey = BuildConfig.AMAP_WEB_KEY,
-                                amapSecurityJsCode = BuildConfig.AMAP_SECURITY_JS_CODE,
                                 onSaveCourseEdit = saveCourseEdit,
                                 onDeleteCourse = deleteCourse,
                                 reminderMinutes = preferences.reminderMinutes,
@@ -793,8 +791,6 @@ fun QztcApp() {
                             TopDestination.Week -> WeekScreen(
                                 scheduleState = demoScheduleState,
                                 coursePresetColors = preferences.coursePresetColors,
-                                amapWebKey = BuildConfig.AMAP_WEB_KEY,
-                                amapSecurityJsCode = BuildConfig.AMAP_SECURITY_JS_CODE,
                                 onSaveCourseEdit = saveCourseEdit,
                                 onDeleteCourse = deleteCourse,
                                 onOpenSync = {

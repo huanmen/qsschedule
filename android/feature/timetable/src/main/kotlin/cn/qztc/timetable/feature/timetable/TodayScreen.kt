@@ -80,7 +80,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
@@ -127,8 +126,6 @@ data class CourseEditDraft(
 fun TodayScreen(
     scheduleState: DemoScheduleState,
     coursePresetColors: List<Int> = CoursePalette.indices.toList(),
-    amapWebKey: String = "",
-    amapSecurityJsCode: String = "",
     onOpenSync: () -> Unit = {},
     reminderMinutes: Int = 15,
     reminderOverrideFor: (String) -> Int? = { null },
@@ -183,8 +180,6 @@ fun TodayScreen(
         CourseDetailPage(
             occurrence = occurrence,
             presetColors = coursePresetColors,
-            amapWebKey = amapWebKey,
-            amapSecurityJsCode = amapSecurityJsCode,
             reminderLabel = occurrence.reminderLabel(reminderMinutes, reminderOverrideFor(occurrence.course.id)),
             totalWeeks = scheduleState.importedSchedule?.semester?.totalWeeks ?: 20,
             onSaveEdit = { draft -> onSaveCourseEdit(occurrence, draft) },
@@ -198,8 +193,6 @@ fun TodayScreen(
         BackHandler { offlineNavigationOccurrence = null }
         CampusRouteScreen(
             rawDestination = occurrence.room,
-            amapWebKey = amapWebKey,
-            amapSecurityJsCode = amapSecurityJsCode,
             onBack = { offlineNavigationOccurrence = null },
         )
         return
@@ -634,8 +627,6 @@ private fun CourseRow(
 internal fun CourseDetailPage(
     occurrence: DemoOccurrence,
     presetColors: List<Int> = CoursePalette.indices.toList(),
-    amapWebKey: String = "",
-    amapSecurityJsCode: String = "",
     reminderLabel: String = "跟随全局 · 提前 15 分钟",
     totalWeeks: Int = 20,
     onSaveEdit: (CourseEditDraft) -> Unit = {},
@@ -650,8 +641,6 @@ internal fun CourseDetailPage(
         BackHandler { routing = false }
         CampusRouteScreen(
             rawDestination = occurrence.room,
-            amapWebKey = amapWebKey,
-            amapSecurityJsCode = amapSecurityJsCode,
             onBack = { routing = false },
         )
         return
@@ -1069,19 +1058,12 @@ private fun CourseNavigationSheet(
     onOfflineMap: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val normalizedRoom = CampusPlaceResolver.normalize(occurrence.room)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
             Text("前往 $normalizedRoom", style = QztcTypography.pageTitle, modifier = Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.md))
             ActionRow(Icons.Outlined.NearMe, "校内离线路线", "内置校园路网", onOfflineMap)
-            ActionRow(Icons.Outlined.LocationOn, "打开地图导航", "校内地点") {
-                CampusPlaceResolver.routeIntent(context, occurrence.room)?.let { intent ->
-                    runCatching { context.startActivity(intent) }
-                }
-                onDismiss()
-            }
             ActionRow(Icons.Outlined.ContentCopy, "复制教室名称", occurrence.room) {
                 clipboard.setText(AnnotatedString(occurrence.room))
                 onDismiss()

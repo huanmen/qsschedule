@@ -2,7 +2,9 @@ package cn.qztc.timetable.feature.timetable
 
 import kotlin.math.cos
 import kotlin.math.sqrt
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class CampusCoordinate(val latitude: Double, val longitude: Double)
 
 data class CampusPoint(

@@ -119,8 +119,6 @@ fun WeekScreen(
     scheduleState: DemoScheduleState,
     onOpenDay: (Int, Int) -> Unit,
     coursePresetColors: List<Int> = CoursePalette.indices.toList(),
-    amapWebKey: String = "",
-    amapSecurityJsCode: String = "",
     onOpenSync: () -> Unit = {},
     onSaveCourseEdit: (DemoOccurrence, CourseEditDraft) -> Unit = { _, _ -> },
     onDeleteCourse: (DemoOccurrence) -> Unit = {},
@@ -162,8 +160,6 @@ fun WeekScreen(
         CourseDetailPage(
             occurrence = occurrence,
             presetColors = coursePresetColors,
-            amapWebKey = amapWebKey,
-            amapSecurityJsCode = amapSecurityJsCode,
             totalWeeks = scheduleState.importedSchedule?.semester?.totalWeeks ?: 20,
             onSaveEdit = { draft -> onSaveCourseEdit(occurrence, draft) },
             onDelete = { onDeleteCourse(occurrence) },

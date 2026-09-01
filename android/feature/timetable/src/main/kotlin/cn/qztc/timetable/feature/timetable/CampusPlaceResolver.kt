@@ -1,9 +1,5 @@
 package cn.qztc.timetable.feature.timetable
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-
 /**
  * Converts the abbreviations used by the academic system into stable campus names.
  * The resolver deliberately keeps the campus data local and does not contain map keys.
@@ -39,18 +35,4 @@ object CampusPlaceResolver {
 
     fun searchQuery(raw: String): String = "泉州师范学院 ${buildingName(raw)}"
 
-    fun routeIntent(context: Context, raw: String): Intent? {
-        val destination = normalize(raw)
-        if (destination.isBlank()) return null
-        val amap = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse(
-                "amapuri://route/plan/?sourceApplication=qsschedule" +
-                    "&dname=${Uri.encode(searchQuery(destination))}&dev=0&t=0",
-            ),
-        )
-        val canUseAmap = context.packageManager.queryIntentActivities(amap, 0).isNotEmpty()
-        if (canUseAmap) return amap
-        return Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(searchQuery(destination))}"))
-    }
 }

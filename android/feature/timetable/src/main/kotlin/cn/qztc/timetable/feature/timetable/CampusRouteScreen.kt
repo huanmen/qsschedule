@@ -13,6 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
@@ -58,6 +61,8 @@ import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcCorners
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @SuppressLint("MissingPermission")
 @Composable
@@ -65,11 +70,10 @@ fun CampusRouteScreen(
     rawDestination: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    amapWebKey: String = "",
-    amapSecurityJsCode: String = "",
 ) {
     val context = LocalContext.current
     val colors = LocalQztcColors.current
+    val mapDataset = remember(context) { CampusMapRepository.load(context) }
     val destination = remember(rawDestination) { CampusRouteGraph.resolve(rawDestination) }
     var hasPermission by remember { mutableStateOf(context.hasLocationPermission()) }
     var currentLocation by remember { mutableStateOf<CampusCoordinate?>(null) }
@@ -113,7 +117,14 @@ fun CampusRouteScreen(
 
     val currentPoint = currentLocation?.let(CampusRouteGraph::nearest)
     val origin = currentPoint ?: CampusRouteGraph.point("main-entrance")
-    val route = destination?.let { CampusRouteGraph.route(origin, it) }
+    val originCoordinate = currentLocation ?: origin.coordinate
+    var route by remember(mapDataset, destination) { mutableStateOf<CampusMapRoute?>(null) }
+    LaunchedEffect(mapDataset, originCoordinate, destination) {
+        route = withContext(Dispatchers.Default) {
+            destination?.let { CampusMapRouter.route(mapDataset, originCoordinate, it.coordinate) }
+        }
+    }
+    val currentRoute = route
 
     Column(
         modifier
@@ -145,7 +156,7 @@ fun CampusRouteScreen(
             GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth().padding(QztcSpacing.lg)) {
                 Column(Modifier.padding(QztcSpacing.lg), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("暂未收录这个校内地点", style = QztcTypography.courseTitle, color = colors.ink)
-                    Text("已保留原始地点“$rawDestination”，可以返回后使用外部地图搜索。", style = QztcTypography.body, color = colors.mut)
+                    Text("已保留原始地点“$rawDestination”。当前离线地图还没有这个校内地点的坐标映射。", style = QztcTypography.body, color = colors.mut)
                 }
             }
         } else {
@@ -153,24 +164,13 @@ fun CampusRouteScreen(
                 .fillMaxWidth()
                 .padding(horizontal = QztcSpacing.lg)
                 .aspectRatio(campusMapAspectRatio)
-            if (amapWebKey.isNotBlank()) {
-                CampusAmapMap(
-                    origin = origin.coordinate,
-                    destination = destination.coordinate,
-                    points = CampusRouteGraph.points,
-                    fallbackRoute = route?.points?.map(CampusPoint::coordinate).orEmpty(),
-                    apiKey = amapWebKey,
-                    securityJsCode = amapSecurityJsCode,
-                    modifier = mapModifier,
-                )
-            } else {
-                CampusMapCanvas(
-                    route = route,
-                    current = currentPoint,
-                    destination = destination,
-                    modifier = mapModifier,
-                )
-            }
+            CampusMapCanvas(
+                dataset = mapDataset,
+                route = currentRoute?.points.orEmpty(),
+                current = currentLocation ?: origin.coordinate,
+                destination = destination,
+                modifier = mapModifier,
+            )
             GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth().padding(QztcSpacing.lg)) {
                 Column(Modifier.padding(QztcSpacing.lg), verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -179,8 +179,8 @@ fun CampusRouteScreen(
                         Text("步行路线", style = QztcTypography.courseTitle, color = colors.ink)
                     }
                     Text(
-                        if (route == null) "暂时无法生成路线，请确认地点仍在东海校区范围内。"
-                        else "${origin.name} → ${destination.name} · 约 ${route.distanceMeters} 米",
+                        if (currentRoute == null) "暂时无法生成路线，请确认地点仍在东海校区范围内。"
+                        else "${origin.name} → ${destination.name} · 约 ${currentRoute.distanceMeters} 米",
                         style = QztcTypography.body,
                         color = colors.ink,
                     )
@@ -191,11 +191,7 @@ fun CampusRouteScreen(
                         color = colors.mut,
                     )
                     Text(
-                        if (amapWebKey.isNotBlank()) {
-                            "高德动态底图与步行路线按联网道路数据更新；无网络时会回退到本地校园路网。"
-                        } else {
-                            "当前未配置高德地图 Key，显示本地校园路网示意；配置后可使用动态底图和实时路线。"
-                        },
+                        "泉师东海校区离线矢量地图 · ${mapDataset.attribution}",
                         style = QztcTypography.meta,
                         color = colors.mut,
                     )
@@ -215,138 +211,163 @@ fun CampusRouteScreen(
 
 @Composable
 private fun CampusMapCanvas(
-    route: CampusRoute?,
-    current: CampusPoint?,
+    dataset: CampusMapDataset,
+    route: List<CampusCoordinate>,
+    current: CampusCoordinate,
     destination: CampusPoint,
     modifier: Modifier,
 ) {
     val colors = LocalQztcColors.current
-    val all = CampusRouteGraph.points
-    val minLat = all.minOf { it.coordinate.latitude }
-    val maxLat = all.maxOf { it.coordinate.latitude }
-    val minLon = all.minOf { it.coordinate.longitude }
-    val maxLon = all.maxOf { it.coordinate.longitude }
-    val routeIds = route?.points?.map(CampusPoint::id)?.toSet().orEmpty()
+    var zoom by remember(dataset) { mutableStateOf(1f) }
+    var pan by remember(dataset) { mutableStateOf(Offset.Zero) }
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        zoom = (zoom * zoomChange).coerceIn(.92f, 4.5f)
+        pan += panChange
+    }
+    val allLandmarks = remember(dataset) {
+        CampusRouteGraph.points.filter { point ->
+            point.coordinate.latitude in dataset.bounds.minLatitude..dataset.bounds.maxLatitude &&
+                point.coordinate.longitude in dataset.bounds.minLongitude..dataset.bounds.maxLongitude
+        }
+    }
     Box(modifier) {
         Canvas(
             Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(QztcCorners.content)),
+                .clip(RoundedCornerShape(QztcCorners.content))
+                .transformable(transformState),
         ) {
-            drawRoundRect(
-                color = colors.appBg,
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()),
-            )
-            drawRoundRect(
-                color = Color(0xFFDAECDD).copy(alpha = if (colors.isDark) .16f else .62f),
-                topLeft = Offset(size.width * .04f, size.height * .05f),
-                size = androidx.compose.ui.geometry.Size(size.width * .92f, size.height * .90f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()),
-            )
-            fun pointOffset(point: CampusPoint): Offset {
-                val graphX = ((point.coordinate.longitude - minLon) / (maxLon - minLon)).toFloat()
-                val graphY = (1f - (point.coordinate.latitude - minLat) / (maxLat - minLat)).toFloat()
-                val x = .08f + graphX * .84f
-                val y = .08f + graphY * .84f
-                return Offset(
-                    24.dp.toPx() + x * (size.width - 48.dp.toPx()),
-                    24.dp.toPx() + y * (size.height - 48.dp.toPx()),
-                )
+            val padding = 18.dp.toPx()
+            val minLat = dataset.bounds.minLatitude
+            val maxLat = dataset.bounds.maxLatitude
+            val minLon = dataset.bounds.minLongitude
+            val maxLon = dataset.bounds.maxLongitude
+            val latSpan = (maxLat - minLat).coerceAtLeast(.0001)
+            val lonSpan = (maxLon - minLon).coerceAtLeast(.0001)
+            val mapAspect = (lonSpan * kotlin.math.cos(Math.toRadians((minLat + maxLat) / 2)) / latSpan).toFloat()
+            val canvasAspect = size.width / size.height.coerceAtLeast(1f)
+            val mapWidth = if (mapAspect >= canvasAspect) size.width - 2 * padding else (size.height - 2 * padding) * mapAspect
+            val mapHeight = if (mapAspect >= canvasAspect) (size.width - 2 * padding) / mapAspect else size.height - 2 * padding
+            val mapLeft = (size.width - mapWidth) / 2f
+            val mapTop = (size.height - mapHeight) / 2f
+            val mapCenter = Offset(size.width / 2f, size.height / 2f)
+
+            fun baseOffset(coordinate: CampusCoordinate): Offset {
+                val x = ((coordinate.longitude - minLon) / lonSpan).toFloat()
+                val y = (1f - (coordinate.latitude - minLat) / latSpan).toFloat()
+                return Offset(mapLeft + x * mapWidth, mapTop + y * mapHeight)
             }
-            CampusRouteGraph.connections.forEach { (a, b) ->
-                drawLine(
-                    colors.line2.copy(alpha = .78f),
-                    pointOffset(CampusRouteGraph.point(a)),
-                    pointOffset(CampusRouteGraph.point(b)),
-                    3.dp.toPx(),
-                    StrokeCap.Round,
-                )
+
+            fun mapOffset(coordinate: CampusCoordinate): Offset {
+                val base = baseOffset(coordinate)
+                return mapCenter + (base - mapCenter) * zoom + pan
             }
-            route?.points?.zipWithNext()?.forEach { (a, b) ->
-                drawLine(colors.accent.copy(alpha = .92f), pointOffset(a), pointOffset(b), 5.dp.toPx(), StrokeCap.Round)
+
+            fun featurePath(feature: CampusMapFeature): Path {
+                return Path().apply {
+                    feature.points.forEachIndexed { index, point ->
+                        val offset = mapOffset(point)
+                        if (index == 0) moveTo(offset.x, offset.y) else lineTo(offset.x, offset.y)
+                    }
+                    if (feature.kind in setOf("building", "green", "water", "sport", "parking", "poi-area")) close()
+                }
             }
+
+            drawRect(colors.appBg)
+            dataset.features.filter { it.kind in setOf("water", "green", "sport", "parking") }.forEach { feature ->
+                    val color = when (feature.kind) {
+                        "water" -> Color(0xFFB9DCE8)
+                        "sport" -> Color(0xFFF1D2B2)
+                        "parking" -> Color(0xFFD7DCE0)
+                        else -> Color(0xFFC9E4C7)
+                    }
+                    drawPath(featurePath(feature), color.copy(alpha = if (colors.isDark) .24f else .76f))
+            }
+            if (dataset.campusBoundary.size >= 3) {
+                    val boundary = Path().apply {
+                        dataset.campusBoundary.forEachIndexed { index, point ->
+                            val offset = mapOffset(point)
+                            if (index == 0) moveTo(offset.x, offset.y) else lineTo(offset.x, offset.y)
+                        }
+                        close()
+                    }
+                    drawPath(boundary, Color(0xFF8CB9A1).copy(alpha = if (colors.isDark) .18f else .22f))
+                    drawPath(boundary, Color(0xFF5E9B83).copy(alpha = .62f), style = Stroke(width = 1.6.dp.toPx()))
+            }
+            dataset.features.filter { it.kind == "building" }.forEach { feature ->
+                    drawPath(featurePath(feature), Color(0xFFF5E9D9).copy(alpha = if (colors.isDark) .52f else .96f))
+                    drawPath(featurePath(feature), Color(0xFFC49D78).copy(alpha = .62f), style = Stroke(width = 1.dp.toPx()))
+            }
+            dataset.features.filter { it.kind == "road" || it.kind == "path" }.forEach { feature ->
+                    val path = feature.points
+                    if (path.size < 2) return@forEach
+                    val pathColor = if (feature.kind == "path") Color(0xFFAABAAE) else Color(0xFFFAF7F0)
+                    val width = when {
+                        feature.kind == "path" -> 1.4.dp.toPx()
+                        feature.subtype in setOf("primary", "secondary", "tertiary") -> 5.2.dp.toPx()
+                        feature.subtype in setOf("service", "residential") -> 3.4.dp.toPx()
+                        else -> 2.7.dp.toPx()
+                    }
+                    val line = Path().apply {
+                        path.forEachIndexed { index, point ->
+                            val offset = mapOffset(point)
+                            if (index == 0) moveTo(offset.x, offset.y) else lineTo(offset.x, offset.y)
+                        }
+                    }
+                    if (feature.kind == "road") {
+                        drawPath(line, Color(0xFFB9A99A).copy(alpha = .56f), style = Stroke(width = width + 2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    }
+                    drawPath(line, pathColor.copy(alpha = if (colors.isDark) .60f else .96f), style = Stroke(width = width, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+            if (route.size >= 2) {
+                    val routeLine = Path().apply {
+                        route.forEachIndexed { index, point ->
+                            val offset = mapOffset(point)
+                            if (index == 0) moveTo(offset.x, offset.y) else lineTo(offset.x, offset.y)
+                        }
+                    }
+                    drawPath(routeLine, Color.White.copy(alpha = .92f), style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    drawPath(routeLine, colors.accent.copy(alpha = .98f), style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+
             val paint = android.graphics.Paint().apply {
                 color = colors.ink.toArgb()
-                textSize = 10.5.dp.toPx()
+                textSize = 10.dp.toPx()
                 isAntiAlias = true
             }
             val labelBackgroundPaint = android.graphics.Paint().apply {
-                color = colors.solid.copy(alpha = .88f).toArgb()
+                color = colors.solid.copy(alpha = .94f).toArgb()
                 isAntiAlias = true
             }
-            all.forEach { point ->
-                val center = pointOffset(point)
-                val isRoute = point.id in routeIds
-                drawRoundRect(
-                    color = when {
-                        point.id == destination.id -> colors.dangerSoft
-                        point == current -> colors.accentSoft
-                        else -> colors.solid.copy(alpha = .88f)
-                    },
-                    topLeft = center - Offset(10.dp.toPx(), 7.dp.toPx()),
-                    size = androidx.compose.ui.geometry.Size(20.dp.toPx(), 14.dp.toPx()),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()),
+            fun drawMarker(point: CampusCoordinate, color: Color, label: String) {
+                val center = mapOffset(point)
+                drawCircle(Color.White.copy(alpha = .92f), 10.dp.toPx(), center)
+                drawCircle(color, 7.dp.toPx(), center)
+                val labelWidth = paint.measureText(label) + 12.dp.toPx()
+                val rect = android.graphics.RectF(
+                    center.x + 12.dp.toPx(),
+                    center.y - 10.dp.toPx(),
+                    center.x + 12.dp.toPx() + labelWidth,
+                    center.y + 10.dp.toPx(),
                 )
-                drawCircle(
-                    when {
-                        point.id == destination.id -> colors.danger
-                        point == current -> colors.accent
-                        else -> colors.solid.copy(alpha = .94f)
-                    },
-                    7.dp.toPx(),
-                    center,
+                drawContext.canvas.nativeCanvas.drawRoundRect(rect, 7.dp.toPx(), 7.dp.toPx(), labelBackgroundPaint)
+                val baseline = rect.centerY() - (paint.ascent() + paint.descent()) / 2f
+                drawContext.canvas.nativeCanvas.drawText(label, rect.left + 6.dp.toPx(), baseline, paint)
+            }
+            drawMarker(destination.coordinate, colors.danger, destination.name)
+            drawMarker(current, colors.accent, "当前位置")
+            dataset.features.filter { it.kind == "poi" && it.name.isNotBlank() }.take(14).forEach { feature ->
+                drawContext.canvas.nativeCanvas.drawText(
+                    feature.name,
+                    mapOffset(feature.points.first()).x,
+                    mapOffset(feature.points.first()).y,
+                    paint,
                 )
-                drawCircle(if (isRoute) colors.accent else colors.line2, 7.dp.toPx(), center, style = Stroke(width = 2.dp.toPx()))
             }
-
-            val labelPaddingX = 5.dp.toPx()
-            val labelHeight = 19.dp.toPx()
-            val labelGap = 9.dp.toPx()
-            val mapInset = 4.dp.toPx()
-            val labelRadius = 6.dp.toPx()
-            val placedLabels = mutableListOf<android.graphics.RectF>()
-            val pointCenters = all.associateWith(::pointOffset)
-
-            fun fitInsideMap(rect: android.graphics.RectF): android.graphics.RectF {
-                val fitted = android.graphics.RectF(rect)
-                if (fitted.left < mapInset) fitted.offset(mapInset - fitted.left, 0f)
-                if (fitted.right > size.width - mapInset) fitted.offset(size.width - mapInset - fitted.right, 0f)
-                if (fitted.top < mapInset) fitted.offset(0f, mapInset - fitted.top)
-                if (fitted.bottom > size.height - mapInset) fitted.offset(0f, size.height - mapInset - fitted.bottom)
-                return fitted
-            }
-
-            fun overlapsNode(rect: android.graphics.RectF, owner: CampusPoint): Boolean =
-                pointCenters.any { (point, center) ->
-                    point != owner && rect.contains(center.x, center.y)
-                }
-
-            all.sortedByDescending { point ->
-                when {
-                    point.id == destination.id -> 3
-                    point == current -> 2
-                    point.id in routeIds -> 1
-                    else -> 0
-                }
-            }.forEach { point ->
-                val center = pointCenters.getValue(point)
-                val labelWidth = paint.measureText(point.name) + labelPaddingX * 2
-                val candidates = listOf(
-                    android.graphics.RectF(center.x + labelGap, center.y - labelHeight / 2, center.x + labelGap + labelWidth, center.y + labelHeight / 2),
-                    android.graphics.RectF(center.x - labelGap - labelWidth, center.y - labelHeight / 2, center.x - labelGap, center.y + labelHeight / 2),
-                    android.graphics.RectF(center.x - labelWidth / 2, center.y - labelGap - labelHeight, center.x + labelWidth / 2, center.y - labelGap),
-                    android.graphics.RectF(center.x - labelWidth / 2, center.y + labelGap, center.x + labelWidth / 2, center.y + labelGap + labelHeight),
-                ).map(::fitInsideMap)
-                val labelRect = candidates.firstOrNull { candidate ->
-                    placedLabels.none { android.graphics.RectF.intersects(it, candidate) } && !overlapsNode(candidate, point)
-                } ?: candidates.minBy { candidate ->
-                    placedLabels.count { android.graphics.RectF.intersects(it, candidate) } +
-                        if (overlapsNode(candidate, point)) 2 else 0
-                }
-                drawContext.canvas.nativeCanvas.drawRoundRect(labelRect, labelRadius, labelRadius, labelBackgroundPaint)
-                val baseline = labelRect.centerY() - (paint.ascent() + paint.descent()) / 2f
-                drawContext.canvas.nativeCanvas.drawText(point.name, labelRect.left + labelPaddingX, baseline, paint)
-                placedLabels += labelRect
+            allLandmarks.filter { it.id != destination.id }.forEach { landmark ->
+                val center = mapOffset(landmark.coordinate)
+                drawCircle(colors.solid.copy(alpha = .92f), 4.dp.toPx(), center)
+                drawContext.canvas.nativeCanvas.drawText(landmark.name, center.x + 6.dp.toPx(), center.y - 4.dp.toPx(), paint)
             }
         }
     }

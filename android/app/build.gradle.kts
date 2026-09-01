@@ -1,25 +1,9 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
-
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.isFile) file.inputStream().use { load(it) }
-}
-
-fun localConfig(name: String): String =
-    System.getenv(name).orEmpty().ifBlank { localProperties.getProperty(name).orEmpty() }
-
-fun buildConfigString(value: String): String =
-    "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
-
-val amapWebKey = localConfig("AMAP_WEB_KEY")
-val amapSecurityJsCode = localConfig("AMAP_SECURITY_JS_CODE")
 
 android {
     namespace = "cn.qztc.timetable"
@@ -32,8 +16,6 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "AMAP_WEB_KEY", buildConfigString(amapWebKey))
-        buildConfigField("String", "AMAP_SECURITY_JS_CODE", buildConfigString(amapSecurityJsCode))
     }
 
     buildTypes {
