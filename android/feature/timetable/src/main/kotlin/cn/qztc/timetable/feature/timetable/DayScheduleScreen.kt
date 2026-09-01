@@ -86,7 +86,7 @@ fun DayScheduleScreen(
                                 Text(occurrence.course.name, style = QztcTypography.courseTitle, color = colors.ink)
                                 Spacer(Modifier.height(4.dp))
                                 Text(occurrence.teacher, style = QztcTypography.meta, color = colors.mut)
-                                Text("${CampusPlaceResolver.normalize(occurrence.room)} · 第${occurrence.periodStart}-${occurrence.periodEnd}节", style = QztcTypography.meta, color = colors.mut)
+                                Text("${CampusPlaceResolver.normalize(occurrence.room)} · ${displayPeriodRangeLabel(occurrence.periodStart, occurrence.periodEnd)}", style = QztcTypography.meta, color = colors.mut)
                             }
                             Text("${periodStart.startTime}\n${periodEnd.endTime}", style = QztcTypography.meta, color = colors.mut)
                         }

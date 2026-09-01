@@ -211,7 +211,7 @@ private val cn.qztc.timetable.core.domain.model.MeetingField.label: String
 
 private fun CourseMeeting.describe(): String {
     val day = listOf("", "周一", "周二", "周三", "周四", "周五", "周六", "周日").getOrElse(weekday) { "星期$weekday" }
-    return "$day 第${periodStart}-${periodEnd}节 · ${room ?: "教室待定"}${teacher?.let { " · $it" }.orEmpty()}"
+    return "$day ${displayPeriodRangeLabel(periodStart, periodEnd)} · ${room ?: "教室待定"}${teacher?.let { " · $it" }.orEmpty()}"
 }
 
 private fun ChangeSetRecord.statusLabel(): String = when (status) {

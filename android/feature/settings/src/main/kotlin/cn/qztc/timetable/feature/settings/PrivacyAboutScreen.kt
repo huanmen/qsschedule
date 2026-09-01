@@ -54,6 +54,7 @@ fun PrivacyAboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     Text("本地优先", style = QztcTypography.courseTitle, color = colors.ink)
                     Text("课表、导入记录和快照默认保存在本机。教务登录信息使用 Android Keystore 保护，不会写入日志或分享内容。", style = QztcTypography.body, color = colors.mut)
                     Text("后台同步只在用户开启后运行，学校页面和网络请求仍受系统权限与学校网络条件影响。", style = QztcTypography.body, color = colors.mut)
+                    Text("定位权限仅用于校内路线起点和路线更新，位置不会写入课表、快照或日志，也不会由本项目上传。", style = QztcTypography.body, color = colors.mut)
                 }
             }
             GlassSurface(

@@ -107,5 +107,16 @@ class DemoTimetableRepositoryTest {
         assertEquals(WeekGridSegment.AFTERNOON, occurrence.weekGridSegment())
         assertEquals(7, state.periodFor(5).no)
         assertEquals("12:20", state.actualPeriodFor(5).startTime.toString())
+        assertEquals("18:10", state.periodFor(7).endTime.toString())
+        assertEquals("19:00", state.periodFor(8).startTime.toString())
+        assertEquals("第8节", state.displayPeriodLabel(11))
+        assertEquals("第7节", displayPeriodRangeLabel(9, 10))
+        assertEquals("午间第1-2节", displayPeriodRangeLabel(5, 6))
+    }
+
+    @Test
+    fun `automatic imported colors remain distinct beyond built in palette`() {
+        val tokens = (0 until 32).map(::automaticCourseColorToken)
+        assertEquals(tokens.size, tokens.toSet().size)
     }
 }

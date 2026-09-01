@@ -24,6 +24,41 @@ import java.time.LocalTime
 
 data class DemoCourse(val course: Course, val meetings: List<CourseMeeting>, val paletteIndex: Int)
 
+internal data class DisplayPeriodSlot(
+    val label: String,
+    val actualStart: Int,
+    val actualEnd: Int = actualStart,
+)
+
+internal val timetableDisplayPeriodSlots = listOf(
+    DisplayPeriodSlot("第1节", 1),
+    DisplayPeriodSlot("第2节", 2),
+    DisplayPeriodSlot("第3节", 3),
+    DisplayPeriodSlot("第4节", 4),
+    DisplayPeriodSlot("午间第1节", 5),
+    DisplayPeriodSlot("午间第2节", 6),
+    DisplayPeriodSlot("第5节", 7),
+    DisplayPeriodSlot("第6节", 8),
+    DisplayPeriodSlot("第7节", 9, 10),
+    DisplayPeriodSlot("第8节", 11),
+    DisplayPeriodSlot("第9节", 12),
+    DisplayPeriodSlot("第10节", 13),
+)
+
+internal fun displaySlotIndexForActual(actualPeriod: Int): Int =
+    timetableDisplayPeriodSlots.indexOfFirst { actualPeriod in it.actualStart..it.actualEnd }
+        .coerceAtLeast(0)
+
+internal fun displayPeriodRangeLabel(actualStart: Int, actualEnd: Int = actualStart): String {
+    val first = timetableDisplayPeriodSlots[displaySlotIndexForActual(actualStart)]
+    val last = timetableDisplayPeriodSlots[displaySlotIndexForActual(actualEnd)]
+    if (first == last) return first.label
+    if (first.label.startsWith("午间") && last.label.startsWith("午间")) return "午间第1-2节"
+    val firstNo = first.label.removePrefix("第").removeSuffix("节")
+    val lastNo = last.label.removePrefix("第").removeSuffix("节")
+    return "第${firstNo}-${lastNo}节"
+}
+
 data class DemoOccurrence(
     val course: Course,
     val paletteIndex: Int,
@@ -46,8 +81,8 @@ data class DemoOccurrence(
 
 /** 预设色仍以索引保存；超出预设范围的值按 ARGB 自定义色处理。 */
 internal fun DemoOccurrence.visualColor(dark: Boolean): CourseColor {
-    val stored = course.color
-    if (stored == null || stored in CoursePalette.indices) return CoursePalette[paletteIndex]
+    val stored = course.color ?: paletteIndex
+    if (stored in CoursePalette.indices) return CoursePalette[stored]
     val custom = Color(stored)
     val luminance = custom.red * .2126f + custom.green * .7152f + custom.blue * .0722f
     val text = if (luminance > .58f) Color(0xFF17352F) else Color.White
@@ -126,10 +161,9 @@ class DemoScheduleState {
     val todayWeekday: Int
         get() = importedSchedule?.let { LocalDate.now().dayOfWeek.value } ?: scenario.weekday
 
-    /** 原型的第 5 个显示格对应教务第 7 节，午间独立显示。 */
+    /** 午间独立显示；界面第 8 节固定从 19:00 开始。 */
     fun periodFor(displayNo: Int): Period = importedSchedule?.let { schedule ->
-        val actualNo = if (displayNo <= 4) displayNo else displayNo + 2
-        schedule.periods.firstOrNull { it.no == actualNo }
+        displayPeriod(schedule.periods, displayNo)
     } ?: DemoTimetableRepository.periodFor(displayNo)
 
     fun actualPeriodFor(no: Int): Period =
@@ -149,7 +183,7 @@ class DemoScheduleState {
         val courses = schedule.state.courses.associateBy { it.id }
         val importedPalette = courses.values
             .sortedBy { it.id }
-            .mapIndexed { index, course -> course.id to (index % CoursePalette.size) }
+            .mapIndexed { index, course -> course.id to automaticCourseColorToken(index) }
             .toMap()
         OccurrenceExpander.expand(schedule.semester, schedule.state)
             .filter { it.week == week }
@@ -191,11 +225,14 @@ class DemoScheduleState {
         in 5..6 -> this
         7 -> 5
         8 -> 6
-        9 -> 7
-        10 -> 8
-        11 -> 9
+        in 9..10 -> 7
+        11 -> 8
+        12 -> 9
         else -> 10
     }
+
+    fun displayPeriodLabel(actualStart: Int, actualEnd: Int = actualStart): String =
+        displayPeriodRangeLabel(actualStart, actualEnd)
 
     fun apply(ids: Collection<String>) {
         ids.forEach { id ->
@@ -238,7 +275,7 @@ object DemoTimetableRepository {
      * separate foldable band. The domain schedule retains the two noon periods,
      * so the demo UI needs an explicit projection instead of indexing them directly.
      */
-    val displayPeriods = periods.take(4) + periods.drop(6).take(6)
+    val displayPeriods = (1..10).map { displayPeriod(periods, it) }
 
     fun periodFor(displayNo: Int) = displayPeriods[displayNo - 1]
 
@@ -367,3 +404,24 @@ object DemoTimetableRepository {
 }
 
 private const val DEMO_CURRENT_WEEK = 2
+
+private fun displayPeriod(periods: List<Period>, displayNo: Int): Period {
+    require(displayNo in 1..10)
+    val actualNo = when (displayNo) {
+        in 1..4 -> displayNo
+        5 -> 7
+        6 -> 8
+        7 -> 9
+        8 -> 11
+        9 -> 12
+        else -> 13
+    }
+    val defaults = QnuPeriodDefaults.periods()
+    val period = periods.firstOrNull { it.no == actualNo }
+        ?: defaults.first { it.no == actualNo }
+    if (displayNo != 7) return period
+
+    val extendedEnd = periods.firstOrNull { it.no == 10 }?.endTime
+        ?: defaults.first { it.no == 10 }.endTime
+    return period.copy(label = "第7节", endTime = extendedEnd)
+}

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -90,7 +91,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
-import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.ui.glass.GlassQuality
 import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
@@ -144,6 +144,7 @@ fun TodayScreen(
     var detailOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     var reminderOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     var navigationOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
+    var offlineNavigationOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     val listState = rememberLazyListState()
     val isToday = viewedDay == todayDay
     var realNow by remember { mutableStateOf(LocalTime.now()) }
@@ -195,6 +196,15 @@ fun TodayScreen(
             onSaveEdit = { draft -> onSaveCourseEdit(occurrence, draft) },
             onDelete = { onDeleteCourse(occurrence) },
             onBack = { detailOccurrence = null },
+        )
+        return
+    }
+
+    offlineNavigationOccurrence?.let { occurrence ->
+        BackHandler { offlineNavigationOccurrence = null }
+        CampusRouteScreen(
+            rawDestination = occurrence.room,
+            onBack = { offlineNavigationOccurrence = null },
         )
         return
     }
@@ -301,7 +311,14 @@ fun TodayScreen(
         )
     }
     navigationOccurrence?.let { occurrence ->
-        CourseNavigationSheet(occurrence = occurrence, onDismiss = { navigationOccurrence = null })
+        CourseNavigationSheet(
+            occurrence = occurrence,
+            onOfflineMap = {
+                navigationOccurrence = null
+                offlineNavigationOccurrence = occurrence
+            },
+            onDismiss = { navigationOccurrence = null },
+        )
     }
 }
 
@@ -426,7 +443,7 @@ private fun FocusCard(
                     }
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
                         Text(periodStart.startTime.format(timeFormatter), style = QztcTypography.timeFocus, color = colors.ink)
-                        Text("– ${periodEnd.endTime.format(timeFormatter)} · 第${focus.periodStart}-${focus.periodEnd}节", style = QztcTypography.meta, color = colors.mut)
+                        Text("– ${periodEnd.endTime.format(timeFormatter)} · ${displayPeriodRangeLabel(focus.periodStart, focus.periodEnd)}", style = QztcTypography.meta, color = colors.mut)
                     }
                     Text(focus.course.name, style = QztcTypography.pageTitle, color = colors.ink)
                     Text("${focus.room} · ${focus.teacher}", style = QztcTypography.meta, color = colors.mut)
@@ -537,7 +554,7 @@ private fun CourseRow(
                 val period = periodFor(occurrence.periodStart)
                 Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(period.startTime.format(timeFormatter), style = QztcTypography.meta, color = colors.ink)
-                    Text("${occurrence.periodStart}-${occurrence.periodEnd}节", style = QztcTypography.compact, color = colors.mut)
+                    Text(displayPeriodRangeLabel(occurrence.periodStart, occurrence.periodEnd), style = QztcTypography.compact, color = colors.mut)
                 }
                 Box(Modifier.width(4.dp).height(48.dp).clip(CircleShape).background(palette.bar))
                 Column(Modifier.weight(1f)) {
@@ -630,6 +647,12 @@ internal fun CourseDetailPage(
     val colors = LocalQztcColors.current
     val palette = occurrence.visualColor(colors.isDark)
     var editing by remember(occurrence.id) { mutableStateOf(false) }
+    var routing by remember(occurrence.id) { mutableStateOf(false) }
+    if (routing) {
+        BackHandler { routing = false }
+        CampusRouteScreen(rawDestination = occurrence.room, onBack = { routing = false })
+        return
+    }
     if (editing) {
         CourseEditPage(
             occurrence = occurrence,
@@ -668,10 +691,13 @@ internal fun CourseDetailPage(
             Text(occurrence.course.name, style = QztcTypography.pageTitle, color = colors.ink)
             GlassSurface(role = GlassRole.CONTENT, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(QztcSpacing.xl), verticalArrangement = Arrangement.spacedBy(QztcSpacing.md)) {
-                    DetailLine("时间", "周${listOf("一", "二", "三", "四", "五", "六", "日")[occurrence.weekday - 1]} · 第${occurrence.periodStart}-${occurrence.periodEnd}节")
+                    DetailLine("时间", "周${listOf("一", "二", "三", "四", "五", "六", "日")[occurrence.weekday - 1]} · ${displayPeriodRangeLabel(occurrence.periodStart, occurrence.periodEnd)}")
                     DetailLine("教室", occurrence.room)
                     DetailLine("教师", occurrence.teacher)
                     DetailLine("提醒", reminderLabel)
+                    ActionRow(Icons.Outlined.NearMe, "校内导航", CampusPlaceResolver.buildingName(occurrence.room)) {
+                        routing = true
+                    }
                 }
             }
         }
@@ -697,8 +723,8 @@ private fun CourseEditPage(
     var teacher by remember(occurrence.id) { mutableStateOf(occurrence.teacher) }
     var room by remember(occurrence.id) { mutableStateOf(occurrence.room) }
     var weekday by remember(occurrence.id) { mutableStateOf(occurrence.weekday) }
-    var periodStart by remember(occurrence.id) { mutableStateOf(occurrence.periodStart) }
-    var periodEnd by remember(occurrence.id) { mutableStateOf(occurrence.periodEnd) }
+    var startSlotIndex by remember(occurrence.id) { mutableStateOf(displaySlotIndexForActual(occurrence.periodStart)) }
+    var endSlotIndex by remember(occurrence.id) { mutableStateOf(displaySlotIndexForActual(occurrence.periodEnd)) }
     var selectedWeeks by remember(occurrence.id, totalWeeks) { mutableStateOf(initialWeeks) }
     val initialColorValue = remember(occurrence.id, paletteCount) {
         occurrence.course.color ?: occurrence.paletteIndex
@@ -712,14 +738,16 @@ private fun CourseEditPage(
 
     fun save() {
         if (name.isBlank() || selectedWeeks.isEmpty()) return
+        val startSlot = timetableDisplayPeriodSlots[startSlotIndex]
+        val endSlot = timetableDisplayPeriodSlots[endSlotIndex]
         onSave(
             CourseEditDraft(
                 name = name.trim(),
                 teacher = teacher.trim(),
                 room = room.trim(),
                 weekday = weekday,
-                periodStart = periodStart,
-                periodEnd = periodEnd.coerceAtLeast(periodStart),
+                periodStart = startSlot.actualStart,
+                periodEnd = endSlot.actualEnd,
                 weeks = selectedWeeks.sorted(),
                 color = colorValue,
             ),
@@ -772,13 +800,17 @@ private fun CourseEditPage(
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.solid),
                         ) {
-                            Text("第 $periodStart 节", maxLines = 1)
+                            Text(timetableDisplayPeriodSlots[startSlotIndex].label, maxLines = 1)
                         }
                         if (startMenuOpen) {
                             PeriodChoicePanel(
-                                selected = periodStart,
-                                range = 1..CourseMeeting.MAX_PERIOD,
-                                onSelect = { periodStart = it; if (periodEnd < it) periodEnd = it; startMenuOpen = false },
+                                selectedIndex = startSlotIndex,
+                                options = timetableDisplayPeriodSlots,
+                                onSelect = {
+                                    startSlotIndex = it
+                                    if (endSlotIndex < it) endSlotIndex = it
+                                    startMenuOpen = false
+                                },
                             )
                         }
                     }
@@ -788,13 +820,14 @@ private fun CourseEditPage(
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.solid),
                         ) {
-                            Text("第 $periodEnd 节", maxLines = 1)
+                            Text(timetableDisplayPeriodSlots[endSlotIndex].label, maxLines = 1)
                         }
                         if (endMenuOpen) {
                             PeriodChoicePanel(
-                                selected = periodEnd,
-                                range = periodStart..CourseMeeting.MAX_PERIOD,
-                                onSelect = { periodEnd = it; endMenuOpen = false },
+                                selectedIndex = endSlotIndex,
+                                options = timetableDisplayPeriodSlots.drop(startSlotIndex),
+                                indexOffset = startSlotIndex,
+                                onSelect = { endSlotIndex = it; endMenuOpen = false },
                             )
                         }
                     }
@@ -908,8 +941,9 @@ private fun FormLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PeriodChoicePanel(
-    selected: Int,
-    range: IntRange,
+    selectedIndex: Int,
+    options: List<DisplayPeriodSlot>,
+    indexOffset: Int = 0,
     onSelect: (Int) -> Unit,
 ) {
     val colors = LocalQztcColors.current
@@ -920,15 +954,16 @@ private fun PeriodChoicePanel(
             .background(colors.solid)
             .border(1.dp, colors.line, RoundedCornerShape(12.dp)),
     ) {
-        range.forEach { period ->
+        options.forEachIndexed { localIndex, option ->
+            val index = localIndex + indexOffset
             Text(
-                "第 $period 节",
+                option.label,
                 style = QztcTypography.body,
-                color = if (period == selected) colors.accentDeep else colors.ink,
+                color = if (index == selectedIndex) colors.accentDeep else colors.ink,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (period == selected) colors.accentSoft else Color.Transparent)
-                    .clickable { onSelect(period) }
+                    .background(if (index == selectedIndex) colors.accentSoft else Color.Transparent)
+                    .clickable { onSelect(index) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
@@ -1026,13 +1061,18 @@ private fun CourseReminderSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CourseNavigationSheet(occurrence: DemoOccurrence, onDismiss: () -> Unit) {
+private fun CourseNavigationSheet(
+    occurrence: DemoOccurrence,
+    onOfflineMap: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val normalizedRoom = CampusPlaceResolver.normalize(occurrence.room)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
             Text("前往 $normalizedRoom", style = QztcTypography.pageTitle, modifier = Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.md))
+            ActionRow(Icons.Outlined.NearMe, "校内离线路线", "内置校园路网", onOfflineMap)
             ActionRow(Icons.Outlined.LocationOn, "打开地图导航", "校内地点") {
                 CampusPlaceResolver.routeIntent(context, occurrence.room)?.let { intent ->
                     runCatching { context.startActivity(intent) }

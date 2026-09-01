@@ -453,9 +453,9 @@ private fun WeekGrid(
                 occupiedCells = occupiedCells,
                 onClick = onToggleLunch,
             )
-            (5..8).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
+            (5..7).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
             EveningBreakRow()
-            (9..10).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
+            (8..10).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
         }
         occurrences.forEach { occurrence ->
             MergedCourseCell(
@@ -609,10 +609,10 @@ private fun MergedCourseCell(
             (periodHeight + gridGap) * (occurrence.periodStart - 5)
         WeekGridSegment.AFTERNOON -> (periodHeight + gridGap) * 4 + gridGap + lunchHeight + gridGap +
             (periodHeight + gridGap) * (occurrence.layoutPeriodStart - 5) +
-            if (occurrence.layoutPeriodStart >= 9) eveningBreakHeight + gridGap else 0.dp
+            if (occurrence.layoutPeriodStart >= 8) eveningBreakHeight + gridGap else 0.dp
     }
     val periodCount = occurrence.layoutPeriodEnd - occurrence.layoutPeriodStart + 1
-    val crossesEveningBreak = occurrence.layoutPeriodStart < 9 && occurrence.layoutPeriodEnd >= 9
+    val crossesEveningBreak = occurrence.layoutPeriodStart < 8 && occurrence.layoutPeriodEnd >= 8
     val height = periodHeight * periodCount + gridGap * (periodCount - 1) +
         if (crossesEveningBreak) eveningBreakHeight + gridGap else 0.dp
     val shape = RoundedCornerShape(QztcCorners.courseBlock)
