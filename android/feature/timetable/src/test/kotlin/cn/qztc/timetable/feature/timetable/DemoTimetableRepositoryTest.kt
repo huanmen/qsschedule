@@ -20,6 +20,14 @@ class DemoTimetableRepositoryTest {
     }
 
     @Test
+    fun `noon and afternoon classes on one day keep separate original rows`() {
+        val friday = DemoTimetableRepository.occurrences(1).filter { it.weekday == 5 }
+        assertTrue(friday.any { it.periodStart == 5 && it.periodEnd == 6 })
+        assertTrue(friday.any { it.periodStart == 9 && it.periodEnd == 10 })
+        assertEquals(2, friday.count { it.periodStart in 5..6 || it.periodStart in 7..10 })
+    }
+
+    @Test
     fun `week three includes a weekend sample to validate full seven column layout`() {
         val weekend = DemoTimetableRepository.occurrences(3).filter { it.weekday >= 6 }
         assertEquals(1, weekend.size)
@@ -70,7 +78,7 @@ class DemoTimetableRepositoryTest {
     }
 
     @Test
-    fun `imported qnu periods keep real times while mapping afternoon to prototype slots`() {
+    fun `imported qnu periods keep real times and their original grid rows`() {
         val course = Course(
             id = "real-course",
             semesterId = "real-semester",
@@ -98,20 +106,52 @@ class DemoTimetableRepositoryTest {
             ),
         )
 
-        assertEquals(state.todayWeekday, state.selectedDay)
+        assertEquals(2, state.selectedDay)
         val occurrence = state.occurrences(1).single()
         assertEquals(7, occurrence.periodStart)
         assertEquals(8, occurrence.periodEnd)
-        assertEquals(5, occurrence.layoutPeriodStart)
-        assertEquals(6, occurrence.layoutPeriodEnd)
-        assertEquals(WeekGridSegment.AFTERNOON, occurrence.weekGridSegment())
-        assertEquals(7, state.periodFor(5).no)
+        assertEquals(7, occurrence.layoutPeriodStart)
+        assertEquals(8, occurrence.layoutPeriodEnd)
+        assertEquals(7, state.periodFor(7).no)
         assertEquals("12:20", state.actualPeriodFor(5).startTime.toString())
-        assertEquals("18:10", state.periodFor(7).endTime.toString())
-        assertEquals("19:00", state.periodFor(8).startTime.toString())
-        assertEquals("第8节", state.displayPeriodLabel(11))
-        assertEquals("第7节", displayPeriodRangeLabel(9, 10))
+        assertEquals("18:10", state.periodFor(10).endTime.toString())
+        assertEquals("19:00", state.periodFor(11).startTime.toString())
+        assertEquals("第9节", state.displayPeriodLabel(11))
+        assertEquals("第7-8节", displayPeriodRangeLabel(9, 10))
         assertEquals("午间第1-2节", displayPeriodRangeLabel(5, 6))
+    }
+
+    @Test
+    fun `historical import opens a real semester date instead of the device date`() {
+        val course = Course(
+            id = "historic-course",
+            semesterId = "historic-semester",
+            sourceType = SourceType.QNU_EDU,
+            sourceKey = "historic-course",
+            name = "历史课程",
+        )
+        val meeting = CourseMeeting(
+            id = "historic-meeting",
+            courseId = course.id,
+            weekday = 3,
+            periodStart = 5,
+            periodEnd = 6,
+            weekRule = WeekRule.of(listOf(2)),
+            sourceType = SourceType.QNU_EDU,
+        )
+        val state = DemoScheduleState()
+        state.loadImported(
+            ImportedSchedule(
+                semester = Semester("historic-semester", "2024-2025-1", 2024, Term.AUTUMN, LocalDate.of(2024, 9, 2)),
+                periods = QnuPeriodDefaults.periods(),
+                state = TimetableState(listOf(course), listOf(meeting)),
+            ),
+        )
+
+        assertEquals(2, state.currentWeek)
+        assertEquals(3, state.referenceWeekday)
+        assertEquals(LocalDate.of(2024, 9, 11), state.dateFor(state.currentWeek, state.referenceWeekday))
+        assertTrue(!state.isCurrentDateInImportedSemester)
     }
 
     @Test

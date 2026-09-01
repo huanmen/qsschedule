@@ -146,7 +146,8 @@ fun TodayScreen(
     var navigationOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     var offlineNavigationOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     val listState = rememberLazyListState()
-    val isToday = viewedDay == todayDay
+    val isToday = scheduleState.isCurrentDateInImportedSemester && viewedDay == todayDay
+    val isReferenceDay = viewedDay == scheduleState.referenceWeekday
     var realNow by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(scheduleState.importedSchedule) {
         if (scheduleState.importedSchedule == null) return@LaunchedEffect
@@ -165,21 +166,10 @@ fun TodayScreen(
         appliedChanges,
         scheduleState.importedSchedule,
     ) {
-        val currentDateIsInSemester = scheduleState.importedSchedule == null || scheduleState.currentSemesterWeek != null
-        if (viewedDay == todayDay && !currentDateIsInSemester) {
-            emptyList()
-        } else {
-            scheduleState.occurrences(week, appliedChanges)
-                .filter { it.weekday == viewedDay && !it.ghost }
-        }
+        scheduleState.occurrences(week, appliedChanges)
+            .filter { it.weekday == viewedDay && !it.ghost }
     }
     val visibleOccurrences = remember(occurrences) { occurrences.filterNot { it.cancelled } }
-    val selectedDate = if (isToday && scheduleState.importedSchedule != null && scheduleState.currentSemesterWeek == null) {
-        LocalDate.now()
-    } else {
-        null
-    }
-
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }
             .filter { it }
@@ -227,13 +217,13 @@ fun TodayScreen(
         TodayTopBar(
             week = week,
             dateFor = scheduleState::dateFor,
-            displayDate = selectedDate,
             viewedDay = viewedDay,
             isToday = isToday,
+            returnLabel = if (isReferenceDay) null else if (scheduleState.isCurrentDateInImportedSemester) "回今天" else "回本周",
             onSyncClick = onOpenSync,
             onDateClick = {
                 courseMenu = courseMenu.dismissMenu()
-                if (isToday) dateSheetOpen = true else scheduleState.selectedDay = todayDay
+                if (isReferenceDay) dateSheetOpen = true else scheduleState.selectedDay = scheduleState.referenceWeekday
             },
         )
         LazyColumn(
@@ -326,14 +316,14 @@ fun TodayScreen(
 private fun TodayTopBar(
     week: Int,
     dateFor: (Int, Int) -> java.time.LocalDate,
-    displayDate: LocalDate? = null,
     viewedDay: Int,
     isToday: Boolean,
+    returnLabel: String?,
     onSyncClick: () -> Unit,
     onDateClick: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
-    val date = displayDate ?: dateFor(week, viewedDay)
+    val date = dateFor(week, viewedDay)
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
     GlassSurface(
         role = GlassRole.FUNCTIONAL,
@@ -349,11 +339,11 @@ private fun TodayTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm),
             ) {
-                Text("${date.monthValue}月${date.dayOfMonth}日 周${dayNames[viewedDay - 1]}", style = QztcTypography.courseTitle, color = colors.ink)
+                Text("${scheduleDateLabel(date)} 周${dayNames[viewedDay - 1]}", style = QztcTypography.courseTitle, color = colors.ink)
                 Text("第${week}周", style = QztcTypography.compact, color = colors.mut)
-                if (!isToday) {
+                if (returnLabel != null) {
                     Text(
-                        "回今天",
+                        returnLabel,
                         style = QztcTypography.compact,
                         color = colors.accentDeep,
                         modifier = Modifier.clip(CircleShape).background(colors.accentSoft).padding(horizontal = 8.dp, vertical = 4.dp),

@@ -39,10 +39,11 @@ internal val timetableDisplayPeriodSlots = listOf(
     DisplayPeriodSlot("午间第2节", 6),
     DisplayPeriodSlot("第5节", 7),
     DisplayPeriodSlot("第6节", 8),
-    DisplayPeriodSlot("第7节", 9, 10),
-    DisplayPeriodSlot("第8节", 11),
-    DisplayPeriodSlot("第9节", 12),
-    DisplayPeriodSlot("第10节", 13),
+    DisplayPeriodSlot("第7节", 9),
+    DisplayPeriodSlot("第8节", 10),
+    DisplayPeriodSlot("第9节", 11),
+    DisplayPeriodSlot("第10节", 12),
+    DisplayPeriodSlot("第11节", 13),
 )
 
 internal fun displaySlotIndexForActual(actualPeriod: Int): Int =
@@ -59,6 +60,13 @@ internal fun displayPeriodRangeLabel(actualStart: Int, actualEnd: Int = actualSt
     return "第${firstNo}-${lastNo}节"
 }
 
+internal fun scheduleDateLabel(date: LocalDate): String =
+    if (date.year == LocalDate.now().year) {
+        "${date.monthValue}.${date.dayOfMonth}"
+    } else {
+        "${date.year}.${date.monthValue}.${date.dayOfMonth}"
+    }
+
 data class DemoOccurrence(
     val course: Course,
     val paletteIndex: Int,
@@ -70,7 +78,7 @@ data class DemoOccurrence(
     val cancelled: Boolean = false,
     val moved: Boolean = false,
     val ghost: Boolean = false,
-    /** 页面投影后的格子编号；课程详情仍使用真实教务节次。 */
+    /** 与教务页一致的显示节次；网格不再压缩或复用午间、下午的坐标。 */
     val layoutPeriodStart: Int = periodStart,
     val layoutPeriodEnd: Int = periodEnd,
     val meetingId: String? = null,
@@ -93,23 +101,6 @@ internal fun DemoOccurrence.visualColor(dark: Boolean): CourseColor {
         darkBg = custom.copy(alpha = .48f),
         darkTx = text,
     )
-}
-
-/**
- * The grid hides the two lunch periods behind a separate band. `layoutPeriodStart`
- * is therefore a display row, while this segment always comes from the original
- * teaching period so the first afternoon row cannot be mistaken for lunch.
- */
-internal enum class WeekGridSegment {
-    MORNING,
-    NOON,
-    AFTERNOON,
-}
-
-internal fun DemoOccurrence.weekGridSegment(): WeekGridSegment = when (periodStart) {
-    in 1..4 -> WeekGridSegment.MORNING
-    in 5..6 -> WeekGridSegment.NOON
-    else -> WeekGridSegment.AFTERNOON
 }
 
 data class DemoChange(
@@ -150,7 +141,8 @@ class DemoScheduleState {
 
     val currentWeek: Int
         get() = importedSchedule?.let { schedule ->
-            SemesterCalendar.weekOf(schedule.semester, LocalDate.now()) ?: 1
+            SemesterCalendar.weekOf(schedule.semester, LocalDate.now())
+                ?: firstScheduledWeek(schedule.state)
         } ?: DEMO_CURRENT_WEEK
 
     val currentSemesterWeek: Int?
@@ -158,13 +150,30 @@ class DemoScheduleState {
             SemesterCalendar.weekOf(schedule.semester, LocalDate.now())
         } ?: DEMO_CURRENT_WEEK
 
-    val todayWeekday: Int
-        get() = importedSchedule?.let { LocalDate.now().dayOfWeek.value } ?: scenario.weekday
+    /**
+     * The day initially selected by a page. Old imports have no meaningful "today",
+     * so open their first scheduled weekday instead of pinning the UI to the device date.
+     */
+    val referenceWeekday: Int
+        get() = importedSchedule?.let { schedule ->
+            if (isCurrentDateInImportedSemester) LocalDate.now().dayOfWeek.value
+            else firstScheduledWeekday(schedule.state, currentWeek)
+        } ?: scenario.weekday
 
-    /** 午间独立显示；界面第 8 节固定从 19:00 开始。 */
-    fun periodFor(displayNo: Int): Period = importedSchedule?.let { schedule ->
-        displayPeriod(schedule.periods, displayNo)
-    } ?: DemoTimetableRepository.periodFor(displayNo)
+    val todayWeekday: Int
+        get() = referenceWeekday
+
+    /** 导入旧学期时，当前日期不属于该学期；界面须以该学期日期展示而不是设备日期。 */
+    val isCurrentDateInImportedSemester: Boolean
+        get() = importedSchedule?.let { schedule ->
+            val today = LocalDate.now()
+            val first = SemesterCalendar.dateOf(schedule.semester, 1, 1)
+            val last = SemesterCalendar.dateOf(schedule.semester, schedule.semester.totalWeeks, 7)
+            today in first..last
+        } ?: true
+
+    /** 显示层直接使用教务节次，避免午间、下午和晚间发生坐标或时间错位。 */
+    fun periodFor(periodNo: Int): Period = actualPeriodFor(periodNo)
 
     fun actualPeriodFor(no: Int): Period =
         importedSchedule?.periods?.firstOrNull { it.no == no }
@@ -189,8 +198,6 @@ class DemoScheduleState {
             .filter { it.week == week }
             .mapNotNull { occurrence ->
                 val course = courses[occurrence.courseId] ?: return@mapNotNull null
-                val layoutStart = occurrence.periodStart.toLayoutPeriod()
-                val layoutEnd = occurrence.periodEnd.toLayoutPeriod()
                 DemoOccurrence(
                     course = course,
                     paletteIndex = importedPalette[course.id] ?: 0,
@@ -201,8 +208,8 @@ class DemoScheduleState {
                     teacher = occurrence.teacher.orEmpty(),
                     cancelled = occurrence.state == OccurrenceState.CANCELLED,
                     moved = occurrence.state == OccurrenceState.MOVED_IN,
-                    layoutPeriodStart = layoutStart,
-                    layoutPeriodEnd = layoutEnd,
+                    layoutPeriodStart = occurrence.periodStart,
+                    layoutPeriodEnd = occurrence.periodEnd,
                     meetingId = occurrence.meetingId,
                     weeks = schedule.state.meetings.firstOrNull { it.id == occurrence.meetingId }?.weekRule?.weeks.orEmpty(),
                 )
@@ -212,7 +219,7 @@ class DemoScheduleState {
 
     fun loadImported(schedule: ImportedSchedule) {
         importedSchedule = schedule
-        selectedDay = todayWeekday
+        selectedDay = referenceWeekday
         pending.clear()
         applied.clear()
         ignored.clear()
@@ -220,19 +227,21 @@ class DemoScheduleState {
         lastSync = "已导入 · ${schedule.state.courses.size} 门课程"
     }
 
-    private fun Int.toLayoutPeriod(): Int = when (this) {
-        in 1..4 -> this
-        in 5..6 -> this
-        7 -> 5
-        8 -> 6
-        in 9..10 -> 7
-        11 -> 8
-        12 -> 9
-        else -> 10
-    }
-
     fun displayPeriodLabel(actualStart: Int, actualEnd: Int = actualStart): String =
         displayPeriodRangeLabel(actualStart, actualEnd)
+
+    private fun firstScheduledWeek(state: TimetableState): Int =
+        state.meetings
+            .flatMap { it.weekRule.weeks }
+            .minOrNull()
+            ?: 1
+
+    private fun firstScheduledWeekday(state: TimetableState, week: Int): Int =
+        state.meetings
+            .filter { week in it.weekRule }
+            .minOfOrNull { it.weekday }
+            ?: state.meetings.minOfOrNull { it.weekday }
+            ?: 1
 
     fun apply(ids: Collection<String>) {
         ids.forEach { id ->
@@ -270,14 +279,7 @@ object DemoTimetableRepository {
     val semesterStart: LocalDate = LocalDate.of(2026, 8, 17)
     val periods = QnuPeriodDefaults.periods()
 
-    /**
-     * The prototype displays ten teaching periods and keeps the noon break as a
-     * separate foldable band. The domain schedule retains the two noon periods,
-     * so the demo UI needs an explicit projection instead of indexing them directly.
-     */
-    val displayPeriods = (1..10).map { displayPeriod(periods, it) }
-
-    fun periodFor(displayNo: Int) = displayPeriods[displayNo - 1]
+    fun periodFor(periodNo: Int): Period = periods.first { it.no == periodNo }
 
     private fun weeks(from: Int, to: Int, step: Int = 1) = (from..to step step).toList()
 
@@ -404,24 +406,3 @@ object DemoTimetableRepository {
 }
 
 private const val DEMO_CURRENT_WEEK = 2
-
-private fun displayPeriod(periods: List<Period>, displayNo: Int): Period {
-    require(displayNo in 1..10)
-    val actualNo = when (displayNo) {
-        in 1..4 -> displayNo
-        5 -> 7
-        6 -> 8
-        7 -> 9
-        8 -> 11
-        9 -> 12
-        else -> 13
-    }
-    val defaults = QnuPeriodDefaults.periods()
-    val period = periods.firstOrNull { it.no == actualNo }
-        ?: defaults.first { it.no == actualNo }
-    if (displayNo != 7) return period
-
-    val extendedEnd = periods.firstOrNull { it.no == 10 }?.endTime
-        ?: defaults.first { it.no == 10 }.endTime
-    return period.copy(label = "第7节", endTime = extendedEnd)
-}

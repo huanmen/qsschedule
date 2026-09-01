@@ -68,13 +68,14 @@ import cn.qztc.timetable.core.domain.model.WeekendDisplayMode
 import kotlin.math.abs
 
 private val timeColumnWidth = 44.dp
-private val periodHeight = 54.dp
-private val lunchFoldedHeight = 30.dp
-private val lunchExpandedHeight = 64.dp
-private val eveningBreakHeight = 30.dp
-private val gridGap = 3.dp
-private val weekHeaderHeight = 40.dp
-private val weekHeaderGap = 6.dp
+// Keep a two-period class comfortably readable while reducing unnecessary grid height.
+private val periodHeight = 52.dp
+private val lunchFoldedHeight = 26.dp
+private val lunchExpandedHeight = 58.dp
+private val eveningBreakHeight = 26.dp
+private val gridGap = 2.dp
+private val weekHeaderHeight = 36.dp
+private val weekHeaderGap = 5.dp
 
 private data class DisplayCell(val weekday: Int, val period: Int)
 
@@ -156,7 +157,7 @@ fun WeekScreen(
             }
             .toSet()
     }
-    // The prototype keeps noon as a foldable band; imported noon meetings expand it automatically.
+    // The noon band folds only when both original noon periods are empty.
     val hasLunchClass = occurrences.any { it.periodStart in 5..6 && !it.ghost }
     val weekendHasClass = occurrences.any { !it.ghost && it.weekday >= 6 }
     val compactWeekend = !weekendHasClass && weekendDisplayMode == WeekendDisplayMode.FOLD_EMPTY
@@ -205,6 +206,7 @@ fun WeekScreen(
                     week = week,
                     currentWeek = currentWeek,
                     todayDay = scheduleState.todayWeekday,
+                    isCurrentSemesterDate = scheduleState.isCurrentDateInImportedSemester,
                     dateFor = scheduleState::dateFor,
                     compactWeekend = compactWeekend,
                     visibleDays = visibleDays,
@@ -236,7 +238,6 @@ fun WeekScreen(
                         onCourseClick = { detailOccurrence = it },
                         gridWidth = maxWidth,
                         periodFor = scheduleState::periodFor,
-                        actualPeriodFor = scheduleState::actualPeriodFor,
                     )
                 }
             }
@@ -347,6 +348,7 @@ private fun WeekHeader(
     week: Int,
     currentWeek: Int,
     todayDay: Int,
+    isCurrentSemesterDate: Boolean,
     dateFor: (Int, Int) -> java.time.LocalDate,
     compactWeekend: Boolean,
     visibleDays: List<Int>,
@@ -395,7 +397,7 @@ private fun WeekHeader(
         visibleDays.forEach { day ->
             val name = names[day - 1]
             val date = dateFor(week, day)
-            val isToday = week == currentWeek && day == todayDay
+            val isToday = isCurrentSemesterDate && week == currentWeek && day == todayDay
             Box(
                 Modifier
                     .weight(if (compactWeekend && day >= 6) .55f else 1f)
@@ -408,7 +410,7 @@ private fun WeekHeader(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("周$name", style = QztcTypography.compact, color = if (isToday) colors.onAccent else colors.ink)
-                    Text("${date.monthValue}.${date.dayOfMonth}", style = QztcTypography.compact, color = if (isToday) colors.onAccent else colors.mut)
+                    Text(scheduleDateLabel(date), style = QztcTypography.compact, color = if (isToday) colors.onAccent else colors.mut)
                 }
             }
         }
@@ -428,15 +430,16 @@ private fun WeekGrid(
     onCourseClick: (DemoOccurrence) -> Unit,
     gridWidth: Dp,
     periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
-    actualPeriodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
 ) {
     val totalWeight = visibleDays.sumOf { dayWeight(it, compactWeekend).toDouble() }.toFloat()
     val unitWidth = (gridWidth - timeColumnWidth - gridGap * visibleDays.size) / totalWeight
-    val teachingRows = if (hasLunchClass) 12 else 10
-    val outerGapCount = 11
-    val lunchInternalGapCount = if (hasLunchClass) 1 else 0
-    val totalHeight = periodHeight * teachingRows + eveningBreakHeight +
-        gridGap * (outerGapCount + lunchInternalGapCount) + if (hasLunchClass) 0.dp else lunchHeight
+    val totalHeight = if (hasLunchClass) {
+        // 13 actual teaching rows + one late-evening separator.
+        periodHeight * 13 + eveningBreakHeight + gridGap * 13
+    } else {
+        // Four morning, four afternoon and three evening rows around a folded noon band.
+        periodHeight * 11 + lunchHeight + eveningBreakHeight + gridGap * 12
+    }
     Box(Modifier.fillMaxWidth().height(totalHeight)) {
         Column(
             Modifier.fillMaxWidth(),
@@ -449,13 +452,13 @@ private fun WeekGrid(
                 hasClass = hasLunchClass,
                 visibleDays = visibleDays,
                 compactWeekend = compactWeekend,
-                actualPeriodFor = actualPeriodFor,
+                periodFor = periodFor,
                 occupiedCells = occupiedCells,
                 onClick = onToggleLunch,
             )
-            (5..7).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
+            (7..10).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
             EveningBreakRow()
-            (8..10).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
+            (11..13).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells) }
         }
         occurrences.forEach { occurrence ->
             MergedCourseCell(
@@ -463,6 +466,7 @@ private fun WeekGrid(
                 unitWidth = unitWidth,
                 compactWeekend = compactWeekend,
                 lunchHeight = lunchHeight,
+                hasLunchClass = hasLunchClass,
                 eveningBreakHeight = eveningBreakHeight,
                 visibleDays = visibleDays,
                 onClick = { if (!occurrence.ghost) onCourseClick(occurrence) },
@@ -478,7 +482,7 @@ private fun PeriodGridRow(
     compactWeekend: Boolean,
     periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
     occupiedCells: Set<DisplayCell>,
-    numberLabel: String = periodNo.toString(),
+    numberLabel: String = gridPeriodLabel(periodNo),
 ) {
     val colors = LocalQztcColors.current
     val period = periodFor(periodNo)
@@ -546,15 +550,15 @@ private fun LunchGridRow(
     hasClass: Boolean,
     visibleDays: List<Int>,
     compactWeekend: Boolean,
-    actualPeriodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
+    periodFor: (Int) -> cn.qztc.timetable.core.domain.model.Period,
     occupiedCells: Set<DisplayCell>,
     onClick: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
     if (hasClass) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gridGap)) {
-            PeriodGridRow(5, visibleDays, compactWeekend, actualPeriodFor, occupiedCells, numberLabel = "午1")
-            PeriodGridRow(6, visibleDays, compactWeekend, actualPeriodFor, occupiedCells, numberLabel = "午2")
+            PeriodGridRow(5, visibleDays, compactWeekend, periodFor, occupiedCells, numberLabel = "午1")
+            PeriodGridRow(6, visibleDays, compactWeekend, periodFor, occupiedCells, numberLabel = "午2")
         }
     } else {
         GlassSurface(
@@ -596,6 +600,7 @@ private fun MergedCourseCell(
     unitWidth: Dp,
     compactWeekend: Boolean,
     lunchHeight: Dp,
+    hasLunchClass: Boolean,
     eveningBreakHeight: Dp,
     visibleDays: List<Int>,
     onClick: () -> Unit,
@@ -603,18 +608,10 @@ private fun MergedCourseCell(
     if (occurrence.weekday !in visibleDays) return
     val colors = LocalQztcColors.current
     val palette = occurrence.visualColor(colors.isDark)
-    val y = when (occurrence.weekGridSegment()) {
-        WeekGridSegment.MORNING -> (periodHeight + gridGap) * (occurrence.periodStart - 1)
-        WeekGridSegment.NOON -> (periodHeight + gridGap) * 4 + gridGap +
-            (periodHeight + gridGap) * (occurrence.periodStart - 5)
-        WeekGridSegment.AFTERNOON -> (periodHeight + gridGap) * 4 + gridGap + lunchHeight + gridGap +
-            (periodHeight + gridGap) * (occurrence.layoutPeriodStart - 5) +
-            if (occurrence.layoutPeriodStart >= 8) eveningBreakHeight + gridGap else 0.dp
-    }
+    val y = gridRowOffset(occurrence.layoutPeriodStart, lunchHeight, hasLunchClass, eveningBreakHeight)
+    val bottom = gridRowOffset(occurrence.layoutPeriodEnd, lunchHeight, hasLunchClass, eveningBreakHeight) + periodHeight
+    val height = bottom - y
     val periodCount = occurrence.layoutPeriodEnd - occurrence.layoutPeriodStart + 1
-    val crossesEveningBreak = occurrence.layoutPeriodStart < 8 && occurrence.layoutPeriodEnd >= 8
-    val height = periodHeight * periodCount + gridGap * (periodCount - 1) +
-        if (crossesEveningBreak) eveningBreakHeight + gridGap else 0.dp
     val shape = RoundedCornerShape(QztcCorners.courseBlock)
     val precedingDays = visibleDays.count { it < occurrence.weekday }
     val precedingWeight = visibleDays.filter { it < occurrence.weekday }
@@ -689,6 +686,39 @@ private fun MergedCourseCell(
             }
         }
     }
+}
+
+/** Maps real QNU periods to the vertical rows. There is no shared or virtual row. */
+private fun gridRowOffset(
+    periodNo: Int,
+    lunchHeight: Dp,
+    hasLunchClass: Boolean,
+    eveningBreakHeight: Dp,
+): Dp = when (periodNo) {
+    in 1..4 -> (periodHeight + gridGap) * (periodNo - 1)
+    in 5..6 -> (periodHeight + gridGap) * 4 + (periodHeight + gridGap) * (periodNo - 5)
+    in 7..10 -> {
+        val afternoonStart = if (hasLunchClass) {
+            (periodHeight + gridGap) * 6
+        } else {
+            (periodHeight + gridGap) * 4 + lunchHeight + gridGap
+        }
+        afternoonStart + (periodHeight + gridGap) * (periodNo - 7)
+    }
+    in 11..13 -> {
+        val eveningStart = gridRowOffset(10, lunchHeight, hasLunchClass, eveningBreakHeight) +
+            periodHeight + gridGap + eveningBreakHeight + gridGap
+        eveningStart + (periodHeight + gridGap) * (periodNo - 11)
+    }
+    else -> error("Unsupported QNU period: $periodNo")
+}
+
+private fun gridPeriodLabel(periodNo: Int): String = when (periodNo) {
+    in 1..4 -> periodNo.toString()
+    5 -> "午1"
+    6 -> "午2"
+    in 7..13 -> (periodNo - 2).toString()
+    else -> periodNo.toString()
 }
 
 @Composable

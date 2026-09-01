@@ -10,10 +10,12 @@ import android.location.LocationManager
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -46,8 +50,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import cn.qztc.timetable.feature.timetable.R
 import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
@@ -109,7 +116,12 @@ fun CampusRouteScreen(
     val origin = currentPoint ?: CampusRouteGraph.point("main-entrance")
     val route = destination?.let { CampusRouteGraph.route(origin, it) }
 
-    Column(modifier.fillMaxSize().background(colors.solid2)) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(colors.solid2)
+            .verticalScroll(rememberScrollState()),
+    ) {
         Row(
             Modifier.fillMaxWidth().height(60.dp).padding(horizontal = QztcSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
@@ -142,7 +154,10 @@ fun CampusRouteScreen(
                 route = route,
                 current = currentPoint,
                 destination = destination,
-                modifier = Modifier.fillMaxWidth().height(310.dp).padding(horizontal = QztcSpacing.lg),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = QztcSpacing.lg)
+                    .aspectRatio(campusMapAspectRatio),
             )
             GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth().padding(QztcSpacing.lg)) {
                 Column(Modifier.padding(QztcSpacing.lg), verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
@@ -163,7 +178,7 @@ fun CampusRouteScreen(
                         style = QztcTypography.meta,
                         color = colors.mut,
                     )
-                    Text("内置路网为校内步行示意，请以现场道路和安全提示为准。", style = QztcTypography.meta, color = colors.mut)
+                    Text("内置底图为东海校区校园示意图；路线为离线步行参考，请以现场道路和安全提示为准。", style = QztcTypography.meta, color = colors.mut)
                     if (!hasPermission) {
                         Text(
                             "允许定位后，可用当前位置更新路线。",
@@ -193,25 +208,33 @@ private fun CampusMapCanvas(
     val maxLon = all.maxOf { it.coordinate.longitude }
     val routeIds = route?.points?.map(CampusPoint::id)?.toSet().orEmpty()
     Box(modifier) {
+        Image(
+            painter = painterResource(R.drawable.qnu_donghai_campus_map),
+            contentDescription = "泉州师范学院东海校区示意图",
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(QztcCorners.content)),
+            contentScale = ContentScale.Fit,
+        )
         Canvas(
             Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(QztcCorners.content))
-                .background(colors.appBg),
+                .clip(RoundedCornerShape(QztcCorners.content)),
         ) {
             fun pointOffset(point: CampusPoint): Offset {
-                val x = ((point.coordinate.longitude - minLon) / (maxLon - minLon)).toFloat()
-                val y = (1f - (point.coordinate.latitude - minLat) / (maxLat - minLat)).toFloat()
+                // The graph is geographic, while the public illustration has no tile
+                // projection metadata. Keep its nodes inside the illustrated campus core.
+                val graphX = ((point.coordinate.longitude - minLon) / (maxLon - minLon)).toFloat()
+                val graphY = (1f - (point.coordinate.latitude - minLat) / (maxLat - minLat)).toFloat()
+                val x = .32f + graphX * .53f
+                val y = .34f + graphY * .48f
                 return Offset(
                     24.dp.toPx() + x * (size.width - 48.dp.toPx()),
                     24.dp.toPx() + y * (size.height - 48.dp.toPx()),
                 )
             }
-            CampusRouteGraph.connections.forEach { (a, b) ->
-                drawLine(colors.line2, pointOffset(CampusRouteGraph.point(a)), pointOffset(CampusRouteGraph.point(b)), 2.dp.toPx(), StrokeCap.Round)
-            }
             route?.points?.zipWithNext()?.forEach { (a, b) ->
-                drawLine(colors.accent, pointOffset(a), pointOffset(b), 5.dp.toPx(), StrokeCap.Round)
+                drawLine(colors.accent.copy(alpha = .92f), pointOffset(a), pointOffset(b), 5.dp.toPx(), StrokeCap.Round)
             }
             val paint = android.graphics.Paint().apply {
                 color = colors.ink.toArgb()
@@ -222,14 +245,16 @@ private fun CampusMapCanvas(
                 color = colors.solid.copy(alpha = .88f).toArgb()
                 isAntiAlias = true
             }
-            all.forEach { point ->
+            all.filter { point ->
+                point.id == destination.id || point == current || point.id in routeIds
+            }.forEach { point ->
                 val center = pointOffset(point)
                 val isRoute = point.id in routeIds
                 drawCircle(
                     when {
                         point.id == destination.id -> colors.danger
                         point == current -> colors.accent
-                        else -> colors.solid
+                        else -> colors.solid.copy(alpha = .94f)
                     },
                     7.dp.toPx(),
                     center,
@@ -259,7 +284,9 @@ private fun CampusMapCanvas(
                     point != owner && rect.contains(center.x, center.y)
                 }
 
-            all.sortedByDescending { point ->
+            all.filter { point ->
+                point.id == destination.id || point == current || point.id in routeIds
+            }.sortedByDescending { point ->
                 when {
                     point.id == destination.id -> 3
                     point == current -> 2
@@ -289,6 +316,8 @@ private fun CampusMapCanvas(
         }
     }
 }
+
+private const val campusMapAspectRatio = 1625f / 1775f
 
 private val locationPermissions = arrayOf(
     Manifest.permission.ACCESS_FINE_LOCATION,

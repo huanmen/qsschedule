@@ -742,7 +742,11 @@ fun QztcApp() {
                                 weekendDisplayMode = preferences.weekendDisplayMode,
                                 onVisualTransition = pauseVisualEffects,
                                 onOpenDay = { selectedWeek, day ->
-                                    if (selectedWeek == demoScheduleState.currentWeek && day == demoScheduleState.todayWeekday) {
+                                    if (
+                                        demoScheduleState.isCurrentDateInImportedSemester &&
+                                        selectedWeek == demoScheduleState.currentWeek &&
+                                        day == demoScheduleState.todayWeekday
+                                    ) {
                                         demoScheduleState.selectedDay = day
                                         transientParentDestination = TopDestination.Week
                                         current = TopDestination.Today
