@@ -1,0 +1,21 @@
+[Unit]
+Description=QNU campus map collaboration service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/qnu-ditu
+ExecStart=/usr/bin/node /opt/qnu-ditu/server.mjs
+EnvironmentFile=/etc/qnu-ditu.env
+Restart=always
+RestartSec=3
+User=www-data
+Group=www-data
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/opt/qnu-ditu/data
+
+[Install]
+WantedBy=multi-user.target
