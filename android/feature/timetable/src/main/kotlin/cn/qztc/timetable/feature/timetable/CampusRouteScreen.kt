@@ -295,8 +295,21 @@ private fun CampusMapCanvas(
                     drawPath(boundary, Color(0xFFB4D0A8).copy(alpha = .8f), style = Stroke(width = 1.4.dp.toPx()))
             }
             dataset.features.filter { it.kind == "building" }.forEach { feature ->
-                    drawPath(featurePath(feature), Color(0xFFE6E5DF).copy(alpha = if (colors.isDark) .38f else .98f))
-                    drawPath(featurePath(feature), Color(0xFFD2D0C8).copy(alpha = .86f), style = Stroke(width = 1.2.dp.toPx()))
+                    val buildingFill = when (feature.buildingClass) {
+                        "school" -> Color(0xFFDCE8F0)
+                        "library", "culture" -> Color(0xFFECE2D7)
+                        "apartments", "residential" -> Color(0xFFE9E2D8)
+                        else -> Color(0xFFE7E7E1)
+                    }
+                    val buildingEdge = when (feature.buildingClass) {
+                        "school" -> Color(0xFFB9CCD8)
+                        "library", "culture" -> Color(0xFFD5BFB2)
+                        "apartments", "residential" -> Color(0xFFD0C3B7)
+                        else -> Color(0xFFCDCBC3)
+                    }
+                    drawPath(featurePath(feature), buildingFill.copy(alpha = if (colors.isDark) .44f else .98f))
+                    drawPath(featurePath(feature), buildingEdge.copy(alpha = .90f), style = Stroke(width = 1.05.dp.toPx()))
+                    drawPath(featurePath(feature), Color.White.copy(alpha = if (colors.isDark) .18f else .74f), style = Stroke(width = .56.dp.toPx()))
             }
             dataset.features.filter { it.kind == "road" || it.kind == "path" }.forEach { feature ->
                     val path = feature.points
@@ -333,6 +346,23 @@ private fun CampusMapCanvas(
                     }
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadHalo)
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadPaint)
+            }
+            if (zoom > 1.18f) {
+                dataset.features.filter { it.kind == "building" && it.name.isNotBlank() }.forEach { feature ->
+                    val point = mapOffset(feature.labelPoint ?: feature.points[feature.points.size / 2])
+                    val buildingPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color(0xFF4F5E60).toArgb()
+                        textSize = 8.5.dp.toPx()
+                        textAlign = android.graphics.Paint.Align.CENTER
+                    }
+                    val buildingHalo = android.graphics.Paint(buildingPaint).apply {
+                        color = Color.White.copy(alpha = .94f).toArgb()
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeWidth = 3.dp.toPx()
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, buildingHalo)
+                    drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, buildingPaint)
+                }
             }
             if (route.size >= 2) {
                     val routeLine = Path().apply {

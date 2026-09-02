@@ -19,6 +19,11 @@ data class CampusMapFeature(
     val kind: String,
     val subtype: String,
     val name: String,
+    val aliases: List<String> = emptyList(),
+    val placeId: String = "",
+    val buildingClass: String = "",
+    val source: String = "",
+    val labelPoint: CampusCoordinate? = null,
     val nodeIds: List<String> = emptyList(),
     val points: List<CampusCoordinate> = emptyList(),
 )

@@ -59,7 +59,7 @@ class CampusMapDataTest {
         assertTrue(asset.isFile)
         val dataset = CampusMapRepository.parse(asset.readText())
 
-        assertTrue(dataset.buildings.isNotEmpty())
+        assertTrue(dataset.buildings.size >= 80)
         assertTrue(dataset.roads.isNotEmpty())
         assertTrue(dataset.paths.isNotEmpty())
         assertTrue(dataset.campusBoundary.size >= 3)

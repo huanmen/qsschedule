@@ -187,6 +187,36 @@ function drawFeatures(kind, style) {
   }
 }
 
+function buildingPaint(feature) {
+  if (feature.buildingClass === "school") return { fill: "#dce8f0", edge: "#b9ccd8" };
+  if (["library", "culture"].includes(feature.buildingClass)) return { fill: "#ece2d7", edge: "#d5bfb2" };
+  if (["apartments", "residential"].includes(feature.buildingClass)) return { fill: "#e9e2d8", edge: "#d0c3b7" };
+  return { fill: "#e7e7e1", edge: "#cdcbc3" };
+}
+
+function drawBuildings() {
+  for (const feature of state.dataset.features || []) {
+    if (feature.kind !== "building") continue;
+    const paint = buildingPaint(feature);
+    pathFor(feature.points, true);
+    canvasContext.save();
+    canvasContext.fillStyle = paint.fill;
+    canvasContext.shadowColor = "rgba(77, 88, 91, .14)";
+    canvasContext.shadowBlur = 3;
+    canvasContext.shadowOffsetY = 1;
+    canvasContext.fill();
+    canvasContext.restore();
+    pathFor(feature.points, true);
+    canvasContext.strokeStyle = paint.edge;
+    canvasContext.lineWidth = 1.05;
+    canvasContext.lineJoin = "round";
+    canvasContext.stroke();
+    canvasContext.strokeStyle = "rgba(255,255,255,.76)";
+    canvasContext.lineWidth = .56;
+    canvasContext.stroke();
+  }
+}
+
 function drawTextLabel(text, point, { size = 11, color = "#5f6a72", weight = 600, align = "left" } = {}) {
   if (!text) return;
   canvasContext.save();
@@ -211,6 +241,16 @@ function drawRoadLabels() {
     if (point.x < 20 || point.y < 20 || point.x > canvasSize.width - 20 || point.y > canvasSize.height - 20) continue;
     drawTextLabel(feature.name, point, { size: state.view.zoom > 1.25 ? 10 : 9, color: "#a27f68", weight: 500, align: "center" });
     names.add(feature.name);
+  }
+}
+
+function drawBuildingLabels() {
+  if (state.view.zoom < 1.18) return;
+  for (const feature of state.dataset.features || []) {
+    if (feature.kind !== "building" || !feature.name) continue;
+    const point = screenPoint(feature.labelPoint || feature.points[Math.floor(feature.points.length / 2)]);
+    if (point.x < -80 || point.y < -30 || point.x > canvasSize.width + 80 || point.y > canvasSize.height + 30) continue;
+    drawTextLabel(feature.name, point, { size: state.view.zoom > 1.65 ? 10 : 9, color: "#4f5e60", weight: 650, align: "center" });
   }
 }
 
@@ -287,10 +327,9 @@ function draw() {
   }
   if (state.layers.path) drawFeatures((feature) => feature.kind === "path", { stroke: () => "#9db9a8", width: () => 1.7 });
   if (state.layers.building) {
-    drawFeatures((feature) => feature.kind === "building", { fill: () => "#e6e5df", stroke: () => "#d2d0c8", width: () => 1.2 });
-    drawFeatures((feature) => feature.kind === "building", { stroke: () => "rgba(255,255,255,.88)", width: () => .8 });
+    drawBuildings();
   }
-  if (state.layers.label) drawRoadLabels();
+  if (state.layers.label) { drawRoadLabels(); drawBuildingLabels(); }
   drawRoute();
   if (state.layers.label) {
     for (const place of state.places.filter(isPublished)) { drawMarker(place); drawLabel(place); }
@@ -465,6 +504,30 @@ function placeFromCanvasPoint(x, y) {
   return closest?.place || null;
 }
 
+function pointInsidePolygon(point, polygon) {
+  let inside = false;
+  for (let index = 0, previous = polygon.length - 1; index < polygon.length; previous = index++) {
+    const current = polygon[index];
+    const earlier = polygon[previous];
+    const crosses = (current.y > point.y) !== (earlier.y > point.y);
+    if (crosses && point.x < (earlier.x - current.x) * (point.y - current.y) / (earlier.y - current.y) + current.x) inside = !inside;
+  }
+  return inside;
+}
+
+function buildingFromCanvasPoint(x, y) {
+  if (!state.dataset) return null;
+  const target = { x, y };
+  for (const feature of state.dataset.features || []) {
+    if (feature.kind !== "building" || !feature.placeId || feature.points.length < 3) continue;
+    const polygon = feature.points.map(screenPoint);
+    if (!pointInsidePolygon(target, polygon)) continue;
+    const place = state.places.find((item) => item.id === feature.placeId);
+    if (place) return place;
+  }
+  return null;
+}
+
 function canvasPointerPosition(event) { const rect = dom.canvas.getBoundingClientRect(); return { x: event.clientX - rect.left, y: event.clientY - rect.top }; }
 
 function bindEvents() {
@@ -482,7 +545,7 @@ function bindEvents() {
   dom.form.addEventListener("submit", submitDialog); dom.dialog.querySelectorAll('[value="cancel"]').forEach((button) => button.addEventListener("click", () => dom.dialog.close()));
   dom.canvas.addEventListener("pointerdown", (event) => { const position = canvasPointerPosition(event); pointer = { id: event.pointerId, x: position.x, y: position.y, startX: position.x, startY: position.y, panX: state.view.panX, panY: state.view.panY }; dom.canvas.setPointerCapture(event.pointerId); dom.canvas.classList.add("dragging"); });
   dom.canvas.addEventListener("pointermove", (event) => { const position = canvasPointerPosition(event); if (state.dataset) dom.coordinate.textContent = formatCoordinate(coordinateAt(position.x, position.y)); if (!pointer || pointer.id !== event.pointerId) return; state.view.panX = pointer.panX + position.x - pointer.x; state.view.panY = pointer.panY + position.y - pointer.y; draw(); });
-  dom.canvas.addEventListener("pointerup", (event) => { const position = canvasPointerPosition(event); const wasClick = pointer && Math.hypot(position.x - pointer.startX, position.y - pointer.startY) < 7; pointer = null; dom.canvas.classList.remove("dragging"); if (!wasClick || !state.dataset) return; if (state.addMode) { const coordinate = coordinateAt(position.x, position.y); state.addMode = false; updateAddMode(); openPlaceDialog({ mode: "new", coordinate }); return; } const place = placeFromCanvasPoint(position.x, position.y); if (place) selectPlace(place, { center: false }); });
+  dom.canvas.addEventListener("pointerup", (event) => { const position = canvasPointerPosition(event); const wasClick = pointer && Math.hypot(position.x - pointer.startX, position.y - pointer.startY) < 7; pointer = null; dom.canvas.classList.remove("dragging"); if (!wasClick || !state.dataset) return; if (state.addMode) { const coordinate = coordinateAt(position.x, position.y); state.addMode = false; updateAddMode(); openPlaceDialog({ mode: "new", coordinate }); return; } const place = placeFromCanvasPoint(position.x, position.y) || buildingFromCanvasPoint(position.x, position.y); if (place) selectPlace(place, { center: false }); });
   dom.canvas.addEventListener("pointerleave", () => { if (!pointer) dom.coordinate.textContent = "--"; });
   dom.canvas.addEventListener("wheel", (event) => { event.preventDefault(); const position = canvasPointerPosition(event); zoomAt(event.deltaY > 0 ? 1 / 1.14 : 1.14, position.x, position.y); }, { passive: false });
   window.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); dom.search.focus(); } if (event.key === "Escape" && state.addMode) { state.addMode = false; updateAddMode(); } });
