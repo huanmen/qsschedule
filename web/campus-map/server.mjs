@@ -20,9 +20,9 @@ const json = (value) => JSON.stringify(value);
 async function readDatabase() {
   try {
     const parsed = JSON.parse(await fs.readFile(DATA_PATH, "utf8"));
-    return { version: 1, updatedAt: parsed.updatedAt || now(), places: Array.isArray(parsed.places) ? parsed.places : [], aliasSuggestions: Array.isArray(parsed.aliasSuggestions) ? parsed.aliasSuggestions : [] };
+    return { version: 1, updatedAt: parsed.updatedAt || now(), places: Array.isArray(parsed.places) ? parsed.places : [], aliasSuggestions: Array.isArray(parsed.aliasSuggestions) ? parsed.aliasSuggestions : [], locationSuggestions: Array.isArray(parsed.locationSuggestions) ? parsed.locationSuggestions : [] };
   } catch {
-    return { version: 1, updatedAt: now(), places: [], aliasSuggestions: [] };
+    return { version: 1, updatedAt: now(), places: [], aliasSuggestions: [], locationSuggestions: [] };
   }
 }
 
@@ -119,7 +119,7 @@ function rateLimited(request) {
 }
 
 function nextBatchNumber(database) {
-  const values = [...database.places, ...database.aliasSuggestions]
+  const values = [...database.places, ...database.aliasSuggestions, ...database.locationSuggestions]
     .map((item) => Number(item.batchNumber))
     .filter((value) => Number.isInteger(value) && value > 0);
   return Math.max(0, ...values) + 1;
@@ -133,7 +133,15 @@ function publicDatabase(database) {
     aliasSuggestions: database.aliasSuggestions
       .filter((suggestion) => suggestion.status === "pending")
       .map(({ id, placeId, aliases: values, status, createdAt, batchNumber }) => ({ id, placeId, aliases: values, status, createdAt, batchNumber })),
+    locationSuggestions: database.locationSuggestions
+      .filter((suggestion) => suggestion.status === "pending")
+      .map(({ id, placeId, from, to, status, createdAt, batchNumber }) => ({ id, placeId, from, to, status, createdAt, batchNumber })),
   };
+}
+
+function addLocationHistory(place, from, to, source) {
+  if (Math.abs(from.latitude - to.latitude) < 0.0000001 && Math.abs(from.longitude - to.longitude) < 0.0000001) return;
+  place.locationHistory = [...(Array.isArray(place.locationHistory) ? place.locationHistory : []), { from, to, source, changedAt: now() }].slice(-20);
 }
 
 function exportPackage(database, includePending) {
@@ -201,12 +209,46 @@ async function handleApi(request, response, url) {
     const place = database.places.find((item) => item.id === segments[2]); if (!place) { fail(response, 404, "地点不存在"); return true; }
     place.status = "rejected"; place.reviewedAt = now(); await writeDatabase(database); send(response, 200, { place }); return true;
   }
+  if (segments[1] === "places" && segments[2] && segments[3] === "location-suggestions" && request.method === "POST") {
+    const user = currentUser(request); if (!user) { fail(response, 401, "请登录后提交位置建议"); return true; }
+    if (rateLimited(request)) { fail(response, 429, "提交过于频繁，请稍后再试"); return true; }
+    const place = database.places.find((item) => item.id === segments[2]); if (!place || place.status === "rejected") { fail(response, 404, "地点不存在"); return true; }
+    let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
+    const to = coordinates(body); if (!to) { fail(response, 400, "建议位置不在校园地图范围内"); return true; }
+    const from = coordinates(place); if (!from) { fail(response, 400, "当前地点坐标无效"); return true; }
+    const duplicate = database.locationSuggestions.some((item) => item.placeId === place.id && item.status === "pending" && item.to.latitude === to.latitude && item.to.longitude === to.longitude);
+    if (duplicate) { fail(response, 409, "已有相同的位置建议"); return true; }
+    const suggestion = { id: `location-${randomUUID()}`, placeId: place.id, from, to, status: "pending", submittedBy: user.username, batchNumber: nextBatchNumber(database), createdAt: now() };
+    database.locationSuggestions.push(suggestion); await writeDatabase(database); send(response, 201, { suggestion }); return true;
+  }
+  if (segments[1] === "location-suggestions" && segments[2] && segments[3] === "approve" && request.method === "POST") {
+    if (!isAdmin(request)) { fail(response, 401, "需要管理员权限"); return true; }
+    const suggestion = database.locationSuggestions.find((item) => item.id === segments[2]); if (!suggestion) { fail(response, 404, "位置建议不存在"); return true; }
+    const place = database.places.find((item) => item.id === suggestion.placeId); if (!place) { fail(response, 404, "对应地点不存在"); return true; }
+    const from = coordinates(place); const to = coordinates(suggestion.to); if (!from || !to) { fail(response, 400, "位置建议坐标无效"); return true; }
+    addLocationHistory(place, from, to, "community-location-suggestion");
+    Object.assign(place, to, { coordinateSystem: "WGS84", coordinateSource: "community-location-suggestion", positionUpdatedAt: now() });
+    suggestion.status = "approved"; suggestion.reviewedAt = now(); await writeDatabase(database); send(response, 200, { place, suggestion }); return true;
+  }
+  if (segments[1] === "location-suggestions" && segments[2] && segments[3] === "reject" && request.method === "POST") {
+    if (!isAdmin(request)) { fail(response, 401, "需要管理员权限"); return true; }
+    const suggestion = database.locationSuggestions.find((item) => item.id === segments[2]); if (!suggestion) { fail(response, 404, "位置建议不存在"); return true; }
+    suggestion.status = "rejected"; suggestion.reviewedAt = now(); await writeDatabase(database); send(response, 200, { suggestion }); return true;
+  }
   if (segments[1] === "places" && segments[2] && request.method === "PATCH") {
     if (!isAdmin(request)) { fail(response, 401, "需要管理员权限"); return true; }
     const place = database.places.find((item) => item.id === segments[2]); if (!place) { fail(response, 404, "地点不存在"); return true; }
     let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
-    const position = coordinates(body); if (!position) { fail(response, 400, "坐标不在校园地图范围内"); return true; }
-    Object.assign(place, position, { coordinateSystem: "WGS84", coordinateSource: "administrator-adjusted", positionUpdatedAt: now() });
+    let changed = false;
+    if (body.name !== undefined) { const name = text(body.name, 80); if (!name) { fail(response, 400, "地点名称不能为空"); return true; } place.name = name; changed = true; }
+    if (body.aliases !== undefined) { place.aliases = aliases(body.aliases); changed = true; }
+    if (body.latitude !== undefined || body.longitude !== undefined) {
+      const position = coordinates(body); if (!position) { fail(response, 400, "坐标不在校园地图范围内"); return true; }
+      const from = coordinates(place); if (from) addLocationHistory(place, from, position, "administrator-adjusted");
+      Object.assign(place, position, { coordinateSystem: "WGS84", coordinateSource: "administrator-adjusted", positionUpdatedAt: now() }); changed = true;
+    }
+    if (!changed) { fail(response, 400, "没有可保存的修改"); return true; }
+    place.updatedAt = now();
     await writeDatabase(database); send(response, 200, { place }); return true;
   }
   if (segments[1] === "places" && segments[2] && segments[3] === "aliases" && request.method === "POST") {
@@ -221,6 +263,8 @@ async function handleApi(request, response, url) {
   if (segments[1] === "places" && segments[2] && request.method === "DELETE") {
     if (!isAdmin(request)) { fail(response, 401, "需要管理员令牌"); return true; }
     const before = database.places.length; database.places = database.places.filter((item) => item.id !== segments[2]); if (database.places.length === before) { fail(response, 404, "地点不存在"); return true; }
+    database.aliasSuggestions = database.aliasSuggestions.filter((item) => item.placeId !== segments[2]);
+    database.locationSuggestions = database.locationSuggestions.filter((item) => item.placeId !== segments[2]);
     await writeDatabase(database); send(response, 200, { ok: true }); return true;
   }
   if (segments[1] === "suggestions" && segments[2] && segments[3] === "approve" && request.method === "POST") {

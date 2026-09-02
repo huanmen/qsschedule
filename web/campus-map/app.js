@@ -24,14 +24,17 @@ const state = {
   dataset: null,
   places: [],
   aliasSuggestions: [],
+  locationSuggestions: [],
   selected: null,
   route: null,
+  routeActive: false,
   location: null,
   customOrigin: loadCustomOrigin(),
   graph: null,
   addMode: false,
   originMode: false,
   adjustingPlace: null,
+  suggestingLocation: null,
   labelBoxes: [],
   markerObstacles: [],
   dialogContext: null,
@@ -122,6 +125,7 @@ async function loadPlaces({ quiet = false } = {}) {
     const payload = await request("/places");
     state.places = payload.places || [];
     state.aliasSuggestions = payload.aliasSuggestions || [];
+    state.locationSuggestions = payload.locationSuggestions || [];
     renderSuggestions();
     if (!quiet) setStatus(`已加载 ${state.places.filter(isPublished).length} 个已发布地点`, "success");
   } catch (error) {
@@ -397,7 +401,7 @@ function drawRoute() {
 
 function drawMarker(place, variant = "place") {
   const point = screenPoint(place); const selected = state.selected?.id === place.id;
-  const color = variant === "current" ? "#347fc8" : selected ? "#d55c57" : isPublished(place) ? "#33826f" : "#c18a48";
+  const color = variant === "current" ? "#347fc8" : variant === "relocation-source" ? "#8a9794" : variant === "relocation-target" ? "#a94e8c" : selected ? "#d55c57" : isPublished(place) ? "#33826f" : "#c18a48";
   canvasContext.save();
   canvasContext.shadowColor = "rgba(48,65,72,.2)"; canvasContext.shadowBlur = 5; canvasContext.shadowOffsetY = 2;
   canvasContext.beginPath(); canvasContext.moveTo(point.x, point.y + 10); canvasContext.bezierCurveTo(point.x - 12, point.y - 3, point.x - 9, point.y - 12, point.x, point.y - 12); canvasContext.bezierCurveTo(point.x + 9, point.y - 12, point.x + 12, point.y - 3, point.x, point.y + 10); canvasContext.fillStyle = "#ffffff"; canvasContext.fill();
@@ -405,7 +409,50 @@ function drawMarker(place, variant = "place") {
   canvasContext.beginPath(); canvasContext.moveTo(point.x, point.y + 8); canvasContext.bezierCurveTo(point.x - 9, point.y - 3, point.x - 7, point.y - 9, point.x, point.y - 9); canvasContext.bezierCurveTo(point.x + 7, point.y - 9, point.x + 9, point.y - 3, point.x, point.y + 8); canvasContext.fillStyle = color; canvasContext.fill();
   canvasContext.beginPath(); canvasContext.arc(point.x, point.y - 2, selected ? 4.1 : 3.1, 0, Math.PI * 2); canvasContext.fillStyle = "rgba(255,255,255,.96)"; canvasContext.fill();
   if (variant === "current") { canvasContext.beginPath(); canvasContext.arc(point.x, point.y - 2, 8.5, 0, Math.PI * 2); canvasContext.strokeStyle = "rgba(52,127,200,.26)"; canvasContext.lineWidth = 2; canvasContext.stroke(); }
+  if (variant === "relocation-target") { canvasContext.beginPath(); canvasContext.arc(point.x, point.y - 2, 8.5, 0, Math.PI * 2); canvasContext.strokeStyle = "rgba(169,78,140,.34)"; canvasContext.setLineDash([3, 3]); canvasContext.lineWidth = 2; canvasContext.stroke(); canvasContext.setLineDash([]); }
   canvasContext.restore();
+}
+
+function drawLocationSuggestions() {
+  for (const suggestion of state.locationSuggestions) {
+    const from = suggestion.from; const to = suggestion.to;
+    if (!from || !to) continue;
+    const start = screenPoint(from); const end = screenPoint(to);
+    canvasContext.save();
+    canvasContext.strokeStyle = "rgba(169,78,140,.42)";
+    canvasContext.lineWidth = 1.5;
+    canvasContext.setLineDash([5, 4]);
+    canvasContext.beginPath(); canvasContext.moveTo(start.x, start.y); canvasContext.lineTo(end.x, end.y); canvasContext.stroke();
+    canvasContext.restore();
+    const place = state.places.find((item) => item.id === suggestion.placeId);
+    drawMarker({ ...from, id: `${suggestion.id}-from` }, "relocation-source");
+    drawMarker({ ...to, id: `${suggestion.id}-to`, name: place?.name || "建议位置" }, "relocation-target");
+    if (state.layers.label) drawManagedTextLabel(`${place?.name || "地点"}·建议位置`, [
+      { x: end.x + 13, y: end.y - 14, align: "left" },
+      { x: end.x + 13, y: end.y + 16, align: "left" },
+      { x: end.x - 13, y: end.y - 14, align: "right" }
+    ], { size: 9, color: "#8e3f76", weight: 700 });
+  }
+}
+
+function drawLocationHistory() {
+  if (!isAdmin() || !state.selected || !state.layers.suggestionMarker) return;
+  const history = Array.isArray(state.selected.locationHistory) ? state.selected.locationHistory : [];
+  const latest = history.at(-1);
+  if (!latest?.from || !latest?.to) return;
+  const start = screenPoint(latest.from); const end = screenPoint(latest.to);
+  canvasContext.save();
+  canvasContext.strokeStyle = "rgba(91,108,104,.52)";
+  canvasContext.lineWidth = 1.5;
+  canvasContext.setLineDash([4, 4]);
+  canvasContext.beginPath(); canvasContext.moveTo(start.x, start.y); canvasContext.lineTo(end.x, end.y); canvasContext.stroke();
+  canvasContext.restore();
+  drawMarker({ ...latest.from, id: `${state.selected.id}-history-from` }, "relocation-source");
+  if (state.layers.label) drawManagedTextLabel(`${state.selected.name}·原位置`, [
+    { x: start.x + 13, y: start.y - 14, align: "left" },
+    { x: start.x - 13, y: start.y - 14, align: "right" },
+    { x: start.x, y: start.y + 25, align: "center" }
+  ], { size: 9, color: "#647873", weight: 650 });
 }
 
 function clusterPlaces(places, distance) {
@@ -512,6 +559,8 @@ function draw() {
   }
   if (state.layers.suggestionMarker) {
     for (const cluster of visiblePlaceClusters(state.places.filter((place) => !isPublished(place) && place.status === "pending"))) drawPlaceCluster(cluster, "suggestion");
+    drawLocationSuggestions();
+    drawLocationHistory();
   }
   if (state.layers.label) {
     drawBuildingLabels();
@@ -570,7 +619,12 @@ function routeOrigin() {
 }
 
 function rebuildRoute() {
-  if (!state.selected || !state.graph) { state.route = null; dom.routeSummary.textContent = "选择地点后可规划校内步行路线"; draw(); return; }
+  if (!state.routeActive || !state.selected || !state.graph) {
+    state.route = null;
+    dom.routeSummary.textContent = state.selected ? "点击“导航到这里”规划校内步行路线" : "选择地点后可规划校内步行路线";
+    draw();
+    return;
+  }
   const origin = routeOrigin();
   if (!origin) return;
   const start = nearestGraphNode(origin); const end = nearestGraphNode(state.selected);
@@ -590,28 +644,37 @@ function centerOn(point, zoom = Math.max(state.view.zoom, 1.7)) {
 }
 
 function selectPlace(place, { center = true } = {}) {
-  state.selected = place; state.addMode = false; state.originMode = false; state.adjustingPlace = null; updateAddMode(); renderSelected();
+  state.selected = place; state.routeActive = false; state.addMode = false; state.originMode = false; state.adjustingPlace = null; state.suggestingLocation = null; updateAddMode(); renderSelected();
   if (center) centerOn(place); rebuildRoute();
 }
 
 function renderSelected() {
   if (!state.selected) { dom.selectedSection.hidden = true; return; }
   const place = state.selected; const aliases = (place.aliases || []).map((alias) => `<span class="alias-chip">${escapeHtml(alias)}</span>`).join("");
+  const canSuggestLocation = isPublished(place);
+  const hasLocationSuggestion = state.locationSuggestions.some((item) => item.placeId === place.id);
+  const locationHistory = isAdmin() && Array.isArray(place.locationHistory) ? place.locationHistory.slice(-5).reverse().map((item) => `<div><span>${escapeHtml(formatCoordinate(item.from))}</span><b>→</b><span>${escapeHtml(formatCoordinate(item.to))}</span></div>`).join("") : "";
   dom.selectedSection.hidden = false;
   dom.selectedPlace.innerHTML = `
     <article class="selected-card">
       <h3>${escapeHtml(place.name)}${isPublished(place) ? "" : '<span class="result-status">待确认</span>'}</h3>
       <div class="place-meta">${escapeHtml(categoryName(place.category, place))} · ${escapeHtml(formatCoordinate(place))}</div>
+      ${hasLocationSuggestion ? '<div class="location-suggestion-note">已有位置建议，等待管理员审核</div>' : ""}
+      ${locationHistory ? `<div class="location-history"><strong>位置变更记录</strong>${locationHistory}</div>` : ""}
       ${place.note ? `<p class="place-meta">${escapeHtml(place.note)}</p>` : ""}
       ${aliases ? `<div class="alias-list">${aliases}</div>` : ""}
       <div class="selected-actions">
-        <button class="secondary-button" id="route-place" data-icon="route">导航到这里</button>
-        ${isAdmin() ? `<button class="secondary-button" id="adjust-place" data-icon="pin">${state.adjustingPlace?.id === place.id ? "取消调整" : "调整位置"}</button>` : ""}
-        <button class="text-button" id="suggest-alias" data-icon="edit">补充别称</button>
+        <button class="secondary-button small-action" id="route-place" data-icon="route">导航到这里</button>
+        ${isAdmin() ? `<button class="secondary-button small-action" id="edit-place" data-icon="edit">编辑地点</button><button class="secondary-button small-action" id="adjust-place" data-icon="pin">${state.adjustingPlace?.id === place.id ? "取消调整" : "调整位置"}</button><button class="danger-button small-action" id="delete-place" data-icon="trash">删除地点</button>` : ""}
+        ${canSuggestLocation ? `<button class="secondary-button small-action" id="suggest-location" data-icon="pin">${state.suggestingLocation?.id === place.id ? "取消改位" : "建议改位置"}</button>` : ""}
+        <button class="secondary-button small-action" id="suggest-alias" data-icon="edit">补充别称</button>
       </div>
     </article>`;
-  document.querySelector("#route-place")?.addEventListener("click", () => { centerOn(place); rebuildRoute(); });
+  document.querySelector("#route-place")?.addEventListener("click", () => { state.routeActive = true; centerOn(place); rebuildRoute(); });
+  document.querySelector("#edit-place")?.addEventListener("click", () => openEditPlaceDialog(place));
   document.querySelector("#adjust-place")?.addEventListener("click", () => toggleAdjustPlace(place));
+  document.querySelector("#delete-place")?.addEventListener("click", () => deletePlace(place));
+  document.querySelector("#suggest-location")?.addEventListener("click", () => toggleSuggestLocation(place));
   document.querySelector("#suggest-alias")?.addEventListener("click", () => openPlaceDialog({ mode: "alias", place }));
 }
 
@@ -629,6 +692,7 @@ function toggleAdjustPlace(place) {
   state.adjustingPlace = state.adjustingPlace?.id === place.id ? null : { ...place };
   state.addMode = false;
   state.originMode = false;
+  state.suggestingLocation = null;
   updateAddMode();
   renderSelected();
   if (state.adjustingPlace) { centerOn(place); showToast("请在地图上点击新的位置"); }
@@ -644,6 +708,7 @@ async function saveAdjustedPlace(position) {
     state.places = state.places.map((place) => place.id === updated.id ? updated : place);
     state.selected = updated;
     state.adjustingPlace = null;
+    state.routeActive = false;
     updateAddMode();
     renderSelected();
     searchPlaces();
@@ -652,10 +717,66 @@ async function saveAdjustedPlace(position) {
   } catch (error) { showToast(error.message); }
 }
 
+function toggleSuggestLocation(place) {
+  if (!state.user) { openAuthDialog(); showToast("请先登录后提交位置建议"); return; }
+  state.suggestingLocation = state.suggestingLocation?.id === place.id ? null : { ...place };
+  state.addMode = false;
+  state.originMode = false;
+  state.adjustingPlace = null;
+  updateAddMode();
+  renderSelected();
+  if (state.suggestingLocation) { centerOn(place); showToast("请在地图上点击你认为更准确的位置"); }
+  else showToast("已取消位置建议");
+}
+
+async function saveSuggestedLocation(position) {
+  const target = state.suggestingLocation;
+  if (!target) return;
+  try {
+    await request(`/places/${encodeURIComponent(target.id)}/location-suggestions`, { method: "POST", body: JSON.stringify(position) });
+    state.suggestingLocation = null;
+    await loadPlaces({ quiet: true });
+    updateAddMode();
+    renderSelected();
+    draw();
+    showToast("位置建议已提交，等待管理员审核");
+  } catch (error) { showToast(error.message); }
+}
+
+function openEditPlaceDialog(place) {
+  if (!isAdmin()) { showToast("需要管理员权限才能编辑地点"); return; }
+  state.dialogContext = { mode: "edit", place };
+  dom.dialogTitle.textContent = "编辑地点";
+  dom.dialogCoordinate.textContent = formatCoordinate(place);
+  dom.dialogFootnote.textContent = "保存后会更新正式地点；位置请使用“调整位置”单独修改。";
+  dom.placeName.disabled = false;
+  dom.placeName.value = place.name || "";
+  dom.placeAliases.value = (place.aliases || []).join("、");
+  dom.submitPlace.innerHTML = `${icons.check}保存修改`;
+  dom.dialog.showModal();
+  dom.placeName.focus();
+}
+
+async function deletePlace(place) {
+  if (!isAdmin()) { showToast("需要管理员权限才能删除地点"); return; }
+  if (!window.confirm(`确定删除“${place.name}”吗？`)) return;
+  try {
+    await request(`/places/${encodeURIComponent(place.id)}`, { method: "DELETE" });
+    state.selected = null;
+    state.route = null;
+    state.routeActive = false;
+    await loadPlaces({ quiet: true });
+    renderSelected();
+    searchPlaces();
+    draw();
+    showToast("地点已删除");
+  } catch (error) { showToast(error.message); }
+}
+
 function updateAddMode() {
-  const placementMode = state.addMode || state.originMode || state.adjustingPlace;
+  const placementMode = state.addMode || state.originMode || state.adjustingPlace || state.suggestingLocation;
   dom.frame.classList.toggle("adding", Boolean(placementMode)); dom.mapModeIndicator.hidden = !placementMode;
-  dom.mapModeIndicator.innerHTML = `${icons.pin}${state.adjustingPlace ? `点击地图调整“${escapeHtml(state.adjustingPlace.name)}”的位置` : state.originMode ? "点击地图设置个人起点" : "点击地图建议地点"}`;
+  dom.mapModeIndicator.innerHTML = `${icons.pin}${state.adjustingPlace ? `点击地图调整“${escapeHtml(state.adjustingPlace.name)}”的位置` : state.suggestingLocation ? `点击地图建议“${escapeHtml(state.suggestingLocation.name)}”的新位置` : state.originMode ? "点击地图设置个人起点" : "点击地图建议地点"}`;
   dom.addButton.innerHTML = `${icons.plus}${state.addMode ? "取消放置" : "建议地点"}`;
   dom.addButton.classList.toggle("secondary-button", state.addMode); dom.addButton.classList.toggle("primary-button", !state.addMode);
   dom.setOriginButton.innerHTML = `${icons.pin}${state.originMode ? "取消设定" : state.customOrigin ? "取消起点" : "设起点"}`;
@@ -681,7 +802,11 @@ async function submitDialog(event) {
   const aliasValues = dom.placeAliases.value.split(/[，,、\n]/).map((value) => value.trim()).filter(Boolean);
   try {
     dom.submitPlace.disabled = true;
-    if (context.mode === "alias") {
+    if (context.mode === "edit") {
+      const payload = await request(`/places/${encodeURIComponent(context.place.id)}`, { method: "PATCH", body: JSON.stringify({ name: dom.placeName.value, aliases: aliasValues }) });
+      state.selected = payload.place;
+      showToast("地点信息已保存");
+    } else if (context.mode === "alias") {
       await request(`/places/${encodeURIComponent(context.place.id)}/aliases`, { method: "POST", body: JSON.stringify({ aliases: aliasValues }) });
       showToast("别称已提交，等待确认");
     } else {
@@ -707,6 +832,8 @@ async function approvePlace(id) { await completeReview(`/places/${encodeURICompo
 async function rejectPlace(id) { await completeReview(`/places/${encodeURIComponent(id)}/reject`, "建议已驳回"); }
 async function approveAlias(id) { await completeReview(`/suggestions/${encodeURIComponent(id)}/approve`, "别称已采纳"); }
 async function rejectAlias(id) { await completeReview(`/suggestions/${encodeURIComponent(id)}/reject`, "别称建议已驳回"); }
+async function approveLocation(id) { await completeReview(`/location-suggestions/${encodeURIComponent(id)}/approve`, "位置已采纳，原位置已记录"); }
+async function rejectLocation(id) { await completeReview(`/location-suggestions/${encodeURIComponent(id)}/reject`, "位置建议已驳回"); }
 
 function suggestionBatchNumber(item) {
   return Number.isInteger(Number(item.batchNumber)) && Number(item.batchNumber) > 0 ? Number(item.batchNumber) : 1;
@@ -715,17 +842,23 @@ function suggestionBatchNumber(item) {
 function renderSuggestionMarkup(compact = false) {
   const places = state.places.filter((place) => place.status === "pending");
   const aliases = state.aliasSuggestions.filter((suggestion) => suggestion.status === "pending");
-  if (!places.length && !aliases.length) return '<div class="empty-state">当前没有待采纳建议。</div>';
+  const locations = state.locationSuggestions.filter((suggestion) => suggestion.status === "pending");
+  if (!places.length && !aliases.length && !locations.length) return '<div class="empty-state">当前没有待采纳建议。</div>';
   const batches = new Map();
   for (const place of places) {
     const number = suggestionBatchNumber(place);
-    if (!batches.has(number)) batches.set(number, { places: [], aliases: [] });
+    if (!batches.has(number)) batches.set(number, { places: [], aliases: [], locations: [] });
     batches.get(number).places.push(place);
   }
   for (const suggestion of aliases) {
     const number = suggestionBatchNumber(suggestion);
-    if (!batches.has(number)) batches.set(number, { places: [], aliases: [] });
+    if (!batches.has(number)) batches.set(number, { places: [], aliases: [], locations: [] });
     batches.get(number).aliases.push(suggestion);
+  }
+  for (const suggestion of locations) {
+    const number = suggestionBatchNumber(suggestion);
+    if (!batches.has(number)) batches.set(number, { places: [], aliases: [], locations: [] });
+    batches.get(number).locations.push(suggestion);
   }
   const firstBatch = [...batches.keys()].sort((a, b) => a - b)[0];
   const batchMarkup = [...batches.entries()].sort((a, b) => a[0] - b[0]).map(([number, batch]) => {
@@ -739,7 +872,11 @@ function renderSuggestionMarkup(compact = false) {
       const place = state.places.find((item) => item.id === suggestion.placeId);
       return `<article class="suggestion-card"><div><strong>${escapeHtml(place?.name || "未知地点")}</strong><span class="suggestion-kind">别称建议</span></div><small>${escapeHtml((suggestion.aliases || []).join("、"))}</small><div class="suggestion-actions">${place ? `<button class="secondary-button suggestion-focus" data-id="${escapeHtml(place.id)}">查看地图</button>` : ""}${isAdmin() ? `<button class="primary-button alias-approve" data-id="${escapeHtml(suggestion.id)}">采纳</button><button class="text-button alias-reject" data-id="${escapeHtml(suggestion.id)}">驳回</button>` : ""}</div></article>`;
     }).join("");
-    return `<li class="suggestion-batch ${compact ? "suggestion-batch-compact" : ""}"><details class="suggestion-batch-details"${number === firstBatch ? " open" : ""}><summary class="suggestion-batch-heading"><strong>提交批次 ${number}</strong><span>${batch.places.length + batch.aliases.length} 条建议</span></summary>${placeCards}${aliasCards}</details></li>`;
+    const locationCards = batch.locations.map((suggestion) => {
+      const place = state.places.find((item) => item.id === suggestion.placeId);
+      return `<article class="suggestion-card relocation-card"><div><strong>${escapeHtml(place?.name || "未知地点")}</strong><span class="suggestion-kind relocation-kind">位置建议</span></div><small>原位置：${escapeHtml(formatCoordinate(suggestion.from))}<br>建议位置：${escapeHtml(formatCoordinate(suggestion.to))}</small><div class="suggestion-actions">${place ? `<button class="secondary-button suggestion-focus" data-id="${escapeHtml(place.id)}">查看地图</button>` : ""}${isAdmin() ? `<button class="primary-button location-approve" data-id="${escapeHtml(suggestion.id)}">采纳位置</button><button class="text-button location-reject" data-id="${escapeHtml(suggestion.id)}">驳回</button>` : ""}</div></article>`;
+    }).join("");
+    return `<li class="suggestion-batch ${compact ? "suggestion-batch-compact" : ""}"><details class="suggestion-batch-details"${number === firstBatch ? " open" : ""}><summary class="suggestion-batch-heading"><strong>提交批次 ${number}</strong><span>${batch.places.length + batch.aliases.length + batch.locations.length} 条建议</span></summary>${placeCards}${aliasCards}${locationCards}</details></li>`;
   }).join("");
   return `<ol class="suggestion-batch-list">${batchMarkup}</ol>`;
 }
@@ -754,12 +891,14 @@ function bindSuggestionActions(container) {
   container.querySelectorAll(".review-reject").forEach((button) => button.addEventListener("click", () => rejectPlace(button.dataset.id)));
   container.querySelectorAll(".alias-approve").forEach((button) => button.addEventListener("click", () => approveAlias(button.dataset.id)));
   container.querySelectorAll(".alias-reject").forEach((button) => button.addEventListener("click", () => rejectAlias(button.dataset.id)));
+  container.querySelectorAll(".location-approve").forEach((button) => button.addEventListener("click", () => approveLocation(button.dataset.id)));
+  container.querySelectorAll(".location-reject").forEach((button) => button.addEventListener("click", () => rejectLocation(button.dataset.id)));
 }
 
 function renderSuggestions() {
   dom.suggestionList.innerHTML = renderSuggestionMarkup();
   dom.sidebarSuggestionList.innerHTML = renderSuggestionMarkup(true);
-  dom.sidebarSuggestionCount.textContent = String(state.places.filter((place) => place.status === "pending").length + state.aliasSuggestions.filter((suggestion) => suggestion.status === "pending").length);
+  dom.sidebarSuggestionCount.textContent = String(state.places.filter((place) => place.status === "pending").length + state.aliasSuggestions.filter((suggestion) => suggestion.status === "pending").length + state.locationSuggestions.filter((suggestion) => suggestion.status === "pending").length);
   bindSuggestionActions(dom.suggestionList);
   bindSuggestionActions(dom.sidebarSuggestionList);
 }
@@ -804,7 +943,7 @@ async function submitAuth(event) {
     const payload = await request(endpoint, { method: "POST", body: JSON.stringify({ username: dom.authUsername.value, password: dom.authPassword.value }) });
     state.authToken = payload.token; state.user = payload.user;
     sessionStorage.setItem("qnu-campus-map-auth-token", state.authToken);
-    renderAuthButton(); dom.authDialog.close(); showToast(authMode === "register" ? "账号已创建" : "登录成功");
+    renderAuthButton(); renderSelected(); renderSuggestions(); draw(); dom.authDialog.close(); showToast(authMode === "register" ? "账号已创建" : "登录成功");
   } catch (error) { showToast(error.message); }
   finally { dom.authSubmit.disabled = false; }
 }
@@ -821,6 +960,7 @@ function toggleOriginMode() {
   if (!state.originMode && state.customOrigin) {
     saveCustomOrigin(null);
     state.route = null;
+    state.routeActive = false;
     updateAddMode();
     rebuildRoute();
     showToast("已取消自定义起点");
@@ -829,6 +969,7 @@ function toggleOriginMode() {
   state.originMode = !state.originMode;
   state.addMode = false;
   state.adjustingPlace = null;
+  state.suggestingLocation = null;
   updateAddMode();
   renderSelected();
   showToast(state.originMode ? "请在地图上点击仅自己可见的起点" : "已取消设置起点");
@@ -837,6 +978,7 @@ function toggleOriginMode() {
 function setOriginFromCanvas(position) {
   saveCustomOrigin({ latitude: coordinateAt(position.x, position.y).latitude, longitude: coordinateAt(position.x, position.y).longitude });
   state.originMode = false;
+  state.routeActive = false;
   updateAddMode();
   rebuildRoute();
   showToast("个人起点已保存");
@@ -883,7 +1025,7 @@ function bindEvents() {
   dom.search.addEventListener("input", () => searchPlaces());
   dom.addButton.addEventListener("click", () => {
     if (!state.user) { openAuthDialog(); showToast("请先登录后提交建议"); return; }
-    state.addMode = !state.addMode; state.originMode = false; state.adjustingPlace = null; updateAddMode(); if (state.addMode) showToast("请在地图上点击要建议的位置");
+    state.addMode = !state.addMode; state.originMode = false; state.adjustingPlace = null; state.suggestingLocation = null; updateAddMode(); if (state.addMode) showToast("请在地图上点击要建议的位置");
   });
   dom.setOriginButton.addEventListener("click", toggleOriginMode);
   dom.authButton.addEventListener("click", openAuthDialog);
@@ -891,7 +1033,7 @@ function bindEvents() {
   dom.authForm.addEventListener("submit", submitAuth);
   dom.authSwitch.addEventListener("click", switchAuthMode);
   document.querySelector("#close-suggestions").addEventListener("click", () => dom.suggestionsDialog.close());
-  document.querySelector("#clear-selection").addEventListener("click", () => { state.selected = null; state.route = null; renderSelected(); rebuildRoute(); searchPlaces(); draw(); });
+  document.querySelector("#clear-selection").addEventListener("click", () => { state.selected = null; state.route = null; state.routeActive = false; renderSelected(); rebuildRoute(); searchPlaces(); draw(); });
   document.querySelector("#fit-button").addEventListener("click", resetView); document.querySelector("#reset-view-button").addEventListener("click", resetView);
   document.querySelector("#zoom-in").addEventListener("click", () => zoomAt(1.2)); document.querySelector("#zoom-out").addEventListener("click", () => zoomAt(1 / 1.2));
   document.querySelector("#locate-button").addEventListener("click", locateUser);
@@ -905,13 +1047,14 @@ function bindEvents() {
     pointer = null; dom.canvas.classList.remove("dragging");
     if (!wasClick || !state.dataset) return;
     if (state.adjustingPlace) { saveAdjustedPlace(coordinateAt(position.x, position.y)); return; }
+    if (state.suggestingLocation) { saveSuggestedLocation(coordinateAt(position.x, position.y)); return; }
     if (state.originMode) { setOriginFromCanvas(position); return; }
     if (state.addMode) { const coordinate = coordinateAt(position.x, position.y); state.addMode = false; updateAddMode(); openPlaceDialog({ mode: "new", coordinate }); return; }
     const place = placeFromCanvasPoint(position.x, position.y) || buildingFromCanvasPoint(position.x, position.y); if (place) selectPlace(place, { center: false });
   });
   dom.canvas.addEventListener("pointerleave", () => { if (!pointer) dom.coordinate.textContent = "--"; });
   dom.canvas.addEventListener("wheel", (event) => { event.preventDefault(); const position = canvasPointerPosition(event); zoomAt(event.deltaY > 0 ? 1 / 1.14 : 1.14, position.x, position.y); }, { passive: false });
-  window.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); dom.search.focus(); } if (event.key === "Escape" && (state.addMode || state.originMode || state.adjustingPlace)) { state.addMode = false; state.originMode = false; state.adjustingPlace = null; updateAddMode(); renderSelected(); } });
+  window.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); dom.search.focus(); } if (event.key === "Escape" && (state.addMode || state.originMode || state.adjustingPlace || state.suggestingLocation)) { state.addMode = false; state.originMode = false; state.adjustingPlace = null; state.suggestingLocation = null; updateAddMode(); renderSelected(); } });
 }
 
 bindEvents();

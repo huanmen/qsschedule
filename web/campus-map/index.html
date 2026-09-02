@@ -80,6 +80,7 @@
             <span><i class="legend-dot current"></i>起点</span>
             <span><i class="legend-dot target"></i>目标地点</span>
             <span><i class="legend-dot suggestion"></i>待采纳建议</span>
+            <span><i class="legend-dot relocation"></i>位置建议</span>
           </div>
           <div class="map-controls">
             <button class="map-control" id="zoom-in" title="放大" aria-label="放大">+</button>
@@ -138,11 +139,11 @@
         <div><span class="eyebrow">待采纳</span><h2>地点与别称建议</h2></div>
         <button class="quiet-button" id="close-suggestions" title="关闭" aria-label="关闭" data-icon="close"></button>
       </div>
-      <p class="dialog-description" id="suggestions-description">待采纳建议会以琥珀色标记显示在地图上。</p>
+      <p class="dialog-description" id="suggestions-description">待采纳建议会显示在地图上，位置建议会同时保留原位置与建议位置。</p>
       <div class="suggestion-list" id="suggestion-list"></div>
     </section>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=20260902-5"></script>
+  <script type="module" src="app.js?v=20260902-7"></script>
 </body>
 </html>

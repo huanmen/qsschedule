@@ -83,6 +83,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .alias-chip { padding: 4px 7px; color: var(--accent-deep); background: var(--accent-soft); border-radius: 6px; font-size: 11px; }
 .selected-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 13px; }
 .selected-actions button { min-height: 32px; }
+.selected-actions .small-action { min-height: 30px; padding: 0 9px; border: 1px solid #c9ddd4; border-radius: 8px; box-shadow: none; font-size: 11px; font-weight: 650; }
+.selected-actions .small-action svg { width: 14px; height: 14px; }
+.danger-button { color: #a44e4d; background: #f7e8e6; border: 1px solid #e6c9c5; }
+.danger-button:hover { background: #f1d9d5; }
+.location-suggestion-note { margin-top: 9px; padding: 7px 9px; border-radius: 8px; color: #8e3f76; background: #f3e4ef; font-size: 11px; line-height: 1.4; }
+.location-history { display: grid; gap: 5px; margin-top: 9px; padding: 8px 9px; border-radius: 8px; color: #647873; background: #f1f6f3; font-size: 10px; line-height: 1.35; }
+.location-history strong { color: #46665c; font-size: 11px; }
+.location-history div { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.location-history b { color: #a94e8c; font-size: 12px; }
 .layer-row { display: flex; align-items: center; gap: 9px; margin-top: 13px; color: #4d6860; font-size: 12px; }
 .layer-row input { accent-color: var(--accent); }
 .layer-swatch { width: 22px; height: 8px; border-radius: 999px; background: #c1d0c9; }
@@ -122,7 +131,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .loading-ring { width: 16px; height: 16px; border: 2px solid #bfdbd0; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .map-legend { position: absolute; left: 17px; bottom: 17px; display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 10px; border: 1px solid rgba(197,219,209,.9); border-radius: 9px; background: rgba(253,255,253,.82); color: #5c746b; font-size: 10px; backdrop-filter: blur(10px); }
-.legend-line { display: inline-block; width: 18px; margin-right: 4px; border-top: 3px solid var(--accent); vertical-align: middle; } .legend-dot { width: 8px; height: 8px; display: inline-block; margin-right: 4px; border-radius: 50%; vertical-align: middle; } .legend-dot.current { background: #3286c6; } .legend-dot.target { background: #c65e5a; }
+.legend-line { display: inline-block; width: 18px; margin-right: 4px; border-top: 3px solid var(--accent); vertical-align: middle; } .legend-dot { width: 8px; height: 8px; display: inline-block; margin-right: 4px; border-radius: 50%; vertical-align: middle; } .legend-dot.current { background: #3286c6; } .legend-dot.target { background: #c65e5a; } .legend-dot.suggestion { background: #c18a48; } .legend-dot.relocation { background: #a94e8c; }
 .map-controls { position: absolute; right: 17px; bottom: 17px; display: flex; align-items: center; gap: 5px; padding: 4px; border: 1px solid rgba(197,219,209,.9); border-radius: 10px; background: rgba(253,255,253,.84); backdrop-filter: blur(10px); }
 .map-control { width: 30px; height: 29px; border: 0; border-radius: 7px; font-size: 19px; line-height: 1; } .zoom-readout { min-width: 42px; color: var(--muted); text-align: center; font-size: 10px; }
 .map-hint { position: absolute; top: 16px; right: 16px; padding: 6px 9px; border-radius: 7px; color: #789089; background: rgba(253,255,253,.7); font-size: 10px; }
@@ -152,6 +161,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .suggestion-card { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: #f9fcfa; }
 .suggestion-card strong, .suggestion-kind { display: block; } .suggestion-card strong { font-size: 13px; } .suggestion-kind { margin-top: 3px; color: var(--warning); font-size: 10px; }
 .suggestion-card > small { display: block; margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.relocation-card { border-color: #dfc6d9; background: #fcf8fb; }
+.relocation-kind { color: #8e3f76; }
 .suggestion-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; } .suggestion-actions button { min-height: 31px; padding-inline: 9px; font-size: 11px; }
 .suggestion-batch-compact .suggestion-card { padding: 9px; border-radius: 9px; background: rgba(249,252,250,.78); }
 .suggestion-batch-compact .suggestion-card small { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
