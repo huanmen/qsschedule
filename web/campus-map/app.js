@@ -57,7 +57,10 @@ function escapeHtml(value) {
 }
 
 function formatCoordinate(point) { return `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`; }
-function categoryName(category) { return ({ building: "教学建筑", service: "服务设施", entrance: "出入口", landmark: "公共空间", other: "其他地点" })[category] || "校内地点"; }
+function categoryName(category, place = null) {
+  if (place?.isDormitory) return "宿舍楼";
+  return ({ building: "教学建筑", service: "服务设施", entrance: "出入口", landmark: "公共空间", other: "其他地点" })[category] || "校内地点";
+}
 function isPublished(place) { return place.status === "published"; }
 function authHeaders() { return state.adminToken ? { Authorization: `Bearer ${state.adminToken}` } : {}; }
 
@@ -113,7 +116,9 @@ async function initialise() {
     resizeCanvas();
     resetView();
     dom.loading.hidden = true;
-    setStatus(`本地矢量地图 · ${state.places.filter(isPublished).length} 个地点`, "success");
+    const buildingCount = state.dataset.features.filter((feature) => feature.kind === "building").length;
+    const roadCount = state.dataset.features.filter((feature) => feature.kind === "road" || feature.kind === "path").length;
+    setStatus(`本地矢量地图 · ${buildingCount} 栋建筑 · ${roadCount} 条道路与路径`, "success");
   } catch (error) {
     dom.loading.innerHTML = `<span>地图加载失败：${escapeHtml(error.message)}</span>`;
     setStatus("地图加载失败", "error");
@@ -188,10 +193,11 @@ function drawFeatures(kind, style) {
 }
 
 function buildingPaint(feature) {
-  if (feature.buildingClass === "school") return { fill: "#dce8f0", edge: "#b9ccd8" };
-  if (["library", "culture"].includes(feature.buildingClass)) return { fill: "#ece2d7", edge: "#d5bfb2" };
-  if (["apartments", "residential"].includes(feature.buildingClass)) return { fill: "#e9e2d8", edge: "#d0c3b7" };
-  return { fill: "#e7e7e1", edge: "#cdcbc3" };
+  const type = `${feature.buildingClass} ${feature.subtype}`;
+  if (/school|education|university/.test(type)) return { fill: "#dae9ef", edge: "#9db9c6", shadow: "rgba(80,113,125,.18)" };
+  if (/library|culture|entertainment|civic/.test(type)) return { fill: "#eee2d5", edge: "#c9ab97", shadow: "rgba(126,91,67,.16)" };
+  if (/apartments|residential|dormitory/.test(type)) return { fill: "#e8e1d7", edge: "#c8b9aa", shadow: "rgba(104,91,76,.14)" };
+  return { fill: "#e4e8e1", edge: "#b8c5bc", shadow: "rgba(75,93,82,.16)" };
 }
 
 function drawBuildings() {
@@ -201,18 +207,18 @@ function drawBuildings() {
     pathFor(feature.points, true);
     canvasContext.save();
     canvasContext.fillStyle = paint.fill;
-    canvasContext.shadowColor = "rgba(77, 88, 91, .14)";
-    canvasContext.shadowBlur = 3;
-    canvasContext.shadowOffsetY = 1;
+    canvasContext.shadowColor = paint.shadow;
+    canvasContext.shadowBlur = 4;
+    canvasContext.shadowOffsetY = 2;
     canvasContext.fill();
     canvasContext.restore();
     pathFor(feature.points, true);
     canvasContext.strokeStyle = paint.edge;
-    canvasContext.lineWidth = 1.05;
+    canvasContext.lineWidth = feature.name ? 1.45 : 1.05;
     canvasContext.lineJoin = "round";
     canvasContext.stroke();
-    canvasContext.strokeStyle = "rgba(255,255,255,.76)";
-    canvasContext.lineWidth = .56;
+    canvasContext.strokeStyle = "rgba(255,255,255,.62)";
+    canvasContext.lineWidth = .48;
     canvasContext.stroke();
   }
 }
@@ -245,12 +251,21 @@ function drawRoadLabels() {
 }
 
 function drawBuildingLabels() {
-  if (state.view.zoom < 1.18) return;
+  if (state.view.zoom < 1.02) return;
   for (const feature of state.dataset.features || []) {
     if (feature.kind !== "building" || !feature.name) continue;
     const point = screenPoint(feature.labelPoint || feature.points[Math.floor(feature.points.length / 2)]);
     if (point.x < -80 || point.y < -30 || point.x > canvasSize.width + 80 || point.y > canvasSize.height + 30) continue;
-    drawTextLabel(feature.name, point, { size: state.view.zoom > 1.65 ? 10 : 9, color: "#4f5e60", weight: 650, align: "center" });
+    drawTextLabel(feature.name, point, { size: state.view.zoom > 1.65 ? 10 : 9, color: "#405257", weight: 700, align: "center" });
+  }
+}
+
+function drawNamedFeatureLabels() {
+  for (const feature of state.dataset.features || []) {
+    if (!feature.name || !["water", "green", "sport", "parking", "poi-area"].includes(feature.kind)) continue;
+    const point = screenPoint(feature.labelPoint || feature.points[Math.floor(feature.points.length / 2)]);
+    if (point.x < -80 || point.y < -30 || point.x > canvasSize.width + 80 || point.y > canvasSize.height + 30) continue;
+    drawTextLabel(feature.name, point, { size: state.view.zoom > 1.45 ? 9 : 8, color: "#5e766b", weight: 650, align: "center" });
   }
 }
 
@@ -304,6 +319,7 @@ function drawMarker(place, variant = "place") {
 }
 
 function drawLabel(place, force = false) {
+  if (!force && state.view.zoom < 1.08 && place.source === "public-poi-reference" && !place.isDormitory) return;
   const point = screenPoint(place);
   if (!force && (point.x < -20 || point.y < -20 || point.x > canvasSize.width + 20 || point.y > canvasSize.height + 20)) return;
   drawTextLabel(place.name, { x: point.x + 12, y: point.y - 12 }, { size: selectedLabelSize(place), color: "#425258", weight: state.selected?.id === place.id ? 750 : 650 });
@@ -329,7 +345,7 @@ function draw() {
   if (state.layers.building) {
     drawBuildings();
   }
-  if (state.layers.label) { drawRoadLabels(); drawBuildingLabels(); }
+  if (state.layers.label) { drawRoadLabels(); drawBuildingLabels(); drawNamedFeatureLabels(); }
   drawRoute();
   if (state.layers.label) {
     for (const place of state.places.filter(isPublished)) { drawMarker(place); drawLabel(place); }
@@ -416,7 +432,7 @@ function renderSelected() {
   dom.selectedPlace.innerHTML = `
     <article class="selected-card">
       <h3>${escapeHtml(place.name)}${isPublished(place) ? "" : '<span class="result-status">待确认</span>'}</h3>
-      <div class="place-meta">${escapeHtml(categoryName(place.category))} · ${escapeHtml(formatCoordinate(place))}</div>
+      <div class="place-meta">${escapeHtml(categoryName(place.category, place))} · ${escapeHtml(formatCoordinate(place))}</div>
       ${place.note ? `<p class="place-meta">${escapeHtml(place.note)}</p>` : ""}
       ${aliases ? `<div class="alias-list">${aliases}</div>` : ""}
       <div class="selected-actions">
@@ -438,7 +454,7 @@ function searchPlaces(query = dom.search.value) {
   if (!normalized) { dom.searchSection.hidden = true; dom.searchResults.replaceChildren(); return; }
   const results = state.places.filter((place) => [place.name, place.note, ...(place.aliases || [])].join(" ").toLocaleLowerCase().includes(normalized)).slice(0, 12);
   dom.searchSection.hidden = false; dom.searchCount.textContent = results.length;
-  dom.searchResults.innerHTML = results.length ? results.map((place) => `<button class="result-item" data-id="${place.id}" ${state.selected?.id === place.id ? 'aria-current="true"' : ""}><strong>${escapeHtml(place.name)}${isPublished(place) ? "" : '<span class="result-status">待确认</span>'}</strong><small>${escapeHtml((place.aliases || []).join(" · ") || categoryName(place.category))}</small></button>`).join("") : '<div class="empty-state">未找到地点。你可以新增标记或补充别称。</div>';
+  dom.searchResults.innerHTML = results.length ? results.map((place) => `<button class="result-item" data-id="${place.id}" ${state.selected?.id === place.id ? 'aria-current="true"' : ""}><strong>${escapeHtml(place.name)}${isPublished(place) ? "" : '<span class="result-status">待确认</span>'}</strong><small>${escapeHtml((place.aliases || []).join(" · ") || categoryName(place.category, place))}</small></button>`).join("") : '<div class="empty-state">未找到地点。你可以新增标记或补充别称。</div>';
   dom.searchResults.querySelectorAll("[data-id]").forEach((button) => button.addEventListener("click", () => { const place = state.places.find((item) => item.id === button.dataset.id); if (place) selectPlace(place); }));
 }
 

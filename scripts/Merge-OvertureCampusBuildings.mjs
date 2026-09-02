@@ -1,8 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 
-const [baseMapPath, geoJsonPath, outputPath, placesPath] = process.argv.slice(2);
+const [baseMapPath, geoJsonPath, outputPath, placesPath, updatedPlacesPath] = process.argv.slice(2);
 if (!baseMapPath || !geoJsonPath || !outputPath) {
-  throw new Error("Usage: node scripts/Merge-OvertureCampusBuildings.mjs <base-map.json> <overture-buildings.geojson> <output-map.json> [places.json]");
+  throw new Error("Usage: node scripts/Merge-OvertureCampusBuildings.mjs <base-map.json> <overture-buildings.geojson> <output-map.json> [places.json] [updated-places.json]");
 }
 
 const [baseMap, source, placeDatabase] = await Promise.all([
@@ -41,33 +41,53 @@ function distanceMeters(first, second) {
   return Math.hypot(x, y);
 }
 
+function pointInsideRing([longitude, latitude], ring) {
+  let inside = false;
+  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
+    const [currentLongitude, currentLatitude] = ring[index];
+    const [previousLongitude, previousLatitude] = ring[previous];
+    const crosses = (currentLatitude > latitude) !== (previousLatitude > latitude);
+    if (crosses && longitude < (previousLongitude - currentLongitude) * (latitude - currentLatitude) /
+      (previousLatitude - currentLatitude) + currentLongitude) inside = !inside;
+  }
+  return inside;
+}
+
+const sourceBuildingCandidates = (source.features || [])
+  .filter((feature) => feature.geometry?.type === "Polygon" && Array.isArray(feature.geometry.coordinates?.[0]))
+  .map((feature) => ({
+    feature,
+    ring: feature.geometry.coordinates[0],
+    coordinate: (() => { const center = ringCenter(feature.geometry.coordinates[0]); return { latitude: center[1], longitude: center[0] }; })(),
+  }))
+  .filter(({ coordinate }) => isInsideCampus([coordinate.longitude, coordinate.latitude]));
+
 const namedBuildings = (placeDatabase.places || [])
   .filter((place) => place.category === "building")
   .map((place) => ({
     place,
     coordinate: { latitude: Number(place.latitude), longitude: Number(place.longitude) },
   }));
+function normalizeName(value) {
+  return String(value || "").replace(/[\s·._-]/g, "").toLocaleLowerCase();
+}
 
-const sourceBuildingCandidates = (source.features || [])
-  .filter((feature) => feature.geometry?.type === "Polygon" && Array.isArray(feature.geometry.coordinates?.[0]))
-  .map((feature) => ({ feature, coordinate: (() => { const center = ringCenter(feature.geometry.coordinates[0]); return { latitude: center[1], longitude: center[0] }; })() }));
-// Match labels globally so two nearby catalog entries cannot be attached to the same footprint.
-// Unmatched places remain searchable and keep their catalog marker, but do not get a guessed
-// building label when the open footprint data is not precise enough.
+// Only bind a place to a footprint when the open building data carries the same name.
+// Distance-only matching is intentionally avoided: two neighbouring catalog entries can be
+// closer to the same unnamed footprint, which would silently put a marker in the wrong place.
 const namedMatchByFeatureId = new Map();
 const assignedFeatureIds = new Set();
-const possibleMatches = namedBuildings.flatMap((candidate) => sourceBuildingCandidates
-  .map((building) => ({
-    featureId: building.feature.id,
-    place: candidate.place,
-    distance: distanceMeters(building.coordinate, candidate.coordinate),
-  }))
-  .filter((match) => match.distance <= 120))
-  .sort((first, second) => first.distance - second.distance);
-for (const match of possibleMatches) {
-  if (assignedFeatureIds.has(match.featureId) || [...namedMatchByFeatureId.values()].some((place) => place.id === match.place.id)) continue;
-  namedMatchByFeatureId.set(match.featureId, match.place);
-  assignedFeatureIds.add(match.featureId);
+for (const candidate of namedBuildings) {
+  const match = sourceBuildingCandidates.find(({ feature }) =>
+    !assignedFeatureIds.has(feature.id) && normalizeName(feature.properties?.names?.primary) === normalizeName(candidate.place.name))
+    || sourceBuildingCandidates.find(({ feature, ring }) =>
+      !assignedFeatureIds.has(feature.id) && pointInsideRing(
+        [candidate.coordinate.longitude, candidate.coordinate.latitude],
+        ring,
+      ));
+  if (!match) continue;
+  namedMatchByFeatureId.set(match.feature.id, candidate.place);
+  assignedFeatureIds.add(match.feature.id);
 }
 
 function toFeature(sourceFeature) {
@@ -95,9 +115,38 @@ function toFeature(sourceFeature) {
 
 const buildings = (source.features || []).map(toFeature).filter(Boolean);
 baseMap.formatVersion = Math.max(Number(baseMap.formatVersion) || 1, 3);
-baseMap.source = "OpenStreetMap road network with Overture building footprints cropped to the QNU campus boundary";
+baseMap.source = "OpenStreetMap campus roads and paths with Overture building footprints cropped to the QNU campus boundary";
 baseMap.attribution = "© OpenStreetMap contributors · ODbL 1.0 · Overture Maps Foundation";
+baseMap.generatedAt = "2026-09-02";
+baseMap.dataSources = [
+  { name: "OpenStreetMap", layer: "roads, paths, campus boundary and named POIs", license: "ODbL 1.0" },
+  { name: "Overture Maps", layer: "building footprints", license: "Community License" },
+];
 baseMap.features = (baseMap.features || []).filter((feature) => feature.kind !== "building").concat(buildings);
 
 await writeFile(outputPath, `${JSON.stringify(baseMap)}\n`, "utf8");
+if (updatedPlacesPath) {
+  const matchedCoordinates = new Map(
+    [...namedMatchByFeatureId.entries()].map(([featureId, place]) => {
+      const candidate = sourceBuildingCandidates.find(({ feature }) => feature.id === featureId);
+      return [place.id, candidate?.coordinate];
+    }).filter(([, coordinate]) => coordinate),
+  );
+  const updatedPlaces = {
+    ...placeDatabase,
+    places: (placeDatabase.places || []).map((place) => {
+      const coordinate = matchedCoordinates.get(place.id);
+      if (!coordinate) return place;
+      return {
+        ...place,
+        latitude: Number(coordinate.latitude.toFixed(7)),
+        longitude: Number(coordinate.longitude.toFixed(7)),
+        coordinateSystem: "WGS84",
+        coordinateSource: "Overture building footprint center",
+      };
+    }),
+  };
+  await writeFile(updatedPlacesPath, `${JSON.stringify(updatedPlaces, null, 2)}\n`, "utf8");
+  console.log(`Aligned ${matchedCoordinates.size} building place coordinates in ${updatedPlacesPath}`);
+}
 console.log(`Merged ${buildings.length} Overture building footprints into ${outputPath}`);

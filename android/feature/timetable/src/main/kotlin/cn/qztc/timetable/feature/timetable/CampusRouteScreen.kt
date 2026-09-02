@@ -74,7 +74,10 @@ fun CampusRouteScreen(
     val context = LocalContext.current
     val colors = LocalQztcColors.current
     val mapDataset = remember(context) { CampusMapRepository.load(context) }
-    val destination = remember(rawDestination) { CampusRouteGraph.resolve(rawDestination) }
+    val placeCatalog = remember(context) { CampusPlaceRepository.load(context) }
+    val destination = remember(rawDestination, placeCatalog) {
+        placeCatalog.resolve(rawDestination) ?: CampusRouteGraph.resolve(rawDestination)
+    }
     var hasPermission by remember { mutableStateOf(context.hasLocationPermission()) }
     var currentLocation by remember { mutableStateOf<CampusCoordinate?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -115,8 +118,8 @@ fun CampusRouteScreen(
         onDispose { runCatching { manager.removeUpdates(listener) } }
     }
 
-    val currentPoint = currentLocation?.let(CampusRouteGraph::nearest)
-    val origin = currentPoint ?: CampusRouteGraph.point("main-entrance")
+    val currentPoint = currentLocation?.let { placeCatalog.nearest(it) ?: CampusRouteGraph.nearest(it) }
+    val origin = currentPoint ?: placeCatalog.point("qnu-main-entrance") ?: CampusRouteGraph.point("main-entrance")
     val originCoordinate = currentLocation ?: origin.coordinate
     var route by remember(mapDataset, destination) { mutableStateOf<CampusMapRoute?>(null) }
     LaunchedEffect(mapDataset, originCoordinate, destination) {
@@ -169,6 +172,7 @@ fun CampusRouteScreen(
                 route = currentRoute?.points.orEmpty(),
                 current = currentLocation ?: origin.coordinate,
                 destination = destination,
+                landmarks = placeCatalog.places,
                 modifier = mapModifier,
             )
             GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth().padding(QztcSpacing.lg)) {
@@ -215,6 +219,7 @@ private fun CampusMapCanvas(
     route: List<CampusCoordinate>,
     current: CampusCoordinate,
     destination: CampusPoint,
+    landmarks: List<CampusPoint>,
     modifier: Modifier,
 ) {
     val colors = LocalQztcColors.current
@@ -223,12 +228,6 @@ private fun CampusMapCanvas(
     val transformState = rememberTransformableState { zoomChange, panChange, _ ->
         zoom = (zoom * zoomChange).coerceIn(.92f, 4.5f)
         pan += panChange
-    }
-    val allLandmarks = remember(dataset) {
-        CampusRouteGraph.points.filter { point ->
-            point.coordinate.latitude in dataset.bounds.minLatitude..dataset.bounds.maxLatitude &&
-                point.coordinate.longitude in dataset.bounds.minLongitude..dataset.bounds.maxLongitude
-        }
     }
     Box(modifier) {
         Canvas(
@@ -295,21 +294,22 @@ private fun CampusMapCanvas(
                     drawPath(boundary, Color(0xFFB4D0A8).copy(alpha = .8f), style = Stroke(width = 1.4.dp.toPx()))
             }
             dataset.features.filter { it.kind == "building" }.forEach { feature ->
-                    val buildingFill = when (feature.buildingClass) {
-                        "school" -> Color(0xFFDCE8F0)
-                        "library", "culture" -> Color(0xFFECE2D7)
-                        "apartments", "residential" -> Color(0xFFE9E2D8)
-                        else -> Color(0xFFE7E7E1)
+                    val buildingType = "${feature.buildingClass} ${feature.subtype}"
+                    val buildingFill = when {
+                        buildingType.contains("school") || buildingType.contains("education") || buildingType.contains("university") -> Color(0xFFDAE9EF)
+                        listOf("library", "culture", "entertainment", "civic").any(buildingType::contains) -> Color(0xFFEEE2D5)
+                        listOf("apartments", "residential", "dormitory").any(buildingType::contains) -> Color(0xFFE8E1D7)
+                        else -> Color(0xFFE4E8E1)
                     }
-                    val buildingEdge = when (feature.buildingClass) {
-                        "school" -> Color(0xFFB9CCD8)
-                        "library", "culture" -> Color(0xFFD5BFB2)
-                        "apartments", "residential" -> Color(0xFFD0C3B7)
-                        else -> Color(0xFFCDCBC3)
+                    val buildingEdge = when {
+                        buildingType.contains("school") || buildingType.contains("education") || buildingType.contains("university") -> Color(0xFF9DB9C6)
+                        listOf("library", "culture", "entertainment", "civic").any(buildingType::contains) -> Color(0xFFC9AB97)
+                        listOf("apartments", "residential", "dormitory").any(buildingType::contains) -> Color(0xFFC8B9AA)
+                        else -> Color(0xFFB8C5BC)
                     }
                     drawPath(featurePath(feature), buildingFill.copy(alpha = if (colors.isDark) .44f else .98f))
-                    drawPath(featurePath(feature), buildingEdge.copy(alpha = .90f), style = Stroke(width = 1.05.dp.toPx()))
-                    drawPath(featurePath(feature), Color.White.copy(alpha = if (colors.isDark) .18f else .74f), style = Stroke(width = .56.dp.toPx()))
+                    drawPath(featurePath(feature), buildingEdge.copy(alpha = .94f), style = Stroke(width = if (feature.name.isNotBlank()) 1.45.dp.toPx() else 1.05.dp.toPx()))
+                    drawPath(featurePath(feature), Color.White.copy(alpha = if (colors.isDark) .16f else .62f), style = Stroke(width = .48.dp.toPx()))
             }
             dataset.features.filter { it.kind == "road" || it.kind == "path" }.forEach { feature ->
                     val path = feature.points
@@ -347,7 +347,7 @@ private fun CampusMapCanvas(
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadHalo)
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadPaint)
             }
-            if (zoom > 1.18f) {
+            if (zoom > 1.02f) {
                 dataset.features.filter { it.kind == "building" && it.name.isNotBlank() }.forEach { feature ->
                     val point = mapOffset(feature.labelPoint ?: feature.points[feature.points.size / 2])
                     val buildingPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -362,6 +362,29 @@ private fun CampusMapCanvas(
                     }
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, buildingHalo)
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, buildingPaint)
+                }
+            }
+            if (zoom > .96f) {
+                dataset.features.filter {
+                    it.name.isNotBlank() && it.kind in setOf("water", "green", "sport", "parking", "poi-area")
+                }.forEach { feature ->
+                    val point = mapOffset(feature.labelPoint ?: feature.points[feature.points.size / 2])
+                    val areaPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = when (feature.kind) {
+                            "water" -> Color(0xFF5D91A1).toArgb()
+                            "sport" -> Color(0xFF6F9674).toArgb()
+                            else -> Color(0xFF75917D).toArgb()
+                        }
+                        textSize = 8.dp.toPx()
+                        textAlign = android.graphics.Paint.Align.CENTER
+                    }
+                    val areaHalo = android.graphics.Paint(areaPaint).apply {
+                        color = Color.White.copy(alpha = .88f).toArgb()
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeWidth = 2.8.dp.toPx()
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, areaHalo)
+                    drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, areaPaint)
                 }
             }
             if (route.size >= 2) {
@@ -422,7 +445,7 @@ private fun CampusMapCanvas(
                     paint,
                 )
             }
-            allLandmarks.filter { it.id != destination.id }.forEach { landmark ->
+            landmarks.filter { it.id != destination.id }.forEach { landmark ->
                 val center = mapOffset(landmark.coordinate)
                 drawCircle(Color.White.copy(alpha = .92f), 5.dp.toPx(), center)
                 drawCircle(Color(0xFF33826F), 3.dp.toPx(), center)

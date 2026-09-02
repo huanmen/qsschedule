@@ -22,7 +22,7 @@ object CampusRouteGraph {
         CampusPoint(id, name, CampusCoordinate(latitude, longitude), aliases.toSet())
 
     val points: List<CampusPoint> = listOf(
-        point("main-entrance", "东海校区主入口", 24.8711932, 118.6660304, "东海校区大门", "校门", "泉州师范学院"),
+        point("main-entrance", "东海校区主入口", 24.8670560, 118.6626915, "东海校区大门", "校门", "泉州师范学院"),
         point("east-gate", "东门接驳点", 24.8708996, 118.6673956, "东门"),
         point("north-junction", "明德路北口", 24.8719233, 118.6680193, "明德路"),
         point("chaoyang", "朝阳楼", 24.8721969, 118.6687428, "朝阳", "朝阳楼", "黄朝阳教学楼"),

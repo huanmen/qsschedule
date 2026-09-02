@@ -64,6 +64,14 @@ class CampusMapDataTest {
         assertTrue(dataset.paths.isNotEmpty())
         assertTrue(dataset.campusBoundary.size >= 3)
 
+        val places = CampusPlaceRepository.fromJson(File("src/main/assets/campus/places.json").readText())
+        assertTrue(places.places.size >= 60)
+        assertTrue(places.places.count { it.name.endsWith("号楼") } >= 30)
+        assertEquals(24.8670560, places.point("qnu-main-entrance")?.coordinate?.latitude ?: 0.0, 0.0000001)
+        assertEquals("朝阳楼", places.resolve("朝阳404")?.name)
+        assertEquals("A区2号楼", places.resolve("A2")?.name)
+        assertEquals("C区13号楼", places.resolve("学生公寓C13")?.name)
+
         val route = CampusMapRouter.route(
             dataset = dataset,
             origin = CampusRouteGraph.point("main-entrance").coordinate,
@@ -81,8 +89,8 @@ class CampusMapDataTest {
         )
         val entrance = CampusRouteGraph.point("main-entrance").coordinate
 
-        assertEquals(24.8711932, entrance.latitude, 0.0000001)
-        assertEquals(118.6660304, entrance.longitude, 0.0000001)
+        assertEquals(24.8670560, entrance.latitude, 0.0000001)
+        assertEquals(118.6626915, entrance.longitude, 0.0000001)
         CampusRouteGraph.points.forEach { point ->
             assertTrue(point.coordinate.latitude in dataset.bounds.minLatitude..dataset.bounds.maxLatitude)
             assertTrue(point.coordinate.longitude in dataset.bounds.minLongitude..dataset.bounds.maxLongitude)

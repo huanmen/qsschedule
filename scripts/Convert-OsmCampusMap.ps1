@@ -64,7 +64,17 @@ function Get-FeatureKind($tags) {
 
 function Get-WayPoints($way) {
     $nodeIds = @($way.nd | ForEach-Object { [string]$_.ref })
-    $points = @($nodeIds | ForEach-Object { $nodeById[$_] } | Where-Object { $null -ne $_ })
+    $points = @($way.nd | ForEach-Object {
+        $node = $nodeById[[string]$_.ref]
+        if ($null -ne $node) { return $node }
+        if ($null -ne $_.lat -and $null -ne $_.lon) {
+            return [ordered]@{
+                id = [string]$_.ref
+                latitude = [double]$_.lat
+                longitude = [double]$_.lon
+            }
+        }
+    } | Where-Object { $null -ne $_ })
     return [pscustomobject]@{
         NodeIds = $nodeIds
         Points = $points
