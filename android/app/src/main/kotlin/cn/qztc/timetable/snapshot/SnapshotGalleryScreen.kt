@@ -2,6 +2,8 @@ package cn.qztc.timetable.snapshot
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -178,6 +184,12 @@ private fun SnapshotRow(
         val bitmap = remember(record.file.absolutePath, record.file.lastModified()) {
             BitmapFactory.decodeFile(record.file.absolutePath)
         }
+        var viewerScale by remember(record.file.absolutePath) { mutableStateOf(1f) }
+        var viewerOffset by remember(record.file.absolutePath) { mutableStateOf(Offset.Zero) }
+        val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+            viewerScale = (viewerScale * zoomChange).coerceIn(1f, 6f)
+            viewerOffset = if (viewerScale <= 1f) Offset.Zero else viewerOffset + panChange
+        }
         Dialog(
             onDismissRequest = { viewerOpen = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -192,7 +204,17 @@ private fun SnapshotRow(
                     androidx.compose.foundation.Image(
                         bitmap = bitmap.asImageBitmap(),
                         contentDescription = record.label,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 760.dp),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .transformable(transformState)
+                            .graphicsLayer {
+                                scaleX = viewerScale
+                                scaleY = viewerScale
+                                translationX = viewerOffset.x
+                                translationY = viewerOffset.y
+                                transformOrigin = TransformOrigin.Center
+                            },
                     )
                 } else {
                     Text("截图文件不可用", color = Color.White)

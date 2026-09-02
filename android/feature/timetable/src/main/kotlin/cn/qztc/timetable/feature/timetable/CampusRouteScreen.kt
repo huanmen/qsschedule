@@ -273,13 +273,13 @@ private fun CampusMapCanvas(
                 }
             }
 
-            drawRect(colors.appBg)
+            drawRect(if (colors.isDark) Color(0xFF1D2527) else Color(0xFFF2F1ED))
             dataset.features.filter { it.kind in setOf("water", "green", "sport", "parking") }.forEach { feature ->
                     val color = when (feature.kind) {
-                        "water" -> Color(0xFFB9DCE8)
-                        "sport" -> Color(0xFFF1D2B2)
-                        "parking" -> Color(0xFFD7DCE0)
-                        else -> Color(0xFFC9E4C7)
+                        "water" -> Color(0xFFC4E3EE)
+                        "sport" -> Color(0xFFD5E8C8)
+                        "parking" -> Color(0xFFE1E0DB)
+                        else -> Color(0xFFD4E9CE)
                     }
                     drawPath(featurePath(feature), color.copy(alpha = if (colors.isDark) .24f else .76f))
             }
@@ -291,17 +291,17 @@ private fun CampusMapCanvas(
                         }
                         close()
                     }
-                    drawPath(boundary, Color(0xFF8CB9A1).copy(alpha = if (colors.isDark) .18f else .22f))
-                    drawPath(boundary, Color(0xFF5E9B83).copy(alpha = .62f), style = Stroke(width = 1.6.dp.toPx()))
+                    drawPath(boundary, Color(0xFFE8F4E2).copy(alpha = if (colors.isDark) .12f else .42f))
+                    drawPath(boundary, Color(0xFFB4D0A8).copy(alpha = .8f), style = Stroke(width = 1.4.dp.toPx()))
             }
             dataset.features.filter { it.kind == "building" }.forEach { feature ->
-                    drawPath(featurePath(feature), Color(0xFFF5E9D9).copy(alpha = if (colors.isDark) .52f else .96f))
-                    drawPath(featurePath(feature), Color(0xFFC49D78).copy(alpha = .62f), style = Stroke(width = 1.dp.toPx()))
+                    drawPath(featurePath(feature), Color(0xFFE6E5DF).copy(alpha = if (colors.isDark) .38f else .98f))
+                    drawPath(featurePath(feature), Color(0xFFD2D0C8).copy(alpha = .86f), style = Stroke(width = 1.2.dp.toPx()))
             }
             dataset.features.filter { it.kind == "road" || it.kind == "path" }.forEach { feature ->
                     val path = feature.points
                     if (path.size < 2) return@forEach
-                    val pathColor = if (feature.kind == "path") Color(0xFFAABAAE) else Color(0xFFFAF7F0)
+                    val pathColor = if (feature.kind == "path") Color(0xFF9DB9A8) else if (feature.subtype in setOf("primary", "secondary", "tertiary")) Color(0xFFF4D49B) else Color.White
                     val width = when {
                         feature.kind == "path" -> 1.4.dp.toPx()
                         feature.subtype in setOf("primary", "secondary", "tertiary") -> 5.2.dp.toPx()
@@ -315,9 +315,24 @@ private fun CampusMapCanvas(
                         }
                     }
                     if (feature.kind == "road") {
-                        drawPath(line, Color(0xFFB9A99A).copy(alpha = .56f), style = Stroke(width = width + 2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                        drawPath(line, Color(0xFFD7AD75).copy(alpha = if (feature.subtype in setOf("primary", "secondary", "tertiary")) .72f else .42f), style = Stroke(width = width + 2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
                     }
                     drawPath(line, pathColor.copy(alpha = if (colors.isDark) .60f else .96f), style = Stroke(width = width, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+            dataset.features.filter { it.kind == "road" && it.name.isNotBlank() }.distinctBy { it.name }.forEach { feature ->
+                    val point = mapOffset(feature.points[feature.points.size / 2])
+                    val roadPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = Color(0xFFA27F68).toArgb()
+                        textSize = 9.dp.toPx()
+                        textAlign = android.graphics.Paint.Align.CENTER
+                    }
+                    val roadHalo = android.graphics.Paint(roadPaint).apply {
+                        color = Color.White.copy(alpha = .9f).toArgb()
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeWidth = 3.2.dp.toPx()
+                    }
+                    drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadHalo)
+                    drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadPaint)
             }
             if (route.size >= 2) {
                     val routeLine = Path().apply {
@@ -326,8 +341,8 @@ private fun CampusMapCanvas(
                             if (index == 0) moveTo(offset.x, offset.y) else lineTo(offset.x, offset.y)
                         }
                     }
-                    drawPath(routeLine, Color.White.copy(alpha = .92f), style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-                    drawPath(routeLine, colors.accent.copy(alpha = .98f), style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    drawPath(routeLine, Color.White.copy(alpha = .98f), style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    drawPath(routeLine, Color(0xFF3D8FE6), style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
 
             val paint = android.graphics.Paint().apply {
@@ -341,8 +356,21 @@ private fun CampusMapCanvas(
             }
             fun drawMarker(point: CampusCoordinate, color: Color, label: String) {
                 val center = mapOffset(point)
-                drawCircle(Color.White.copy(alpha = .92f), 10.dp.toPx(), center)
-                drawCircle(color, 7.dp.toPx(), center)
+                val outerPin = Path().apply {
+                    moveTo(center.x, center.y + 12.dp.toPx())
+                    cubicTo(center.x - 12.dp.toPx(), center.y - 3.dp.toPx(), center.x - 9.dp.toPx(), center.y - 14.dp.toPx(), center.x, center.y - 14.dp.toPx())
+                    cubicTo(center.x + 9.dp.toPx(), center.y - 14.dp.toPx(), center.x + 12.dp.toPx(), center.y - 3.dp.toPx(), center.x, center.y + 12.dp.toPx())
+                    close()
+                }
+                drawPath(outerPin, Color.White.copy(alpha = .98f))
+                val innerPin = Path().apply {
+                    moveTo(center.x, center.y + 9.dp.toPx())
+                    cubicTo(center.x - 9.dp.toPx(), center.y - 3.dp.toPx(), center.x - 7.dp.toPx(), center.y - 11.dp.toPx(), center.x, center.y - 11.dp.toPx())
+                    cubicTo(center.x + 7.dp.toPx(), center.y - 11.dp.toPx(), center.x + 9.dp.toPx(), center.y - 3.dp.toPx(), center.x, center.y + 9.dp.toPx())
+                    close()
+                }
+                drawPath(innerPin, color)
+                drawCircle(Color.White.copy(alpha = .96f), 4.dp.toPx(), Offset(center.x, center.y - 2.dp.toPx()))
                 val labelWidth = paint.measureText(label) + 12.dp.toPx()
                 val rect = android.graphics.RectF(
                     center.x + 12.dp.toPx(),
@@ -366,9 +394,39 @@ private fun CampusMapCanvas(
             }
             allLandmarks.filter { it.id != destination.id }.forEach { landmark ->
                 val center = mapOffset(landmark.coordinate)
-                drawCircle(colors.solid.copy(alpha = .92f), 4.dp.toPx(), center)
-                drawContext.canvas.nativeCanvas.drawText(landmark.name, center.x + 6.dp.toPx(), center.y - 4.dp.toPx(), paint)
+                drawCircle(Color.White.copy(alpha = .92f), 5.dp.toPx(), center)
+                drawCircle(Color(0xFF33826F), 3.dp.toPx(), center)
+                val baseline = center.y - 7.dp.toPx()
+                val haloPaint = android.graphics.Paint(paint).apply {
+                    color = Color.White.copy(alpha = .9f).toArgb()
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = 3.dp.toPx()
+                }
+                drawContext.canvas.nativeCanvas.drawText(landmark.name, center.x + 7.dp.toPx(), baseline, haloPaint)
+                drawContext.canvas.nativeCanvas.drawText(landmark.name, center.x + 7.dp.toPx(), baseline, paint)
             }
+            val scalePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color(0xFF69757C).toArgb()
+                textSize = 9.dp.toPx()
+                textAlign = android.graphics.Paint.Align.CENTER
+            }
+            val scaleStart = Offset(18.dp.toPx(), size.height - 22.dp.toPx())
+            val scaleEnd = Offset(scaleStart.x + 64.dp.toPx(), scaleStart.y)
+            drawLine(Color(0xFF69757C), scaleStart, scaleEnd, strokeWidth = 2.dp.toPx())
+            drawLine(Color(0xFF69757C), Offset(scaleStart.x, scaleStart.y - 4.dp.toPx()), Offset(scaleStart.x, scaleStart.y + 4.dp.toPx()), strokeWidth = 2.dp.toPx())
+            drawLine(Color(0xFF69757C), Offset(scaleEnd.x, scaleEnd.y - 4.dp.toPx()), Offset(scaleEnd.x, scaleEnd.y + 4.dp.toPx()), strokeWidth = 2.dp.toPx())
+            drawContext.canvas.nativeCanvas.drawText("100 m", (scaleStart.x + scaleEnd.x) / 2f, scaleStart.y - 8.dp.toPx(), scalePaint)
+            val compassCenter = Offset(size.width - 30.dp.toPx(), 28.dp.toPx())
+            drawCircle(Color.White.copy(alpha = .86f), 17.dp.toPx(), compassCenter)
+            drawContext.canvas.nativeCanvas.drawText("N", compassCenter.x, compassCenter.y - 21.dp.toPx(), scalePaint)
+            val north = Path().apply {
+                moveTo(compassCenter.x, compassCenter.y - 12.dp.toPx())
+                lineTo(compassCenter.x - 4.dp.toPx(), compassCenter.y + 4.dp.toPx())
+                lineTo(compassCenter.x, compassCenter.y + 1.dp.toPx())
+                lineTo(compassCenter.x + 4.dp.toPx(), compassCenter.y + 4.dp.toPx())
+                close()
+            }
+            drawPath(north, Color(0xFFC95E59))
         }
     }
 }

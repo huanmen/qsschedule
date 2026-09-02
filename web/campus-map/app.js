@@ -187,44 +187,110 @@ function drawFeatures(kind, style) {
   }
 }
 
+function drawTextLabel(text, point, { size = 11, color = "#5f6a72", weight = 600, align = "left" } = {}) {
+  if (!text) return;
+  canvasContext.save();
+  canvasContext.font = `${weight} ${size}px Inter, system-ui, "Microsoft YaHei", sans-serif`;
+  canvasContext.textAlign = align;
+  canvasContext.textBaseline = "middle";
+  canvasContext.lineJoin = "round";
+  canvasContext.strokeStyle = "rgba(255,255,255,.9)";
+  canvasContext.lineWidth = Math.max(3, size * .34);
+  canvasContext.strokeText(text, point.x, point.y);
+  canvasContext.fillStyle = color;
+  canvasContext.fillText(text, point.x, point.y);
+  canvasContext.restore();
+}
+
+function drawRoadLabels() {
+  const names = new Set();
+  for (const feature of state.dataset.features || []) {
+    if (feature.kind !== "road" || !feature.name || names.has(feature.name) || feature.points.length < 2) continue;
+    const middle = feature.points[Math.floor(feature.points.length / 2)];
+    const point = screenPoint(middle);
+    if (point.x < 20 || point.y < 20 || point.x > canvasSize.width - 20 || point.y > canvasSize.height - 20) continue;
+    drawTextLabel(feature.name, point, { size: state.view.zoom > 1.25 ? 10 : 9, color: "#a27f68", weight: 500, align: "center" });
+    names.add(feature.name);
+  }
+}
+
+function drawMapChrome() {
+  const margin = 18;
+  const scaleStart = { x: margin, y: canvasSize.height - 24 };
+  const scaleMeters = 100;
+  const center = state.dataset.bounds;
+  const latitude = (center.minLatitude + center.maxLatitude) / 2;
+  const a = screenPoint({ latitude, longitude: center.minLongitude });
+  const b = screenPoint({ latitude, longitude: center.minLongitude + scaleMeters / (111320 * Math.cos(latitude * rad)) });
+  const length = Math.max(36, Math.min(110, Math.abs(b.x - a.x)));
+  canvasContext.save();
+  canvasContext.strokeStyle = "rgba(77,91,98,.82)";
+  canvasContext.fillStyle = "rgba(255,255,255,.84)";
+  canvasContext.lineWidth = 2;
+  canvasContext.beginPath(); canvasContext.moveTo(scaleStart.x, scaleStart.y); canvasContext.lineTo(scaleStart.x + length, scaleStart.y); canvasContext.stroke();
+  canvasContext.beginPath(); canvasContext.moveTo(scaleStart.x, scaleStart.y - 4); canvasContext.lineTo(scaleStart.x, scaleStart.y + 4); canvasContext.moveTo(scaleStart.x + length, scaleStart.y - 4); canvasContext.lineTo(scaleStart.x + length, scaleStart.y + 4); canvasContext.stroke();
+  drawTextLabel("100 m", { x: scaleStart.x + length / 2, y: scaleStart.y - 11 }, { size: 9, color: "#69757c", weight: 600, align: "center" });
+  const compassX = canvasSize.width - 34; const compassY = 33;
+  canvasContext.beginPath(); canvasContext.arc(compassX, compassY, 17, 0, Math.PI * 2); canvasContext.fillStyle = "rgba(255,255,255,.86)"; canvasContext.fill();
+  canvasContext.strokeStyle = "rgba(198,207,211,.94)"; canvasContext.lineWidth = 1; canvasContext.stroke();
+  canvasContext.fillStyle = "#c95e59"; canvasContext.beginPath(); canvasContext.moveTo(compassX, compassY - 12); canvasContext.lineTo(compassX - 4, compassY + 4); canvasContext.lineTo(compassX, compassY + 1); canvasContext.lineTo(compassX + 4, compassY + 4); canvasContext.closePath(); canvasContext.fill();
+  drawTextLabel("N", { x: compassX, y: compassY - 22 }, { size: 9, color: "#a95450", weight: 800, align: "center" });
+  canvasContext.restore();
+}
+
 function drawRoute() {
   if (!state.route?.points?.length) return;
   pathFor(state.route.points); canvasContext.lineJoin = "round"; canvasContext.lineCap = "round";
-  canvasContext.strokeStyle = "rgba(255,255,255,.92)"; canvasContext.lineWidth = 8; canvasContext.stroke();
-  canvasContext.strokeStyle = "#2b806f"; canvasContext.lineWidth = 4; canvasContext.stroke();
+  canvasContext.strokeStyle = "rgba(255,255,255,.98)"; canvasContext.lineWidth = 10; canvasContext.stroke();
+  canvasContext.strokeStyle = "#3d8fe6"; canvasContext.lineWidth = 5; canvasContext.stroke();
+  const points = state.route.points.filter((_, index) => index % 3 === 1);
+  for (const point of points) {
+    const center = screenPoint(point);
+    canvasContext.beginPath(); canvasContext.arc(center.x, center.y, 2.2, 0, Math.PI * 2); canvasContext.fillStyle = "#ffffff"; canvasContext.fill();
+  }
 }
 
 function drawMarker(place, variant = "place") {
   const point = screenPoint(place); const selected = state.selected?.id === place.id;
-  const color = variant === "current" ? "#3286c6" : selected ? "#c65e5a" : isPublished(place) ? "#2b806f" : "#c18a48";
-  canvasContext.beginPath(); canvasContext.arc(point.x, point.y, selected ? 7.5 : 5.5, 0, Math.PI * 2); canvasContext.fillStyle = "rgba(255,255,255,.9)"; canvasContext.fill();
-  canvasContext.beginPath(); canvasContext.arc(point.x, point.y, selected ? 5.3 : 3.6, 0, Math.PI * 2); canvasContext.fillStyle = color; canvasContext.fill();
+  const color = variant === "current" ? "#347fc8" : selected ? "#d55c57" : isPublished(place) ? "#33826f" : "#c18a48";
+  canvasContext.save();
+  canvasContext.shadowColor = "rgba(48,65,72,.2)"; canvasContext.shadowBlur = 5; canvasContext.shadowOffsetY = 2;
+  canvasContext.beginPath(); canvasContext.moveTo(point.x, point.y + 10); canvasContext.bezierCurveTo(point.x - 12, point.y - 3, point.x - 9, point.y - 12, point.x, point.y - 12); canvasContext.bezierCurveTo(point.x + 9, point.y - 12, point.x + 12, point.y - 3, point.x, point.y + 10); canvasContext.fillStyle = "#ffffff"; canvasContext.fill();
+  canvasContext.shadowColor = "transparent";
+  canvasContext.beginPath(); canvasContext.moveTo(point.x, point.y + 8); canvasContext.bezierCurveTo(point.x - 9, point.y - 3, point.x - 7, point.y - 9, point.x, point.y - 9); canvasContext.bezierCurveTo(point.x + 7, point.y - 9, point.x + 9, point.y - 3, point.x, point.y + 8); canvasContext.fillStyle = color; canvasContext.fill();
+  canvasContext.beginPath(); canvasContext.arc(point.x, point.y - 2, selected ? 4.1 : 3.1, 0, Math.PI * 2); canvasContext.fillStyle = "rgba(255,255,255,.96)"; canvasContext.fill();
+  if (variant === "current") { canvasContext.beginPath(); canvasContext.arc(point.x, point.y - 2, 8.5, 0, Math.PI * 2); canvasContext.strokeStyle = "rgba(52,127,200,.26)"; canvasContext.lineWidth = 2; canvasContext.stroke(); }
+  canvasContext.restore();
 }
 
 function drawLabel(place, force = false) {
   const point = screenPoint(place);
   if (!force && (point.x < -20 || point.y < -20 || point.x > canvasSize.width + 20 || point.y > canvasSize.height + 20)) return;
-  const label = place.name; canvasContext.font = '600 11px Inter, system-ui, sans-serif'; const width = canvasContext.measureText(label).width;
-  const x = point.x + 9; const y = point.y - 9; canvasContext.fillStyle = "rgba(251,253,251,.88)"; canvasContext.fillRect(x - 4, y - 11, width + 8, 17);
-  canvasContext.fillStyle = "#294b42"; canvasContext.fillText(label, x, y + 1);
+  drawTextLabel(place.name, { x: point.x + 12, y: point.y - 12 }, { size: selectedLabelSize(place), color: "#425258", weight: state.selected?.id === place.id ? 750 : 650 });
 }
+
+function selectedLabelSize(place) { return state.selected?.id === place.id ? 12 : state.view.zoom > 1.4 ? 11 : 10; }
 
 function draw() {
   if (!state.dataset || !canvasSize.width) return;
   canvasContext.clearRect(0, 0, canvasSize.width, canvasSize.height);
-  canvasContext.fillStyle = "#edf4ed"; canvasContext.fillRect(0, 0, canvasSize.width, canvasSize.height);
+  canvasContext.fillStyle = "#f2f1ed"; canvasContext.fillRect(0, 0, canvasSize.width, canvasSize.height);
   if (state.layers.landscape) {
-    drawFeatures((feature) => feature.kind === "water", { fill: () => "#b9dceb", stroke: () => "#9fc9db", width: () => 1 });
-    drawFeatures((feature) => ["green", "sport", "parking"].includes(feature.kind), { fill: (feature) => feature.kind === "parking" ? "#dbe0d9" : feature.kind === "sport" ? "#d1e5c3" : "#cfe4cc", stroke: () => "#b8d2b4", width: () => 1 });
+    drawFeatures((feature) => feature.kind === "water", { fill: () => "#c4e3ee", stroke: () => "#a6d0dc", width: () => 1 });
+    drawFeatures((feature) => ["green", "sport", "parking"].includes(feature.kind), { fill: (feature) => feature.kind === "parking" ? "#e1e0db" : feature.kind === "sport" ? "#d5e8c8" : "#d4e9ce", stroke: () => "#bbd8b5", width: () => 1 });
   }
   const boundary = state.dataset.campusBoundary || [];
-  if (boundary.length) { pathFor(boundary, true); canvasContext.fillStyle = "rgba(226, 240, 227, .52)"; canvasContext.fill(); canvasContext.setLineDash([5, 6]); canvasContext.strokeStyle = "#a7c7ad"; canvasContext.lineWidth = 1.1; canvasContext.stroke(); canvasContext.setLineDash([]); }
+  if (boundary.length) { pathFor(boundary, true); canvasContext.fillStyle = "rgba(232, 244, 226, .42)"; canvasContext.fill(); canvasContext.strokeStyle = "#b4d0a8"; canvasContext.lineWidth = 1.4; canvasContext.stroke(); }
   if (state.layers.road) {
-    drawFeatures((feature) => feature.kind === "road", { stroke: () => "#fff9ef", width: (feature) => feature.subtype === "tertiary" ? 6 : feature.subtype === "residential" ? 4.5 : 3.6 });
-    drawFeatures((feature) => feature.kind === "road", { stroke: () => "#dfb38d", width: (feature) => feature.subtype === "tertiary" ? 1.4 : .9 });
+    drawFeatures((feature) => feature.kind === "road", { stroke: (feature) => ["primary", "secondary", "tertiary"].includes(feature.subtype) ? "#f4d49b" : "#ffffff", width: (feature) => feature.subtype === "tertiary" ? 7 : feature.subtype === "residential" ? 5 : 4 });
+    drawFeatures((feature) => feature.kind === "road", { stroke: (feature) => ["primary", "secondary", "tertiary"].includes(feature.subtype) ? "#d7ad75" : "#d7d6cf", width: (feature) => feature.subtype === "tertiary" ? 1.3 : .95 });
   }
-  if (state.layers.path) drawFeatures((feature) => feature.kind === "path", { stroke: () => "#76a88e", width: () => 1.4 });
-  if (state.layers.building) drawFeatures((feature) => feature.kind === "building", { fill: () => "#93b9aa", stroke: () => "#649382", width: () => 1.05 });
+  if (state.layers.path) drawFeatures((feature) => feature.kind === "path", { stroke: () => "#9db9a8", width: () => 1.7 });
+  if (state.layers.building) {
+    drawFeatures((feature) => feature.kind === "building", { fill: () => "#e6e5df", stroke: () => "#d2d0c8", width: () => 1.2 });
+    drawFeatures((feature) => feature.kind === "building", { stroke: () => "rgba(255,255,255,.88)", width: () => .8 });
+  }
+  if (state.layers.label) drawRoadLabels();
   drawRoute();
   if (state.layers.label) {
     for (const place of state.places.filter(isPublished)) { drawMarker(place); drawLabel(place); }
@@ -233,6 +299,7 @@ function draw() {
   }
   if (state.location) { drawMarker({ ...state.location, id: "current-location" }, "current"); drawLabel({ ...state.location, name: "当前位置" }, true); }
   if (state.selected && state.layers.label) drawLabel(state.selected, true);
+  drawMapChrome();
 }
 
 function distanceMeters(a, b) {

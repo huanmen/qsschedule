@@ -1,9 +1,11 @@
 package cn.qztc.timetable.qnu
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.annotation.SuppressLint
 import android.content.pm.ApplicationInfo
 import android.net.http.SslError
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
@@ -75,6 +77,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.json.JSONTokener
 import org.json.JSONObject
 import java.time.LocalDate
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * 前台教务登录与首次导入页面。WebView 只负责学校网页交互，解析和持久化由原生层完成。
@@ -204,15 +209,13 @@ fun QnuImportScreen(
                         status = "请先打开个人课表页面再截图"
                         return@IconButton
                     }
-                    val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-                    view.draw(android.graphics.Canvas(bitmap))
                     scope.launch {
                         runCatching {
+                            val bitmap = captureFullWebPage(view)
                             withContext(Dispatchers.IO) { snapshotStore.saveWebPage(bitmap) }
                         }.onSuccess {
-                            status = "已保存当前教务课表截图"
+                            status = "已保存完整课表截图，可在数据与快照中放大查看"
                         }.onFailure { error ->
-                            bitmap.recycle()
                             status = error.message ?: "截图保存失败"
                         }
                     }
@@ -420,6 +423,85 @@ fun QnuImportScreen(
         )
     }
 }
+
+/** Captures the full school page at a desktop-sized width, rather than only the visible WebView. */
+private suspend fun captureFullWebPage(view: WebView): Bitmap = suspendCancellableCoroutine { continuation ->
+    val originalWidth = view.width.coerceAtLeast(1)
+    val originalHeight = view.height.coerceAtLeast(1)
+    val originalScrollX = view.scrollX
+    val originalScrollY = view.scrollY
+    val captureWidth = max(originalWidth, DESKTOP_CAPTURE_WIDTH_PX).coerceAtMost(MAX_CAPTURE_WIDTH_PX)
+    val metricsScript = """
+        (() => {
+          const root = document.documentElement;
+          const body = document.body;
+          const table = document.querySelector('#timetable, table.infolist_hr, table');
+          const rect = table?.getBoundingClientRect();
+          return JSON.stringify({
+            width: Math.max(root?.scrollWidth || 0, body?.scrollWidth || 0, rect ? rect.right + window.scrollX : 0),
+            height: Math.max(root?.scrollHeight || 0, body?.scrollHeight || 0, rect ? rect.bottom + window.scrollY + 24 : 0)
+          });
+        })()
+    """.trimIndent()
+
+    fun restoreView() {
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(originalWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, originalWidth, originalHeight)
+        view.scrollTo(originalScrollX, originalScrollY)
+    }
+
+    fun fail(error: Throwable) {
+        restoreView()
+        if (continuation.isActive) continuation.resumeWith(Result.failure(error))
+    }
+
+    continuation.invokeOnCancellation { view.post(::restoreView) }
+
+    view.post {
+        if (!continuation.isActive) return@post
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(captureWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, captureWidth, originalHeight)
+        view.scrollTo(0, 0)
+        view.postDelayed({
+            view.evaluateJavascript(metricsScript) { encoded ->
+                if (!continuation.isActive) {
+                    restoreView()
+                    return@evaluateJavascript
+                }
+                runCatching {
+                    val jsonText = JSONTokener(encoded).nextValue() as String
+                    val root = JSONObject(jsonText)
+                    val pageHeight = root.optDouble("height", 0.0).roundToInt().coerceAtLeast(originalHeight)
+                    val pageWidth = root.optDouble("width", 0.0).roundToInt().coerceAtLeast(captureWidth)
+                    check(pageWidth <= MAX_CAPTURE_WIDTH_PX && pageHeight <= MAX_CAPTURE_HEIGHT_PX) { "课表页面尺寸过大，无法生成截图" }
+                    check(pageWidth.toLong() * pageHeight <= MAX_CAPTURE_PIXELS) { "课表页面尺寸过大，无法生成截图" }
+                    Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
+                }.onSuccess { bitmap ->
+                    view.measure(
+                        View.MeasureSpec.makeMeasureSpec(bitmap.width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(bitmap.height, View.MeasureSpec.EXACTLY),
+                    )
+                    view.layout(0, 0, bitmap.width, bitmap.height)
+                    view.draw(Canvas(bitmap))
+                    restoreView()
+                    continuation.resumeWith(Result.success(bitmap))
+                }.onFailure(::fail)
+            }
+        }, CAPTURE_LAYOUT_SETTLE_MS)
+    }
+}
+
+private const val DESKTOP_CAPTURE_WIDTH_PX = 1920
+private const val MAX_CAPTURE_WIDTH_PX = 2560
+private const val MAX_CAPTURE_HEIGHT_PX = 12000
+private const val MAX_CAPTURE_PIXELS = 32_000_000L
+private const val CAPTURE_LAYOUT_SETTLE_MS = 160L
 
 private fun autofillCredentials(view: WebView, credentials: QnuSavedCredentials) {
     val username = JSONObject.quote(credentials.username)
