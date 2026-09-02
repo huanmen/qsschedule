@@ -32,6 +32,8 @@ const state = {
   addMode: false,
   originMode: false,
   adjustingPlace: null,
+  labelBoxes: [],
+  markerObstacles: [],
   dialogContext: null,
   view: { zoom: 1, panX: 0, panY: 0 },
   layers: { building: true, road: true, path: true, landscape: true, publishedMarker: true, suggestionMarker: true, label: true },
@@ -284,6 +286,41 @@ function drawTextLabel(text, point, { size = 11, color = "#5f6a72", weight = 600
   canvasContext.restore();
 }
 
+function labelRectangle(text, point, { size = 11, align = "left" } = {}) {
+  canvasContext.save();
+  canvasContext.font = `600 ${size}px Inter, system-ui, "Microsoft YaHei", sans-serif`;
+  const width = canvasContext.measureText(text).width;
+  canvasContext.restore();
+  const left = align === "center" ? point.x - width / 2 : align === "right" ? point.x - width : point.x;
+  return { left: left - 4, top: point.y - size / 2 - 4, right: left + width + 4, bottom: point.y + size / 2 + 4 };
+}
+
+function rectanglesOverlap(first, second) {
+  return first.left < second.right && first.right > second.left && first.top < second.bottom && first.bottom > second.top;
+}
+
+function rectangleTouchesMarker(rectangle, marker) {
+  const x = Math.max(rectangle.left, Math.min(marker.x, rectangle.right));
+  const y = Math.max(rectangle.top, Math.min(marker.y, rectangle.bottom));
+  return Math.hypot(marker.x - x, marker.y - y) < marker.radius + 3;
+}
+
+function drawManagedTextLabel(text, candidates, options = {}) {
+  if (!text) return false;
+  for (const candidate of candidates) {
+    const point = { x: candidate.x, y: candidate.y };
+    const align = candidate.align || options.align || "left";
+    const rectangle = labelRectangle(text, point, { size: options.size, align });
+    if (rectangle.right < 4 || rectangle.left > canvasSize.width - 4 || rectangle.bottom < 4 || rectangle.top > canvasSize.height - 4) continue;
+    if (state.labelBoxes.some((box) => rectanglesOverlap(rectangle, box))) continue;
+    if (state.markerObstacles.some((marker) => rectangleTouchesMarker(rectangle, marker))) continue;
+    drawTextLabel(text, point, { ...options, align });
+    state.labelBoxes.push(rectangle);
+    return true;
+  }
+  return false;
+}
+
 function drawRoadLabels() {
   if (state.view.zoom < 1.24) return;
   const names = new Set();
@@ -292,7 +329,7 @@ function drawRoadLabels() {
     const middle = feature.points[Math.floor(feature.points.length / 2)];
     const point = screenPoint(middle);
     if (point.x < 20 || point.y < 20 || point.x > canvasSize.width - 20 || point.y > canvasSize.height - 20) continue;
-    drawTextLabel(feature.name, point, { size: state.view.zoom > 1.55 ? 10 : 9, color: "#9b775e", weight: 550, align: "center" });
+    drawManagedTextLabel(feature.name, [point], { size: state.view.zoom > 1.55 ? 10 : 9, color: "#9b775e", weight: 550, align: "center" });
     names.add(feature.name);
   }
 }
@@ -303,7 +340,13 @@ function drawBuildingLabels() {
     if (feature.kind !== "building" || !feature.name) continue;
     const point = screenPoint(feature.labelPoint || feature.points[Math.floor(feature.points.length / 2)]);
     if (point.x < -80 || point.y < -30 || point.x > canvasSize.width + 80 || point.y > canvasSize.height + 30) continue;
-    drawTextLabel(feature.name, point, { size: state.view.zoom > 1.65 ? 10 : 9, color: "#405257", weight: 700, align: "center" });
+    drawManagedTextLabel(feature.name, [
+      point,
+      { x: point.x, y: point.y - 14, align: "center" },
+      { x: point.x, y: point.y + 14, align: "center" },
+      { x: point.x - 18, y: point.y - 6, align: "right" },
+      { x: point.x + 18, y: point.y - 6, align: "left" }
+    ], { size: state.view.zoom > 1.65 ? 10 : 9, color: "#405257", weight: 700, align: "center" });
   }
 }
 
@@ -312,7 +355,7 @@ function drawNamedFeatureLabels() {
     if (!feature.name || !["water", "green", "sport", "parking", "poi-area"].includes(feature.kind)) continue;
     const point = screenPoint(feature.labelPoint || feature.points[Math.floor(feature.points.length / 2)]);
     if (point.x < -80 || point.y < -30 || point.x > canvasSize.width + 80 || point.y > canvasSize.height + 30) continue;
-    drawTextLabel(feature.name, point, { size: state.view.zoom > 1.45 ? 9 : 8, color: "#5e766b", weight: 650, align: "center" });
+    drawManagedTextLabel(feature.name, [point], { size: state.view.zoom > 1.45 ? 9 : 8, color: "#5e766b", weight: 650, align: "center" });
   }
 }
 
@@ -415,14 +458,26 @@ function drawPlaceCluster(cluster, variant) {
   canvasContext.beginPath(); canvasContext.arc(x, y, radius, 0, Math.PI * 2); canvasContext.fillStyle = color; canvasContext.fill();
   canvasContext.fillStyle = "#fff"; canvasContext.font = "750 10px Inter, system-ui, sans-serif"; canvasContext.textAlign = "center"; canvasContext.textBaseline = "middle"; canvasContext.fillText(String(cluster.places.length), x, y);
   canvasContext.restore();
-  if (state.layers.label && (state.view.zoom >= 1.55 || cluster.places.length >= 3)) drawTextLabel(clusterName(cluster), { x: x + radius + 6, y: y - radius - 2 }, { size: 9, color: "#4d625d", weight: 700 });
+  if (state.layers.label && (state.view.zoom >= 1.55 || cluster.places.length >= 3)) drawManagedTextLabel(clusterName(cluster), [
+    { x: x + radius + 6, y: y - radius - 2, align: "left" },
+    { x: x + radius + 6, y: y + radius + 10, align: "left" },
+    { x: x - radius - 6, y: y - radius - 2, align: "right" }
+  ], { size: 9, color: "#4d625d", weight: 700 });
 }
 
 function drawLabel(place, force = false) {
   if (!force && state.view.zoom < 1.55 && (place.isDormitory || place.status !== "published" || place.source !== "app-catalog")) return;
   const point = screenPoint(place);
   if (!force && (point.x < -20 || point.y < -20 || point.x > canvasSize.width + 20 || point.y > canvasSize.height + 20)) return;
-  drawTextLabel(place.name, { x: point.x + 12, y: point.y - 12 }, { size: selectedLabelSize(place), color: "#425258", weight: state.selected?.id === place.id ? 750 : 650 });
+  const size = selectedLabelSize(place);
+  drawManagedTextLabel(place.name, [
+    { x: point.x + 13, y: point.y - 14, align: "left" },
+    { x: point.x + 13, y: point.y + 16, align: "left" },
+    { x: point.x - 13, y: point.y - 14, align: "right" },
+    { x: point.x - 13, y: point.y + 16, align: "right" },
+    { x: point.x, y: point.y - 25, align: "center" },
+    { x: point.x, y: point.y + 27, align: "center" }
+  ], { size, color: "#425258", weight: state.selected?.id === place.id ? 750 : 650 });
 }
 
 function selectedLabelSize(place) { return state.selected?.id === place.id ? 12 : state.view.zoom > 1.4 ? 11 : 10; }
@@ -430,6 +485,11 @@ function selectedLabelSize(place) { return state.selected?.id === place.id ? 12 
 function draw() {
   if (!state.dataset || !canvasSize.width) return;
   canvasContext.clearRect(0, 0, canvasSize.width, canvasSize.height);
+  state.labelBoxes = [];
+  state.markerObstacles = [];
+  for (const cluster of visiblePlaceClusters(state.places.filter((place) => isPublished(place) || place.status === "pending"))) {
+    state.markerObstacles.push({ x: cluster.point.x, y: cluster.point.y, radius: cluster.places.length === 1 ? 10 : Math.min(16, 10 + Math.log2(cluster.places.length) * 2) });
+  }
   canvasContext.fillStyle = "#f2f1ed"; canvasContext.fillRect(0, 0, canvasSize.width, canvasSize.height);
   if (state.layers.landscape) {
     drawFeatures((feature) => feature.kind === "water", { fill: () => "#c4e3ee", stroke: () => "#a6d0dc", width: () => 1 });
@@ -445,7 +505,7 @@ function draw() {
   if (state.layers.building) {
     drawBuildings();
   }
-  if (state.layers.label) { drawRoadLabels(); drawBuildingLabels(); drawNamedFeatureLabels(); }
+  if (state.layers.label) { drawRoadLabels(); drawNamedFeatureLabels(); }
   drawRoute();
   if (state.layers.publishedMarker) {
     for (const cluster of visiblePlaceClusters(state.places.filter(isPublished))) drawPlaceCluster(cluster, "place");
@@ -454,6 +514,7 @@ function draw() {
     for (const cluster of visiblePlaceClusters(state.places.filter((place) => !isPublished(place) && place.status === "pending"))) drawPlaceCluster(cluster, "suggestion");
   }
   if (state.layers.label) {
+    drawBuildingLabels();
     for (const poi of (state.dataset.features || []).filter((feature) => feature.kind === "poi" && feature.name).slice(0, 12)) drawLabel(poi, false);
   }
   if (state.location) { drawMarker({ ...state.location, id: "current-location" }, "current"); drawLabel({ ...state.location, name: "当前位置" }, true); }
@@ -597,7 +658,7 @@ function updateAddMode() {
   dom.mapModeIndicator.innerHTML = `${icons.pin}${state.adjustingPlace ? `点击地图调整“${escapeHtml(state.adjustingPlace.name)}”的位置` : state.originMode ? "点击地图设置个人起点" : "点击地图建议地点"}`;
   dom.addButton.innerHTML = `${icons.plus}${state.addMode ? "取消放置" : "建议地点"}`;
   dom.addButton.classList.toggle("secondary-button", state.addMode); dom.addButton.classList.toggle("primary-button", !state.addMode);
-  dom.setOriginButton.innerHTML = `${icons.pin}${state.originMode ? "取消设定" : "设起点"}`;
+  dom.setOriginButton.innerHTML = `${icons.pin}${state.originMode ? "取消设定" : state.customOrigin ? "取消起点" : "设起点"}`;
   dom.setOriginButton.classList.toggle("active-action", state.originMode);
 }
 
@@ -666,7 +727,7 @@ function renderSuggestionMarkup(compact = false) {
     if (!batches.has(number)) batches.set(number, { places: [], aliases: [] });
     batches.get(number).aliases.push(suggestion);
   }
-  return [...batches.entries()].sort((a, b) => a[0] - b[0]).map(([number, batch]) => {
+  const batchMarkup = [...batches.entries()].sort((a, b) => a[0] - b[0]).map(([number, batch]) => {
     const placeCards = batch.places.map((place) => `
       <article class="suggestion-card">
         <div><strong>${escapeHtml(place.name)}</strong><span class="suggestion-kind">地点建议</span></div>
@@ -677,8 +738,9 @@ function renderSuggestionMarkup(compact = false) {
       const place = state.places.find((item) => item.id === suggestion.placeId);
       return `<article class="suggestion-card"><div><strong>${escapeHtml(place?.name || "未知地点")}</strong><span class="suggestion-kind">别称建议</span></div><small>${escapeHtml((suggestion.aliases || []).join("、"))}</small><div class="suggestion-actions">${place ? `<button class="secondary-button suggestion-focus" data-id="${escapeHtml(place.id)}">查看地图</button>` : ""}${isAdmin() ? `<button class="primary-button alias-approve" data-id="${escapeHtml(suggestion.id)}">采纳</button><button class="text-button alias-reject" data-id="${escapeHtml(suggestion.id)}">驳回</button>` : ""}</div></article>`;
     }).join("");
-    return `<section class="suggestion-batch ${compact ? "suggestion-batch-compact" : ""}"><div class="suggestion-batch-heading"><strong>提交批次 ${number}</strong><span>${batch.places.length + batch.aliases.length} 条建议</span></div>${placeCards}${aliasCards}</section>`;
+    return `<li class="suggestion-batch ${compact ? "suggestion-batch-compact" : ""}"><div class="suggestion-batch-heading"><strong>提交批次 ${number}</strong><span>${batch.places.length + batch.aliases.length} 条建议</span></div>${placeCards}${aliasCards}</li>`;
   }).join("");
+  return `<ol class="suggestion-batch-list">${batchMarkup}</ol>`;
 }
 
 function bindSuggestionActions(container) {
@@ -755,6 +817,14 @@ function locateUser() {
 }
 
 function toggleOriginMode() {
+  if (!state.originMode && state.customOrigin) {
+    saveCustomOrigin(null);
+    state.route = null;
+    updateAddMode();
+    rebuildRoute();
+    showToast("已取消自定义起点");
+    return;
+  }
   state.originMode = !state.originMode;
   state.addMode = false;
   state.adjustingPlace = null;
