@@ -31,6 +31,7 @@ const state = {
   graph: null,
   addMode: false,
   originMode: false,
+  adjustingPlace: null,
   dialogContext: null,
   view: { zoom: 1, panX: 0, panY: 0 },
   layers: { building: true, road: true, path: true, landscape: true, publishedMarker: true, suggestionMarker: true, label: true },
@@ -229,10 +230,20 @@ function drawFeatures(kind, style) {
 
 function buildingPaint(feature) {
   const type = `${feature.buildingClass} ${feature.subtype}`;
+  if (isCZoneBuilding(feature)) return { fill: "#e2ebe5", edge: "#789a8d", shadow: "rgba(63,103,88,.18)" };
   if (/school|education|university/.test(type)) return { fill: "#dae9ef", edge: "#9db9c6", shadow: "rgba(80,113,125,.18)" };
   if (/library|culture|entertainment|civic/.test(type)) return { fill: "#eee2d5", edge: "#c9ab97", shadow: "rgba(126,91,67,.16)" };
   if (/apartments|residential|dormitory/.test(type)) return { fill: "#e8e1d7", edge: "#c8b9aa", shadow: "rgba(104,91,76,.14)" };
   return { fill: "#e4e8e1", edge: "#b8c5bc", shadow: "rgba(75,93,82,.16)" };
+}
+
+function isCZoneBuilding(feature) {
+  if (feature.zone === "C") return true;
+  const points = feature.points || [];
+  if (!points.length) return false;
+  const latitude = points.reduce((sum, point) => sum + point.latitude, 0) / points.length;
+  const longitude = points.reduce((sum, point) => sum + point.longitude, 0) / points.length;
+  return latitude >= 24.8738 && latitude <= 24.8761 && longitude >= 118.6655 && longitude <= 118.6685;
 }
 
 function drawBuildings() {
@@ -249,11 +260,11 @@ function drawBuildings() {
     canvasContext.restore();
     pathFor(feature.points, true);
     canvasContext.strokeStyle = paint.edge;
-    canvasContext.lineWidth = feature.name ? 1.45 : 1.05;
+    canvasContext.lineWidth = isCZoneBuilding(feature) ? (state.view.zoom >= 1.35 ? 1.55 : 1.25) : feature.name ? 1.45 : 1.05;
     canvasContext.lineJoin = "round";
     canvasContext.stroke();
     canvasContext.strokeStyle = "rgba(255,255,255,.62)";
-    canvasContext.lineWidth = .48;
+    canvasContext.lineWidth = isCZoneBuilding(feature) ? .62 : .48;
     canvasContext.stroke();
   }
 }
@@ -518,7 +529,7 @@ function centerOn(point, zoom = Math.max(state.view.zoom, 1.7)) {
 }
 
 function selectPlace(place, { center = true } = {}) {
-  state.selected = place; state.addMode = false; state.originMode = false; updateAddMode(); renderSelected();
+  state.selected = place; state.addMode = false; state.originMode = false; state.adjustingPlace = null; updateAddMode(); renderSelected();
   if (center) centerOn(place); rebuildRoute();
 }
 
@@ -534,10 +545,12 @@ function renderSelected() {
       ${aliases ? `<div class="alias-list">${aliases}</div>` : ""}
       <div class="selected-actions">
         <button class="secondary-button" id="route-place" data-icon="route">导航到这里</button>
+        ${isAdmin() ? `<button class="secondary-button" id="adjust-place" data-icon="pin">${state.adjustingPlace?.id === place.id ? "取消调整" : "调整位置"}</button>` : ""}
         <button class="text-button" id="suggest-alias" data-icon="edit">补充别称</button>
       </div>
     </article>`;
   document.querySelector("#route-place")?.addEventListener("click", () => { centerOn(place); rebuildRoute(); });
+  document.querySelector("#adjust-place")?.addEventListener("click", () => toggleAdjustPlace(place));
   document.querySelector("#suggest-alias")?.addEventListener("click", () => openPlaceDialog({ mode: "alias", place }));
 }
 
@@ -550,9 +563,38 @@ function searchPlaces(query = dom.search.value) {
   dom.searchResults.querySelectorAll("[data-id]").forEach((button) => button.addEventListener("click", () => { const place = state.places.find((item) => item.id === button.dataset.id); if (place) selectPlace(place); }));
 }
 
+function toggleAdjustPlace(place) {
+  if (!isAdmin()) { showToast("需要管理员权限才能调整已有地点"); return; }
+  state.adjustingPlace = state.adjustingPlace?.id === place.id ? null : { ...place };
+  state.addMode = false;
+  state.originMode = false;
+  updateAddMode();
+  renderSelected();
+  if (state.adjustingPlace) { centerOn(place); showToast("请在地图上点击新的位置"); }
+  else showToast("已取消调整位置");
+}
+
+async function saveAdjustedPlace(position) {
+  const target = state.adjustingPlace;
+  if (!target) return;
+  try {
+    const payload = await request(`/places/${encodeURIComponent(target.id)}`, { method: "PATCH", body: JSON.stringify(position) });
+    const updated = payload.place;
+    state.places = state.places.map((place) => place.id === updated.id ? updated : place);
+    state.selected = updated;
+    state.adjustingPlace = null;
+    updateAddMode();
+    renderSelected();
+    searchPlaces();
+    rebuildRoute();
+    showToast("地点位置已保存");
+  } catch (error) { showToast(error.message); }
+}
+
 function updateAddMode() {
-  dom.frame.classList.toggle("adding", state.addMode || state.originMode); dom.mapModeIndicator.hidden = !(state.addMode || state.originMode);
-  dom.mapModeIndicator.innerHTML = `${icons.pin}${state.originMode ? "点击地图设置个人起点" : "点击地图建议地点"}`;
+  const placementMode = state.addMode || state.originMode || state.adjustingPlace;
+  dom.frame.classList.toggle("adding", Boolean(placementMode)); dom.mapModeIndicator.hidden = !placementMode;
+  dom.mapModeIndicator.innerHTML = `${icons.pin}${state.adjustingPlace ? `点击地图调整“${escapeHtml(state.adjustingPlace.name)}”的位置` : state.originMode ? "点击地图设置个人起点" : "点击地图建议地点"}`;
   dom.addButton.innerHTML = `${icons.plus}${state.addMode ? "取消放置" : "建议地点"}`;
   dom.addButton.classList.toggle("secondary-button", state.addMode); dom.addButton.classList.toggle("primary-button", !state.addMode);
   dom.setOriginButton.innerHTML = `${icons.pin}${state.originMode ? "取消设定" : "设起点"}`;
@@ -715,7 +757,9 @@ function locateUser() {
 function toggleOriginMode() {
   state.originMode = !state.originMode;
   state.addMode = false;
+  state.adjustingPlace = null;
   updateAddMode();
+  renderSelected();
   showToast(state.originMode ? "请在地图上点击仅自己可见的起点" : "已取消设置起点");
 }
 
@@ -768,7 +812,7 @@ function bindEvents() {
   dom.search.addEventListener("input", () => searchPlaces());
   dom.addButton.addEventListener("click", () => {
     if (!state.user) { openAuthDialog(); showToast("请先登录后提交建议"); return; }
-    state.addMode = !state.addMode; state.originMode = false; updateAddMode(); if (state.addMode) showToast("请在地图上点击要建议的位置");
+    state.addMode = !state.addMode; state.originMode = false; state.adjustingPlace = null; updateAddMode(); if (state.addMode) showToast("请在地图上点击要建议的位置");
   });
   dom.setOriginButton.addEventListener("click", toggleOriginMode);
   dom.authButton.addEventListener("click", openAuthDialog);
@@ -789,13 +833,14 @@ function bindEvents() {
     const wasClick = pointer && Math.hypot(position.x - pointer.startX, position.y - pointer.startY) < 7;
     pointer = null; dom.canvas.classList.remove("dragging");
     if (!wasClick || !state.dataset) return;
+    if (state.adjustingPlace) { saveAdjustedPlace(coordinateAt(position.x, position.y)); return; }
     if (state.originMode) { setOriginFromCanvas(position); return; }
     if (state.addMode) { const coordinate = coordinateAt(position.x, position.y); state.addMode = false; updateAddMode(); openPlaceDialog({ mode: "new", coordinate }); return; }
     const place = placeFromCanvasPoint(position.x, position.y) || buildingFromCanvasPoint(position.x, position.y); if (place) selectPlace(place, { center: false });
   });
   dom.canvas.addEventListener("pointerleave", () => { if (!pointer) dom.coordinate.textContent = "--"; });
   dom.canvas.addEventListener("wheel", (event) => { event.preventDefault(); const position = canvasPointerPosition(event); zoomAt(event.deltaY > 0 ? 1 / 1.14 : 1.14, position.x, position.y); }, { passive: false });
-  window.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); dom.search.focus(); } if (event.key === "Escape" && (state.addMode || state.originMode)) { state.addMode = false; state.originMode = false; updateAddMode(); } });
+  window.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); dom.search.focus(); } if (event.key === "Escape" && (state.addMode || state.originMode || state.adjustingPlace)) { state.addMode = false; state.originMode = false; state.adjustingPlace = null; updateAddMode(); renderSelected(); } });
 }
 
 bindEvents();

@@ -142,7 +142,7 @@ function exportPackage(database, includePending) {
 }
 
 async function handleApi(request, response, url) {
-  if (request.method === "OPTIONS") { response.writeHead(204, { "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Token" }); response.end(); return true; }
+  if (request.method === "OPTIONS") { response.writeHead(204, { "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Token" }); response.end(); return true; }
   const database = await readDatabase();
   const segments = url.pathname.split("/").filter(Boolean);
   if (url.pathname === "/api/health" && request.method === "GET") { send(response, 200, { ok: true, updatedAt: database.updatedAt }); return true; }
@@ -200,6 +200,14 @@ async function handleApi(request, response, url) {
     if (!isAdmin(request)) { fail(response, 401, "需要管理员权限"); return true; }
     const place = database.places.find((item) => item.id === segments[2]); if (!place) { fail(response, 404, "地点不存在"); return true; }
     place.status = "rejected"; place.reviewedAt = now(); await writeDatabase(database); send(response, 200, { place }); return true;
+  }
+  if (segments[1] === "places" && segments[2] && request.method === "PATCH") {
+    if (!isAdmin(request)) { fail(response, 401, "需要管理员权限"); return true; }
+    const place = database.places.find((item) => item.id === segments[2]); if (!place) { fail(response, 404, "地点不存在"); return true; }
+    let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
+    const position = coordinates(body); if (!position) { fail(response, 400, "坐标不在校园地图范围内"); return true; }
+    Object.assign(place, position, { coordinateSystem: "WGS84", coordinateSource: "administrator-adjusted", positionUpdatedAt: now() });
+    await writeDatabase(database); send(response, 200, { place }); return true;
   }
   if (segments[1] === "places" && segments[2] && segments[3] === "aliases" && request.method === "POST") {
     const user = currentUser(request); if (!user) { fail(response, 401, "请登录后提交建议"); return true; }
