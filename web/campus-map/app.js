@@ -727,6 +727,7 @@ function renderSuggestionMarkup(compact = false) {
     if (!batches.has(number)) batches.set(number, { places: [], aliases: [] });
     batches.get(number).aliases.push(suggestion);
   }
+  const firstBatch = [...batches.keys()].sort((a, b) => a - b)[0];
   const batchMarkup = [...batches.entries()].sort((a, b) => a[0] - b[0]).map(([number, batch]) => {
     const placeCards = batch.places.map((place) => `
       <article class="suggestion-card">
@@ -738,7 +739,7 @@ function renderSuggestionMarkup(compact = false) {
       const place = state.places.find((item) => item.id === suggestion.placeId);
       return `<article class="suggestion-card"><div><strong>${escapeHtml(place?.name || "未知地点")}</strong><span class="suggestion-kind">别称建议</span></div><small>${escapeHtml((suggestion.aliases || []).join("、"))}</small><div class="suggestion-actions">${place ? `<button class="secondary-button suggestion-focus" data-id="${escapeHtml(place.id)}">查看地图</button>` : ""}${isAdmin() ? `<button class="primary-button alias-approve" data-id="${escapeHtml(suggestion.id)}">采纳</button><button class="text-button alias-reject" data-id="${escapeHtml(suggestion.id)}">驳回</button>` : ""}</div></article>`;
     }).join("");
-    return `<li class="suggestion-batch ${compact ? "suggestion-batch-compact" : ""}"><div class="suggestion-batch-heading"><strong>提交批次 ${number}</strong><span>${batch.places.length + batch.aliases.length} 条建议</span></div>${placeCards}${aliasCards}</li>`;
+    return `<li class="suggestion-batch ${compact ? "suggestion-batch-compact" : ""}"><details class="suggestion-batch-details"${number === firstBatch ? " open" : ""}><summary class="suggestion-batch-heading"><strong>提交批次 ${number}</strong><span>${batch.places.length + batch.aliases.length} 条建议</span></summary>${placeCards}${aliasCards}</details></li>`;
   }).join("");
   return `<ol class="suggestion-batch-list">${batchMarkup}</ol>`;
 }

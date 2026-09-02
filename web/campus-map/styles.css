@@ -89,11 +89,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .layer-swatch.building { background: #8ab4a4; } .layer-swatch.road { background: #e1aa7e; } .layer-swatch.path { background: #78a98f; } .layer-swatch.landscape { background: #afd1af; } .layer-swatch.label { background: var(--accent); }
 .layer-swatch.published-marker { background: #33826f; } .layer-swatch.suggestion-marker { background: #c18a48; border: 1px dashed #a66d30; }
 .sidebar-section-note { margin: 8px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
-.sidebar-suggestion-list { display: grid; gap: 8px; max-height: 360px; min-width: 0; margin-top: 11px; overflow: auto; overflow-x: hidden; }
+.sidebar-suggestion-list { display: block; min-width: 0; margin-top: 11px; overflow: visible; }
 .suggestion-batch-list { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0 0 0 19px; }
 .suggestion-batch { display: grid; gap: 8px; }
 .suggestion-batch + .suggestion-batch { margin-top: 7px; padding-top: 10px; border-top: 1px solid var(--line); }
-.suggestion-batch-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; color: var(--accent-deep); font-size: 11px; }
+.suggestion-batch-details { display: grid; gap: 8px; min-width: 0; }
+.suggestion-batch-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; color: var(--accent-deep); font-size: 11px; cursor: pointer; }
+.suggestion-batch-heading::marker { color: var(--accent); }
 .suggestion-batch-heading span { color: var(--muted); font-size: 10px; }
 .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 14px; }
 .stats-row div { padding: 10px 5px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.6); text-align: center; }
@@ -145,7 +147,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .account-avatar { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: white; background: var(--accent); font-weight: 800; }
 .account-summary strong, .account-summary small { display: block; } .account-summary strong { font-size: 13px; } .account-summary small { margin-top: 3px; color: var(--muted); font-size: 11px; }
 .suggestions-dialog { max-height: min(720px, calc(100dvh - 30px)); overflow: auto; }
-.suggestion-list { display: grid; gap: 8px; max-height: 430px; margin-top: 15px; overflow: auto; }
+.suggestion-list { display: grid; gap: 8px; margin-top: 15px; overflow: visible; }
 .suggestion-list .suggestion-batch { gap: 8px; }
 .suggestion-card { min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: #f9fcfa; }
 .suggestion-card strong, .suggestion-kind { display: block; } .suggestion-card strong { font-size: 13px; } .suggestion-kind { margin-top: 3px; color: var(--warning); font-size: 10px; }
