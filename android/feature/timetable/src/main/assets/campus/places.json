@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updatedAt": "2026-09-02T07:00:55.872Z",
+  "updatedAt": "2026-09-02T07:45:23.886Z",
   "places": [
     {
       "id": "qnu-main-entrance",
@@ -1120,6 +1120,44 @@
       "category": "building",
       "latitude": 24.875299,
       "longitude": 118.6684711,
+      "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-b-2",
+      "name": "B区2号楼",
+      "aliases": [
+        "B区2号楼",
+        "B2",
+        "B区2",
+        "学生公寓B2"
+      ],
+      "category": "building",
+      "latitude": 24.8730919,
+      "longitude": 118.6650094,
+      "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-c-8",
+      "name": "C区8号楼",
+      "aliases": [
+        "C区8号楼",
+        "C8",
+        "C区8",
+        "学生公寓C8"
+      ],
+      "category": "building",
+      "latitude": 24.8752943,
+      "longitude": 118.6677885,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
