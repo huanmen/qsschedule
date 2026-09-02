@@ -33,6 +33,8 @@ Thumbs.db
 *.log
 *.tmp
 *.bak
+web/campus-map/data/users.json
+web/campus-map/data/*.generated.json
 
 # Raw offline school pages may contain student identifiers or session URLs
 *.mht

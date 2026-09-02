@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#edf4ef">
-  <meta name="description" content="泉州师范学院东海校区离线矢量地图协作工具">
+  <meta name="description" content="泉州师范学院东海校区本地矢量地图">
   <title>泉师地图 · 东海校区</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -15,7 +15,7 @@
         <span class="brand-mark" aria-hidden="true">Q</span>
         <span>
           <strong>泉师地图</strong>
-          <small>东海校区协作标记</small>
+          <small>东海校区本地矢量地图</small>
         </span>
       </a>
       <form class="search-box" id="search-form" role="search">
@@ -23,19 +23,16 @@
         <input id="search-input" autocomplete="off" placeholder="搜索建筑、教室或别称" aria-label="搜索建筑、教室或别称">
       </form>
       <div class="top-actions">
+        <button class="secondary-button compact-action" id="set-origin-button" data-icon="pin">设起点</button>
         <button class="icon-button" id="locate-button" title="使用当前位置" aria-label="使用当前位置" data-icon="locate"></button>
-        <button class="primary-button" id="add-button" data-icon="plus">新增地点</button>
+        <button class="secondary-button compact-action" id="suggestions-button" data-icon="edit">建议</button>
+        <button class="secondary-button compact-action" id="auth-button" data-icon="user">登录</button>
+        <button class="primary-button" id="add-button" data-icon="plus">建议地点</button>
       </div>
     </header>
 
     <div class="workspace">
       <aside class="sidebar" aria-label="地图工具栏">
-        <section class="sidebar-intro">
-          <div class="eyebrow"><span class="live-dot"></span>协作地图</div>
-          <h1>把泉师的<br><em>常用地点</em>补完整</h1>
-          <p class="intro-note">标记建筑、教室和大家都在用的称呼。</p>
-        </section>
-
         <section class="search-results-section" id="search-results-section" hidden>
           <div class="section-heading"><span>搜索结果</span><span class="count-badge" id="search-count">0</span></div>
           <div class="result-list" id="search-results"></div>
@@ -52,30 +49,16 @@
           <label class="layer-row"><input type="checkbox" data-layer="road" checked><span class="layer-swatch road"></span><span>道路</span></label>
           <label class="layer-row"><input type="checkbox" data-layer="path" checked><span class="layer-swatch path"></span><span>步行路径</span></label>
           <label class="layer-row"><input type="checkbox" data-layer="landscape" checked><span class="layer-swatch landscape"></span><span>水域与绿地</span></label>
-          <label class="layer-row"><input type="checkbox" data-layer="label" checked><span class="layer-swatch label"></span><span>地点标识</span></label>
+          <label class="layer-row"><input type="checkbox" data-layer="publishedMarker" checked><span class="layer-swatch published-marker"></span><span>已采纳地点</span></label>
+          <label class="layer-row"><input type="checkbox" data-layer="suggestionMarker" checked><span class="layer-swatch suggestion-marker"></span><span>待采纳建议</span></label>
+          <label class="layer-row"><input type="checkbox" data-layer="label" checked><span class="layer-swatch label"></span><span>名称文字</span></label>
         </section>
 
-        <section class="collaboration-section">
-          <div class="section-heading"><span>协作动态</span><button class="quiet-button" id="refresh-button" title="刷新地点数据" aria-label="刷新地点数据" data-icon="refresh"></button></div>
-          <div class="stats-row">
-            <div><strong id="published-count">0</strong><span>已发布</span></div>
-            <div><strong id="pending-count">0</strong><span>待确认</span></div>
-            <div><strong id="alias-count">0</strong><span>别称</span></div>
-          </div>
-          <div class="admin-row">
-            <input id="admin-token" type="password" placeholder="管理令牌" aria-label="管理令牌">
-            <button class="quiet-text-button" id="save-token">保存</button>
-          </div>
-          <div class="download-actions">
-            <button class="secondary-button" id="download-published" data-icon="download">下载 Android 地点包</button>
-            <button class="text-button" id="download-all">导出协作备份</button>
-          </div>
+        <section class="suggestions-section" aria-labelledby="sidebar-suggestions-title">
+          <div class="section-heading"><span id="sidebar-suggestions-title">待采纳建议</span><span class="count-badge" id="sidebar-suggestion-count">0</span></div>
+          <p class="sidebar-section-note">按提交批次查看，采纳后会归入已采纳地点。</p>
+          <div class="sidebar-suggestion-list" id="sidebar-suggestion-list"></div>
         </section>
-
-        <footer class="sidebar-footer">
-          <span>地图数据 © OpenStreetMap contributors</span>
-          <span>数据会在审核后进入 App</span>
-        </footer>
       </aside>
 
       <main class="map-stage">
@@ -85,7 +68,7 @@
             <span class="stage-status" id="map-status">正在加载地图</span>
           </div>
           <div class="map-header-actions">
-            <button class="map-mode-button" id="add-mode-indicator" hidden data-icon="pin">点击地图放置地点</button>
+            <button class="map-mode-button" id="map-mode-indicator" hidden data-icon="pin">点击地图设置个人起点</button>
             <button class="icon-button on-map" id="reset-view-button" title="重置视野" aria-label="重置视野" data-icon="compass"></button>
           </div>
         </div>
@@ -94,8 +77,9 @@
           <div class="map-loading" id="map-loading"><span class="loading-ring"></span><span>加载校园矢量数据</span></div>
           <div class="map-legend">
             <span><i class="legend-line route"></i>路线</span>
-            <span><i class="legend-dot current"></i>当前位置</span>
+            <span><i class="legend-dot current"></i>起点</span>
             <span><i class="legend-dot target"></i>目标地点</span>
+            <span><i class="legend-dot suggestion"></i>待采纳建议</span>
           </div>
           <div class="map-controls">
             <button class="map-control" id="zoom-in" title="放大" aria-label="放大">+</button>
@@ -103,6 +87,7 @@
             <button class="map-control" id="zoom-out" title="缩小" aria-label="缩小">−</button>
           </div>
           <div class="map-hint" id="map-hint">拖动浏览 · 双指或滚轮缩放</div>
+          <span class="map-attribution">© OpenStreetMap</span>
         </div>
         <div class="map-bottomline">
           <span id="route-summary">选择地点后可规划校内步行路线</span>
@@ -115,24 +100,49 @@
   <dialog class="place-dialog" id="place-dialog">
     <form method="dialog" id="place-form" class="place-form">
       <div class="dialog-heading">
-        <div><span class="eyebrow">地点资料</span><h2 id="dialog-title">新增校内地点</h2></div>
+        <div><span class="eyebrow">地点建议</span><h2 id="dialog-title">建议地点</h2></div>
         <button class="quiet-button" value="cancel" title="关闭" aria-label="关闭" data-icon="close"></button>
       </div>
       <div class="coordinate-note"><span data-icon="pin"></span><span id="dialog-coordinate">--</span></div>
       <label class="form-field"><span>正式名称</span><input id="place-name" required maxlength="80" placeholder="例如：朝阳楼"></label>
       <label class="form-field"><span>常用别称 <small>用逗号分隔</small></span><input id="place-aliases" maxlength="240" placeholder="例如：朝阳、黄朝阳教学楼"></label>
-      <div class="form-grid">
-        <label class="form-field"><span>类型</span><select id="place-category"><option value="building">教学建筑</option><option value="service">服务设施</option><option value="entrance">出入口</option><option value="landmark">公共空间</option><option value="other">其他</option></select></label>
-        <label class="form-field"><span>补充说明</span><input id="place-note" maxlength="160" placeholder="选填"></label>
-      </div>
-      <div class="dialog-footnote" id="dialog-footnote">提交后会进入待确认列表。</div>
+      <div class="dialog-footnote" id="dialog-footnote">登录后提交。待采纳建议会显示在地图上，只有管理员采纳后才成为正式地点。</div>
       <div class="dialog-actions">
         <button class="secondary-button" type="button" value="cancel">取消</button>
         <button class="primary-button" id="submit-place" type="submit" data-icon="check">提交地点</button>
       </div>
     </form>
   </dialog>
+  <dialog class="place-dialog auth-dialog" id="auth-dialog">
+    <form method="dialog" id="auth-form" class="place-form">
+      <div class="dialog-heading">
+        <div><span class="eyebrow">账号</span><h2 id="auth-title">登录协作地图</h2></div>
+        <button class="quiet-button" value="cancel" title="关闭" aria-label="关闭" data-icon="close"></button>
+      </div>
+      <p class="dialog-description" id="auth-description">登录后可提交地点和别称建议。</p>
+      <div id="login-fields">
+        <label class="form-field"><span>账号</span><input id="auth-username" autocomplete="username" required maxlength="80"></label>
+        <label class="form-field"><span>密码</span><input id="auth-password" type="password" autocomplete="current-password" required maxlength="160"></label>
+      </div>
+      <div class="account-panel" id="account-panel" hidden></div>
+      <div class="dialog-actions">
+        <button class="text-button auth-switch" id="auth-switch" type="button">创建账号</button>
+        <button class="secondary-button" type="button" value="cancel">取消</button>
+        <button class="primary-button" id="auth-submit" type="submit" data-icon="check">登录</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="place-dialog suggestions-dialog" id="suggestions-dialog">
+    <section class="place-form">
+      <div class="dialog-heading">
+        <div><span class="eyebrow">待采纳</span><h2>地点与别称建议</h2></div>
+        <button class="quiet-button" id="close-suggestions" title="关闭" aria-label="关闭" data-icon="close"></button>
+      </div>
+      <p class="dialog-description" id="suggestions-description">待采纳建议会以琥珀色标记显示在地图上。</p>
+      <div class="suggestion-list" id="suggestion-list"></div>
+    </section>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=20260902-2"></script>
 </body>
 </html>

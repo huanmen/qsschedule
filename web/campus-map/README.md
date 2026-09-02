@@ -1,35 +1,38 @@
 # 泉师地图协作网页
 
-这是基于本地矢量数据的泉州师范学院东海校区地图。网页直接在 Canvas 中绘制建筑平面轮廓、道路、步行路径和地点标识，不请求在线地图瓦片，也不依赖其他地图软件。道路/路径来自 OpenStreetMap，建筑轮廓来自 Overture Maps 的开放建筑数据；地图与所有通过网页新增的地点统一使用 WGS84 坐标。
+这是泉州师范学院东海校区的本地矢量地图。网页直接在 Canvas 中绘制建筑平面轮廓、道路、步行路径、水域、绿地和运动场，不请求在线地图瓦片，也不依赖其他地图软件。地图数据和地点目录统一使用 WGS84 坐标。
 
-网页用户可以搜索正式名称或别称、查看地点、定位当前位置、规划校内步行路线，并提交新的地点和别称。提交内容默认进入待确认状态；管理员审核后才会进入正式地点包。
+## 当前内容
 
-当前资源包包含 85 个建筑平面轮廓、86 条道路、23 条步行路径，以及水域、绿地、运动场和命名 POI。地点目录包含 69 个已发布地点，其中 34 个是可由公开地点提示核验到的 A/B/C 区独立宿舍楼。建筑轮廓和道路是本地矢量数据，网页不会请求在线地图瓦片；地点目录另行保存，便于审核后同步到 Android。
+- 本地矢量底图包含 597 个建筑平面轮廓、86 条道路、23 条步行路径，以及水域、绿地、运动场和命名区域。
+- 地点目录包含已采纳地点和待审核建议。远景会适当聚合地点标记，放大后再显示单栋建筑、宿舍楼和周边地点，避免地图被标记遮挡。
+- 地图图层可分别控制建筑、道路、步行路径、自然区域、已采纳地点、待采纳建议和名称文字。
+- 可以搜索正式名称或别称，查看地点，定位当前位置，或在地图上设置只对当前浏览器可见的个人起点并规划校内步行路线。
+
+## 协作流程
+
+用户登录后可以提交地点和别称建议。建议会按提交批次编号展示，公开页面不展示提交者名称，也不会直接进入 Android 地点包。管理员在网页中查看建议的位置和信息后，可以采纳或驳回；地点被采纳后会进入已采纳地点，并在下一次导入 Android 地点包时使用。
+
+服务端使用 `data/users.json` 保存密码哈希。该文件只放在运行环境中并被 Git 忽略；管理员账号通过部署环境或 `scripts/Create-QnuMapUser.mjs` 初始化，不把密码写入代码和仓库。
 
 ## 本地运行
 
 ```powershell
-$env:MAP_ADMIN_TOKEN = "本地开发用令牌"
 node server.mjs
 ```
 
-打开 `http://127.0.0.1:19120/`。服务没有第三方依赖，`data/places.json` 是协作地点数据，`data/campus-map.json` 是校园矢量地图。
+打开 `http://127.0.0.1:19120/`。服务没有第三方依赖：`data/campus-map.json` 是校园矢量地图，`data/places.json` 是地点、别称和审核状态数据。
 
-## 部署与导出
+## 部署
 
-生产环境由 Nginx 提供静态页面，并将 `/qztc/ditu/api/` 转发到 Node 服务。管理员令牌只放在服务器环境变量中，不进入仓库。网页侧的“下载 Android 地点包”会导出已发布地点；“导出协作备份”需要管理员令牌，会包含待审核内容和别称建议。
+生产环境由 Nginx 提供静态页面，并将 `/qztc/ditu/api/` 转发到 Node 服务。运行环境需要准备独立的用户哈希文件，并确保 Node 服务用户对地点数据有写权限。静态页面不会调用高德或其他在线底图服务。
 
-导出包是独立 JSON，包含 `formatVersion`、`coordinateSystem`、`bounds` 和 `places` 字段，后续可由 Android 端导入或合并到内置地点目录。`scripts/Migrate-QnuGcjCoordinates.mjs` 仅用于把早期错误写入的官方 GCJ-02 目录迁移到 WGS84；新提交的社区地点不应执行这项迁移。
+Android 资产只包含已采纳地点。待审核建议保留在网页协作数据中，管理员采纳后再同步到 Android 资产。
 
 ## 数据补全
 
-`scripts/Merge-QnuPublicPois.mjs` 可把经过授权获取的公开地点参考响应合并到目录。脚本会将 GCJ-02 转为 WGS84，按校园边界过滤，去除重复坐标，并且不会读取或写入 API Key。公开 POI 只补充名称和点位，建筑平面仍以本地开放矢量数据为准；宿舍楼栋可额外传入 InputTips 结果文件，遇到名称与轮廓不一致的地点，应在网页上人工校验后再发布。
+`scripts/Merge-OvertureCampusBuildings.mjs` 用本地开放建筑数据补充建筑平面；`scripts/Merge-QnuPublicPois.mjs` 用公开地点参考结果补充地点目录；`scripts/Seed-QnuMapSuggestions.mjs` 用于把待核验的公开参考地点作为建议写入网页数据。涉及官方地图服务坐标时，应先完成坐标系转换并在网页上人工核验，不把在线地图底图复制进项目。
 
-```powershell
-node scripts/Merge-QnuPublicPois.mjs `
-  web/campus-map/data/places.json `
-  web/campus-map/data/campus-map.json `
-  C:\temp\public-poi-response.json `
-  C:\temp\places-merged.json `
-  C:\temp\qnu-dormitory-inputtips.json
-```
+## 数据来源与署名
+
+建筑、道路和步行路径来自 OpenStreetMap / Overture Maps 等开放数据，地点名称和坐标使用公开地点参考资料交叉核验。地图页面保留 OpenStreetMap 署名。

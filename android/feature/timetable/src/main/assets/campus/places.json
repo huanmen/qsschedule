@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "updatedAt": "2026-09-02T07:45:23.886Z",
+  "version": 3,
+  "updatedAt": "2026-09-02T08:51:30.373Z",
   "places": [
     {
       "id": "qnu-main-entrance",
@@ -304,13 +304,13 @@
       "name": "陈守仁工商信息学院",
       "aliases": [],
       "category": "building",
-      "latitude": 24.8695765,
-      "longitude": 118.6633201,
+      "latitude": 24.8694716,
+      "longitude": 118.663581,
       "note": "公开地点参考坐标，可在协作地图中继续校验和补充别称",
       "status": "published",
       "source": "public-poi-reference",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "public POI reference converted from GCJ-02"
+      "coordinateSource": "Overture building footprint center"
     },
     {
       "id": "qnu-public-雕刻学院",
@@ -529,13 +529,13 @@
         "学生公寓A3"
       ],
       "category": "building",
-      "latitude": 24.8719424,
-      "longitude": 118.6648238,
+      "latitude": 24.8719788,
+      "longitude": 118.6643666,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {
@@ -548,13 +548,13 @@
         "学生公寓A4"
       ],
       "category": "building",
-      "latitude": 24.8718005,
-      "longitude": 118.6653009,
+      "latitude": 24.8718687,
+      "longitude": 118.6652581,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {
@@ -605,13 +605,13 @@
         "学生公寓A11"
       ],
       "category": "building",
-      "latitude": 24.871282,
-      "longitude": 118.6656143,
+      "latitude": 24.8712794,
+      "longitude": 118.6655401,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {
@@ -681,13 +681,13 @@
         "学生公寓B6"
       ],
       "category": "building",
-      "latitude": 24.8725391,
-      "longitude": 118.6649076,
+      "latitude": 24.8725568,
+      "longitude": 118.6649597,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {
@@ -814,13 +814,13 @@
         "学生公寓A10"
       ],
       "category": "building",
-      "latitude": 24.8713898,
-      "longitude": 118.6651582,
+      "latitude": 24.8713917,
+      "longitude": 118.6651106,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {
@@ -852,13 +852,13 @@
         "学生公寓A8"
       ],
       "category": "building",
-      "latitude": 24.8715536,
-      "longitude": 118.6642251,
+      "latitude": 24.8715419,
+      "longitude": 118.6641712,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {
@@ -871,13 +871,13 @@
         "学生公寓A9"
       ],
       "category": "building",
-      "latitude": 24.8715307,
-      "longitude": 118.6646891,
+      "latitude": 24.8715506,
+      "longitude": 118.6646948,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {
@@ -909,13 +909,13 @@
         "学生公寓B1"
       ],
       "category": "building",
-      "latitude": 24.8728496,
-      "longitude": 118.6646322,
+      "latitude": 24.8730416,
+      "longitude": 118.6649193,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {
@@ -947,13 +947,13 @@
         "学生公寓B7"
       ],
       "category": "building",
-      "latitude": 24.8728303,
-      "longitude": 118.6653427,
+      "latitude": 24.8728299,
+      "longitude": 118.6653095,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {
@@ -1118,13 +1118,13 @@
         "学生公寓C9"
       ],
       "category": "building",
-      "latitude": 24.875299,
-      "longitude": 118.6684711,
+      "latitude": 24.8752964,
+      "longitude": 118.6682758,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "coordinateSource": "Overture building footprint center",
       "isDormitory": true
     },
     {

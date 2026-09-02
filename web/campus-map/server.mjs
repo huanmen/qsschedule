@@ -1,16 +1,18 @@
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_PATH = path.join(ROOT, "data", "places.json");
+const USERS_PATH = process.env.MAP_USERS_PATH || path.join(ROOT, "data", "users.json");
 const PORT = Number(process.env.PORT || 19120);
 const ADMIN_TOKEN = String(process.env.MAP_ADMIN_TOKEN || "");
 const CATEGORIES = new Set(["building", "service", "entrance", "landmark", "other"]);
-const MAP_BOUNDS = { minLatitude: 24.8648803, minLongitude: 118.6599167, maxLatitude: 24.8775869, maxLongitude: 118.6725089 };
+const MAP_BOUNDS = { minLatitude: 24.8642, minLongitude: 118.659, maxLatitude: 24.8782, maxLongitude: 118.6765 };
 const submissions = new Map();
+const sessions = new Map();
 
 const now = () => new Date().toISOString();
 const json = (value) => JSON.stringify(value);
@@ -31,6 +33,32 @@ async function writeDatabase(database) {
   await fs.rename(tempPath, DATA_PATH);
 }
 
+async function readUsers() {
+  try {
+    const parsed = JSON.parse(await fs.readFile(USERS_PATH, "utf8"));
+    return Array.isArray(parsed.users) ? parsed.users : [];
+  } catch { return []; }
+}
+
+async function writeUsers(users) {
+  const tempPath = `${USERS_PATH}.tmp`;
+  await fs.writeFile(tempPath, `${json({ version: 1, users })}\n`, "utf8");
+  await fs.rename(tempPath, USERS_PATH);
+}
+
+function passwordHash(password) {
+  const salt = randomBytes(16).toString("base64url");
+  return `scrypt$${salt}$${scryptSync(String(password || ""), salt, 64).toString("hex")}`;
+}
+
+function verifyPassword(password, stored) {
+  const [algorithm, salt, expectedHex] = String(stored || "").split("$");
+  if (algorithm !== "scrypt" || !salt || !/^[0-9a-f]{128}$/i.test(expectedHex || "")) return false;
+  const actual = scryptSync(String(password || ""), salt, 64);
+  const expected = Buffer.from(expectedHex, "hex");
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 function send(response, status, value, headers = {}) {
   const body = typeof value === "string" ? value : json(value);
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...headers });
@@ -44,7 +72,16 @@ function getToken(request) {
   return bearer.startsWith("Bearer ") ? bearer.slice(7) : String(request.headers["x-admin-token"] || "");
 }
 
-function isAdmin(request) { return Boolean(ADMIN_TOKEN) && getToken(request) === ADMIN_TOKEN; }
+function currentUser(request) {
+  const token = getToken(request);
+  if (!token) return null;
+  if (ADMIN_TOKEN && token === ADMIN_TOKEN) return { id: "legacy-admin", username: "管理员", role: "admin" };
+  const session = sessions.get(token);
+  if (!session || session.expiresAt < Date.now()) { sessions.delete(token); return null; }
+  return session.user;
+}
+
+function isAdmin(request) { return currentUser(request)?.role === "admin"; }
 
 async function readBody(request) {
   let size = 0;
@@ -81,8 +118,22 @@ function rateLimited(request) {
   return entry.count > 30;
 }
 
+function nextBatchNumber(database) {
+  const values = [...database.places, ...database.aliasSuggestions]
+    .map((item) => Number(item.batchNumber))
+    .filter((value) => Number.isInteger(value) && value > 0);
+  return Math.max(0, ...values) + 1;
+}
+
 function publicDatabase(database) {
-  return { version: database.version, updatedAt: database.updatedAt, places: database.places, aliasSuggestions: database.aliasSuggestions.map(({ id, placeId, aliases: values, note, status, createdAt }) => ({ id, placeId, aliases: values, note, status, createdAt })) };
+  return {
+    version: database.version,
+    updatedAt: database.updatedAt,
+    places: database.places.filter((place) => place.status !== "rejected").map(({ submittedBy, ...place }) => place),
+    aliasSuggestions: database.aliasSuggestions
+      .filter((suggestion) => suggestion.status === "pending")
+      .map(({ id, placeId, aliases: values, status, createdAt, batchNumber }) => ({ id, placeId, aliases: values, status, createdAt, batchNumber })),
+  };
 }
 
 function exportPackage(database, includePending) {
@@ -95,13 +146,43 @@ async function handleApi(request, response, url) {
   const database = await readDatabase();
   const segments = url.pathname.split("/").filter(Boolean);
   if (url.pathname === "/api/health" && request.method === "GET") { send(response, 200, { ok: true, updatedAt: database.updatedAt }); return true; }
+  if (url.pathname === "/api/auth/login" && request.method === "POST") {
+    let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
+    const username = text(body.username, 80);
+    const user = (await readUsers()).find((candidate) => candidate.username === username);
+    if (!user || !verifyPassword(body.password, user.passwordHash)) { fail(response, 401, "账号或密码不正确"); return true; }
+    const sessionUser = { id: user.id || `user-${randomUUID()}`, username: user.username, role: user.role === "admin" ? "admin" : "user" };
+    const token = randomBytes(32).toString("base64url");
+    sessions.set(token, { user: sessionUser, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+    send(response, 200, { token, user: sessionUser }); return true;
+  }
+  if (url.pathname === "/api/auth/register" && request.method === "POST") {
+    let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
+    const username = text(body.username, 80);
+    const password = String(body.password || "");
+    if (username.length < 2 || password.length < 6) { fail(response, 400, "账号至少 2 个字符，密码至少 6 个字符"); return true; }
+    const users = await readUsers();
+    if (users.some((candidate) => candidate.username === username)) { fail(response, 409, "账号已存在"); return true; }
+    const user = { id: `user-${randomUUID()}`, username, passwordHash: passwordHash(password), role: "user" };
+    users.push(user); await writeUsers(users);
+    const sessionUser = { id: user.id, username: user.username, role: "user" };
+    const token = randomBytes(32).toString("base64url");
+    sessions.set(token, { user: sessionUser, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+    send(response, 201, { token, user: sessionUser }); return true;
+  }
+  if (url.pathname === "/api/auth/me" && request.method === "GET") {
+    const user = currentUser(request); if (!user) { fail(response, 401, "未登录"); return true; }
+    send(response, 200, { user }); return true;
+  }
+  if (url.pathname === "/api/auth/logout" && request.method === "POST") { sessions.delete(getToken(request)); send(response, 200, { ok: true }); return true; }
   if (url.pathname === "/api/places" && request.method === "GET") { send(response, 200, publicDatabase(database)); return true; }
   if (url.pathname === "/api/places" && request.method === "POST") {
+    const user = currentUser(request); if (!user) { fail(response, 401, "请登录后提交建议"); return true; }
     if (rateLimited(request)) { fail(response, 429, "提交过于频繁，请稍后再试"); return true; }
     let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
-    const name = text(body.name, 80); const position = coordinates(body); const values = aliases(body.aliases); const category = CATEGORIES.has(body.category) ? body.category : "other";
+    const name = text(body.name, 80); const position = coordinates(body); const values = aliases(body.aliases); const category = "other";
     if (!name || !position) { fail(response, 400, "请提供地点名称和地图范围内的坐标"); return true; }
-    const place = { id: `community-${randomUUID()}`, name, aliases: values, category, ...position, note: text(body.note, 160), status: "pending", source: "community", coordinateSystem: "WGS84", createdAt: now() };
+    const place = { id: `community-${randomUUID()}`, name, aliases: values, category, ...position, note: "", status: "pending", source: "community", coordinateSystem: "WGS84", submittedBy: user.username, batchNumber: nextBatchNumber(database), createdAt: now() };
     database.places.push(place); await writeDatabase(database); send(response, 201, { place }); return true;
   }
   if (segments[0] !== "api") return false;
@@ -111,16 +192,22 @@ async function handleApi(request, response, url) {
     send(response, 200, exportPackage(database, all)); return true;
   }
   if (segments[1] === "places" && segments[2] && segments[3] === "publish" && request.method === "POST") {
-    if (!isAdmin(request)) { fail(response, 401, "需要管理员令牌"); return true; }
+    if (!isAdmin(request)) { fail(response, 401, "需要管理员权限"); return true; }
     const place = database.places.find((item) => item.id === segments[2]); if (!place) { fail(response, 404, "地点不存在"); return true; }
     place.status = "published"; place.reviewedAt = now(); await writeDatabase(database); send(response, 200, { place }); return true;
   }
+  if (segments[1] === "places" && segments[2] && segments[3] === "reject" && request.method === "POST") {
+    if (!isAdmin(request)) { fail(response, 401, "需要管理员权限"); return true; }
+    const place = database.places.find((item) => item.id === segments[2]); if (!place) { fail(response, 404, "地点不存在"); return true; }
+    place.status = "rejected"; place.reviewedAt = now(); await writeDatabase(database); send(response, 200, { place }); return true;
+  }
   if (segments[1] === "places" && segments[2] && segments[3] === "aliases" && request.method === "POST") {
+    const user = currentUser(request); if (!user) { fail(response, 401, "请登录后提交建议"); return true; }
     if (rateLimited(request)) { fail(response, 429, "提交过于频繁，请稍后再试"); return true; }
     const place = database.places.find((item) => item.id === segments[2]); if (!place) { fail(response, 404, "地点不存在"); return true; }
     let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
     const values = aliases(body.aliases); if (!values.length) { fail(response, 400, "请至少填写一个别称"); return true; }
-    const suggestion = { id: `alias-${randomUUID()}`, placeId: place.id, aliases: values, note: text(body.note, 160), status: "pending", createdAt: now() };
+    const suggestion = { id: `alias-${randomUUID()}`, placeId: place.id, aliases: values, note: "", status: "pending", submittedBy: user.username, batchNumber: nextBatchNumber(database), createdAt: now() };
     database.aliasSuggestions.push(suggestion); await writeDatabase(database); send(response, 201, { suggestion }); return true;
   }
   if (segments[1] === "places" && segments[2] && request.method === "DELETE") {
@@ -129,10 +216,15 @@ async function handleApi(request, response, url) {
     await writeDatabase(database); send(response, 200, { ok: true }); return true;
   }
   if (segments[1] === "suggestions" && segments[2] && segments[3] === "approve" && request.method === "POST") {
-    if (!isAdmin(request)) { fail(response, 401, "需要管理员令牌"); return true; }
+    if (!isAdmin(request)) { fail(response, 401, "需要管理员权限"); return true; }
     const suggestion = database.aliasSuggestions.find((item) => item.id === segments[2]); if (!suggestion) { fail(response, 404, "别称建议不存在"); return true; }
     const place = database.places.find((item) => item.id === suggestion.placeId); if (!place) { fail(response, 404, "对应地点不存在"); return true; }
     place.aliases = [...new Set([...place.aliases, ...suggestion.aliases])].slice(0, 20); suggestion.status = "approved"; suggestion.reviewedAt = now(); await writeDatabase(database); send(response, 200, { place, suggestion }); return true;
+  }
+  if (segments[1] === "suggestions" && segments[2] && segments[3] === "reject" && request.method === "POST") {
+    if (!isAdmin(request)) { fail(response, 401, "需要管理员权限"); return true; }
+    const suggestion = database.aliasSuggestions.find((item) => item.id === segments[2]); if (!suggestion) { fail(response, 404, "别称建议不存在"); return true; }
+    suggestion.status = "rejected"; suggestion.reviewedAt = now(); await writeDatabase(database); send(response, 200, { suggestion }); return true;
   }
   fail(response, 404, "接口不存在"); return true;
 }

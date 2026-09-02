@@ -14,6 +14,11 @@ const [baseMap, source, placeDatabase] = await Promise.all([
 const boundary = baseMap.campusBoundary || [];
 if (boundary.length < 3) throw new Error("The base map does not include a campus boundary.");
 
+// Keep the campus outline for visual context, but include the immediately
+// adjacent streets and residential blocks so nearby gates and shops can be
+// positioned on the same local map.
+const mapContext = { minLatitude: 24.8642, minLongitude: 118.659, maxLatitude: 24.8782, maxLongitude: 118.6765 };
+
 function isInsideCampus([longitude, latitude]) {
   let inside = false;
   for (let index = 0, previous = boundary.length - 1; index < boundary.length; previous = index++) {
@@ -24,6 +29,11 @@ function isInsideCampus([longitude, latitude]) {
     if (crossesLatitude && longitude < intersection) inside = !inside;
   }
   return inside;
+}
+
+function isInsideMapContext([longitude, latitude]) {
+  return latitude >= mapContext.minLatitude && latitude <= mapContext.maxLatitude &&
+    longitude >= mapContext.minLongitude && longitude <= mapContext.maxLongitude;
 }
 
 function ringCenter(ring) {
@@ -60,7 +70,7 @@ const sourceBuildingCandidates = (source.features || [])
     ring: feature.geometry.coordinates[0],
     coordinate: (() => { const center = ringCenter(feature.geometry.coordinates[0]); return { latitude: center[1], longitude: center[0] }; })(),
   }))
-  .filter(({ coordinate }) => isInsideCampus([coordinate.longitude, coordinate.latitude]));
+  .filter(({ coordinate }) => isInsideMapContext([coordinate.longitude, coordinate.latitude]));
 
 const namedBuildings = (placeDatabase.places || [])
   .filter((place) => place.category === "building")
@@ -93,7 +103,7 @@ for (const candidate of namedBuildings) {
 function toFeature(sourceFeature) {
   const ring = sourceFeature.geometry?.coordinates?.[0];
   if (sourceFeature.geometry?.type !== "Polygon" || !Array.isArray(ring) || ring.length < 4) return null;
-  if (!isInsideCampus(ringCenter(ring))) return null;
+  if (!isInsideMapContext(ringCenter(ring))) return null;
   const properties = sourceFeature.properties || {};
   const center = ringCenter(ring);
   const buildingPoint = { latitude: center[1], longitude: center[0] };
@@ -115,8 +125,9 @@ function toFeature(sourceFeature) {
 
 const buildings = (source.features || []).map(toFeature).filter(Boolean);
 baseMap.formatVersion = Math.max(Number(baseMap.formatVersion) || 1, 3);
-baseMap.source = "OpenStreetMap campus roads and paths with Overture building footprints cropped to the QNU campus boundary";
+baseMap.source = "OpenStreetMap campus roads and paths with Overture building footprints for the QNU campus and adjacent streets";
 baseMap.attribution = "© OpenStreetMap contributors · ODbL 1.0 · Overture Maps Foundation";
+baseMap.bounds = mapContext;
 baseMap.generatedAt = "2026-09-02";
 baseMap.dataSources = [
   { name: "OpenStreetMap", layer: "roads, paths, campus boundary and named POIs", license: "ODbL 1.0" },
