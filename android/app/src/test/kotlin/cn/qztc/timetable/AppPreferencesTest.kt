@@ -14,6 +14,11 @@ class AppPreferencesTest {
     }
 
     @Test
+    fun `fold empty weekend mode is restored from persisted value`() {
+        assertEquals(WeekendDisplayMode.FOLD_EMPTY, "fold_empty".toWeekendDisplayMode())
+    }
+
+    @Test
     fun `today preference starts on today`() {
         assertEquals(
             TopDestination.Today,

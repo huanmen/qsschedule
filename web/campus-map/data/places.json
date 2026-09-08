@@ -1,6 +1,6 @@
 {
-  "version": 3,
-  "updatedAt": "2026-09-02T08:51:30.373Z",
+  "version": 4,
+  "updatedAt": "2026-09-02T18:00:45.652Z",
   "places": [
     {
       "id": "qnu-main-entrance",
@@ -1164,7 +1164,9 @@
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
-    },
+    }
+  ],
+  "referenceSuggestions": [
     {
       "id": "qnu-suggest-back-gate",
       "name": "后山出入口",
@@ -1175,14 +1177,11 @@
       "category": "other",
       "latitude": 24.8752481,
       "longitude": 118.6636829,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.371Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.371Z"
     },
     {
       "id": "qnu-suggest-food-street",
@@ -1194,14 +1193,11 @@
       "category": "other",
       "latitude": 24.8752481,
       "longitude": 118.6636829,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.372Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.372Z"
     },
     {
       "id": "qnu-suggest-bbq-欢乐聚",
@@ -1212,14 +1208,11 @@
       "category": "other",
       "latitude": 24.8735071,
       "longitude": 118.6638158,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.372Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.372Z"
     },
     {
       "id": "qnu-suggest-bbq-1plus1",
@@ -1231,14 +1224,11 @@
       "category": "other",
       "latitude": 24.8734012,
       "longitude": 118.6637619,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.372Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.372Z"
     },
     {
       "id": "qnu-suggest-food-chicken",
@@ -1249,14 +1239,11 @@
       "category": "other",
       "latitude": 24.8750049,
       "longitude": 118.6643516,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.373Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.373Z"
     },
     {
       "id": "qnu-suggest-community",
@@ -1269,14 +1256,11 @@
       "category": "other",
       "latitude": 24.8713863,
       "longitude": 118.669622,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.373Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.373Z"
     },
     {
       "id": "qnu-suggest-community-bbq",
@@ -1287,14 +1271,11 @@
       "category": "other",
       "latitude": 24.871243,
       "longitude": 118.6697847,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.373Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.373Z"
     },
     {
       "id": "qnu-suggest-community-noodles",
@@ -1305,14 +1286,11 @@
       "category": "other",
       "latitude": 24.8714323,
       "longitude": 118.6701479,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.373Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.373Z"
     },
     {
       "id": "qnu-suggest-community-rice",
@@ -1323,14 +1301,11 @@
       "category": "other",
       "latitude": 24.8713863,
       "longitude": 118.669622,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.373Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.373Z"
     },
     {
       "id": "qnu-suggest-sports-west",
@@ -1342,14 +1317,11 @@
       "category": "other",
       "latitude": 24.870467,
       "longitude": 118.662589,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.373Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.373Z"
     },
     {
       "id": "qnu-suggest-sports-north",
@@ -1361,14 +1333,11 @@
       "category": "other",
       "latitude": 24.873638,
       "longitude": 118.668332,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.373Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.373Z"
     },
     {
       "id": "qnu-suggest-junxiu-food",
@@ -1380,29 +1349,13 @@
       "category": "other",
       "latitude": 24.8692821,
       "longitude": 118.6593072,
-      "note": "地图参考建议，待管理员核验后采纳",
-      "status": "pending",
-      "source": "map-reference-suggestion",
+      "note": "高德公开地点参考，仅用于对照，不属于本地地点",
+      "source": "amap-public-reference",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public POI reference converted from GCJ-02",
-      "submittedBy": "地图参考建议",
-      "createdAt": "2026-09-02T08:51:30.373Z",
-      "batchNumber": 1
+      "createdAt": "2026-09-02T08:51:30.373Z"
     }
   ],
   "aliasSuggestions": [],
-  "dataSources": [
-    {
-      "name": "OpenStreetMap / Overture Maps",
-      "purpose": "校内道路、路径与建筑平面轮廓"
-    },
-    {
-      "name": "公开地点参考数据",
-      "purpose": "校内建筑、学院、宿舍和公共设施名称与坐标校验"
-    },
-    {
-      "name": "高德公开地点提示",
-      "purpose": "可索引宿舍楼栋的坐标交叉核验，不复制地图底图或矢量数据"
-    }
-  ]
+  "locationSuggestions": []
 }

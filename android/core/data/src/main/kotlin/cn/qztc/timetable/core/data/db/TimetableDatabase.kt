@@ -2,8 +2,10 @@ package cn.qztc.timetable.core.data.db
 
 import android.content.Context
 import androidx.room.Database
+import androidx.room.migration.Migration
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -16,8 +18,8 @@ import androidx.room.RoomDatabase
         ChangeSetEntity::class,
         UserSettingsEntity::class,
     ],
-    version = 1,
-    exportSchema = false,
+    version = 2,
+    exportSchema = true,
 )
 abstract class TimetableDatabase : RoomDatabase() {
 
@@ -38,8 +40,19 @@ abstract class TimetableDatabase : RoomDatabase() {
                 TimetableDatabase::class.java,
                 name,
             )
+                .addMigrations(MIGRATION_1_2)
             if (allowMainThreadQueries) builder.allowMainThreadQueries()
             return builder.build()
+        }
+
+        /** Adds the ordering index without rewriting any timetable rows. */
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_change_sets_semesterId_createdAt` " +
+                        "ON `change_sets` (`semesterId`, `createdAt`)"
+                )
+            }
         }
     }
 }

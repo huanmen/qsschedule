@@ -5,16 +5,25 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val campusMapApiBaseUrl = providers.gradleProperty("campusMapApiBaseUrl")
+    .orElse("https://web.huanmen.com.cn/qztc/ditu/api")
+
 android {
     namespace = "cn.qztc.timetable.feature.timetable"
     compileSdk = 34
 
     defaultConfig {
         minSdk = 26
+        buildConfigField(
+            "String",
+            "CAMPUS_MAP_API_BASE_URL",
+            "\"${campusMapApiBaseUrl.get()}\"",
+        )
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

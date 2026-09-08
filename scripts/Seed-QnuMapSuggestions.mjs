@@ -57,32 +57,28 @@ const suggestions = [
   ["qnu-suggest-junxiu-food", "东海湾俊园餐饮街", ["俊园美食街", "师院南侧餐饮"], 24.866342, 118.663820],
 ];
 
-const existing = new Set((database.places || []).map((place) => place.id));
-const places = [...(database.places || [])];
+const places = (database.places || []).filter((place) => place.source !== "map-reference-suggestion");
+const referenceSuggestions = [...(database.referenceSuggestions || [])];
 let added = 0;
 for (const [id, name, aliases, latitude, longitude] of suggestions) {
   const coordinate = id.startsWith("qnu-suggest-sports-") ? { latitude, longitude } : gcj02ToWgs84(latitude, longitude);
-  const place = {
+  const reference = {
     id,
     name,
     aliases,
     category: "other",
     ...coordinate,
-    note: "地图参考建议，待管理员核验后采纳",
-    status: "pending",
-    source: "map-reference-suggestion",
+    note: "高德公开地点参考，仅用于对照，不属于本地地点",
+    source: "amap-public-reference",
     coordinateSystem: "WGS84",
     coordinateSource: "AMap public POI reference converted from GCJ-02",
-    submittedBy: "地图参考建议",
-    batchNumber: 1,
     createdAt: new Date().toISOString(),
   };
-  const current = places.find((candidate) => candidate.id === id);
-  if (current) Object.assign(current, place);
-  else places.push(place);
-  existing.add(id);
+  const current = referenceSuggestions.find((candidate) => candidate.id === id);
+  if (current) Object.assign(current, reference);
+  else referenceSuggestions.push(reference);
   added += 1;
 }
 
-await writeFile(outputPath, `${JSON.stringify({ ...database, version: Math.max(Number(database.version) || 1, 3), updatedAt: new Date().toISOString(), places }, null, 2)}\n`, "utf8");
-console.log(`Added ${added} map reference suggestions; wrote ${outputPath}`);
+await writeFile(outputPath, `${JSON.stringify({ ...database, version: Math.max(Number(database.version) || 1, 4), updatedAt: new Date().toISOString(), places, referenceSuggestions }, null, 2)}\n`, "utf8");
+console.log(`Stored ${added} map reference suggestions separately; wrote ${outputPath}`);

@@ -14,9 +14,7 @@ data class CampusPoint(
     val aliases: Set<String> = emptySet(),
 )
 
-data class CampusRoute(val points: List<CampusPoint>, val distanceMeters: Int)
-
-/** Small offline walking graph for the QNU Donghai campus. */
+/** Reference points used to resolve campus locations and draw the local map. */
 object CampusRouteGraph {
     private fun point(id: String, name: String, latitude: Double, longitude: Double, vararg aliases: String) =
         CampusPoint(id, name, CampusCoordinate(latitude, longitude), aliases.toSet())
@@ -34,25 +32,6 @@ object CampusRouteGraph {
         point("rongmao", "荣茂楼", 24.8681494, 118.6634778, "荣茂", "荣茂楼", "荣茂综合楼"),
         point("gym", "风雨操场", 24.8686042, 118.6651225, "风雨操场", "操场", "体育馆"),
         point("education", "教育科学学院", 24.8672652, 118.6636725, "教育科学学院", "教育学院"),
-    )
-
-    val connections: List<Pair<String, String>> = listOf(
-        "main-entrance" to "east-gate",
-        "main-entrance" to "north-junction",
-        "east-gate" to "north-junction",
-        "north-junction" to "chaoyang",
-        "north-junction" to "baolong-lab",
-        "north-junction" to "wangai-lab",
-        "north-junction" to "science",
-        "main-entrance" to "central-square",
-        "central-square" to "wenke",
-        "central-square" to "rongmao",
-        "central-square" to "gym",
-        "central-square" to "education",
-        "wenke" to "rongmao",
-        "rongmao" to "gym",
-        "gym" to "education",
-        "central-square" to "north-junction",
     )
 
     private val pointById = points.associateBy(CampusPoint::id)
@@ -73,42 +52,6 @@ object CampusRouteGraph {
     fun nearest(coordinate: CampusCoordinate): CampusPoint? {
         val candidate = points.minByOrNull { distanceMeters(it.coordinate, coordinate) } ?: return null
         return candidate.takeIf { distanceMeters(it.coordinate, coordinate) <= 2_500 }
-    }
-
-    fun route(from: CampusPoint, to: CampusPoint): CampusRoute? {
-        if (from.id == to.id) return CampusRoute(listOf(from), 0)
-        val adjacency = mutableMapOf<String, MutableList<String>>()
-        connections.forEach { (a, b) ->
-            adjacency.getOrPut(a) { mutableListOf() }.add(b)
-            adjacency.getOrPut(b) { mutableListOf() }.add(a)
-        }
-        val distance = points.associate { it.id to Double.POSITIVE_INFINITY }.toMutableMap()
-        val previous = mutableMapOf<String, String?>()
-        val open = points.map(CampusPoint::id).toMutableSet()
-        distance[from.id] = 0.0
-        while (open.isNotEmpty()) {
-            val current = open.minByOrNull { distance[it] ?: Double.POSITIVE_INFINITY } ?: break
-            open.remove(current)
-            if (current == to.id) break
-            val currentDistance = distance[current] ?: continue
-            adjacency[current].orEmpty().forEach { next ->
-                if (next !in open) return@forEach
-                val candidate = currentDistance + distanceMeters(point(current).coordinate, point(next).coordinate)
-                if (candidate < (distance[next] ?: Double.POSITIVE_INFINITY)) {
-                    distance[next] = candidate
-                    previous[next] = current
-                }
-            }
-        }
-        if (distance[to.id] == Double.POSITIVE_INFINITY) return null
-        val ids = buildList {
-            var cursor: String? = to.id
-            while (cursor != null) {
-                add(cursor)
-                cursor = previous[cursor]
-            }
-        }.asReversed()
-        return CampusRoute(ids.map(::point), distance[to.id]!!.toInt())
     }
 
     fun distanceMeters(a: CampusCoordinate, b: CampusCoordinate): Double {

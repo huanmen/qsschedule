@@ -132,6 +132,36 @@ class QnuTimetableParserTest {
     }
 
     @Test
+    fun `fallback timetable structure uses semantic cell coordinates and document title`() {
+        val html = """
+            <html>
+            <head><title>2025 秋季课程表</title></head>
+            <body>
+              <table class="schedule">
+                <tr><th>节次</th><th>周一</th><th>周二</th></tr>
+                <tr>
+                  <th>第1节</th>
+                  <td>&lt;&lt;兼容课程&gt;&gt;1<br>教学楼A101<br>示例教师<br>1-16周<br>讲课学时</td>
+                  <td></td>
+                </tr>
+              </table>
+            </body>
+            </html>
+        """.trimIndent().toByteArray()
+
+        val parsed = QnuTimetableParser.parse(html)
+
+        assertEquals("2025", parsed.yearText)
+        assertEquals("秋", parsed.termText)
+        assertTrue(parsed.diagnostics.none { it.severity == DiagnosticSeverity.ERROR })
+        val entry = parsed.gridEntries.single()
+        assertEquals(1, entry.weekday)
+        assertEquals(1, entry.periodRow)
+        assertEquals("兼容课程", entry.courseName)
+        assertEquals("教学楼A101", entry.room)
+    }
+
+    @Test
     fun `fixtures parse without error diagnostics`() {
         assertTrue(standard.diagnostics.none { it.severity == DiagnosticSeverity.ERROR })
         assertTrue(changes.diagnostics.none { it.severity == DiagnosticSeverity.ERROR })

@@ -15,6 +15,16 @@ import org.jsoup.nodes.TextNode
 object QnuTimetableParser {
 
     private val courseStart = Regex("""^<<(.+)>>;?(\S*)$""")
+    private val cellId = Regex("""^(\d)[-_](\d{1,2})$""")
+    private val weekdayAttribute = Regex("""(?:weekday|week-day|day)[-_]?(\d{1,2})""", RegexOption.IGNORE_CASE)
+    private val periodAttribute = Regex("""(?:period|section|row)[-_]?(\d{1,2})""", RegexOption.IGNORE_CASE)
+    private val coordinateAttributeNames = setOf(
+        "data-weekday",
+        "data-day",
+        "data-period",
+        "data-section",
+        "data-row",
+    )
     private val weekdayNames = mapOf(
         "周一" to 1, "周二" to 2, "周三" to 3, "周四" to 4,
         "周五" to 5, "周六" to 6, "周日" to 7, "周天" to 7,
@@ -37,9 +47,9 @@ object QnuTimetableParser {
         }
         val charset = document.charset().name()
 
-        val grid = document.selectFirst("table#timetable")
+        val grid = findTimetableGrid(document)
         if (grid == null) {
-            diagnostics += ImportDiagnostic.error("NO_TIMETABLE", "页面缺少 table#timetable 主网格")
+            diagnostics += ImportDiagnostic.error("NO_TIMETABLE", "页面缺少可识别的课表主网格")
             return QnuParsedPage(charset = charset, diagnostics = diagnostics)
         }
 
@@ -48,7 +58,7 @@ object QnuTimetableParser {
         val periods = mutableListOf<QnuPeriodHeader>()
         val gridEntries = mutableListOf<QnuGridEntry>()
         parseGrid(grid, periods, gridEntries, diagnostics)
-        val changeDetails = parseChangeDetails(document, diagnostics)
+        val changeDetails = parseChangeDetails(document, grid, diagnostics)
 
         if (gridEntries.isEmpty()) {
             diagnostics += ImportDiagnostic.error(
@@ -69,14 +79,42 @@ object QnuTimetableParser {
         )
     }
 
+    private fun findTimetableGrid(document: Document): Element? =
+        document.selectFirst("table#timetable")
+            ?: document.select("table").firstOrNull(::isTimetableLike)
+
+    private fun isTimetableLike(table: Element): Boolean {
+        val cells = table.select("td")
+        val hasSemanticCoordinates = cells.any { cell ->
+            cellId.matches(cell.id()) ||
+                cell.attributes().asList().any { attribute ->
+                    attribute.key.lowercase() in coordinateAttributeNames ||
+                        weekdayAttribute.matches(attribute.key) || periodAttribute.matches(attribute.key)
+                } ||
+                cell.classNames().any { className ->
+                    weekdayAttribute.matches(className) || periodAttribute.matches(className)
+                }
+        }
+        val hasWeekdayHeaderAndCourse = table.select("tr").any(::isWeekdayHeader) &&
+            cells.any { cell -> cellLines(cell).firstOrNull()?.let(courseStart::matches) == true }
+        return hasSemanticCoordinates || hasWeekdayHeaderAndCourse
+    }
+
     private fun parseTitle(document: Document, diagnostics: MutableList<ImportDiagnostic>): Pair<String?, String?> {
-        val titleText = document.selectFirst("#title")?.text()?.trim()
+        val titleText = document.selectFirst("#title, [id*=title i]")?.text()?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: document.title().trim().takeIf { it.isNotEmpty() }
         if (titleText.isNullOrEmpty()) {
-            diagnostics += ImportDiagnostic.warning("NO_TITLE", "页面缺少 #title 学期信息")
+            diagnostics += ImportDiagnostic.warning("NO_TITLE", "页面缺少可识别的学期标题")
             return null to null
         }
         val year = Regex("""(\d{4})""").find(titleText)?.groupValues?.get(1)
         val term = Regex("""[春夏秋]""").find(titleText)?.value
+            ?: when {
+                titleText.contains("第一学期") || titleText.contains("第1学期") -> "秋"
+                titleText.contains("第二学期") || titleText.contains("第2学期") -> "春"
+                else -> null
+            }
         if (year == null || term == null) {
             diagnostics += ImportDiagnostic.warning("TITLE_UNRECOGNIZED", "无法从标题识别学年学期: $titleText")
         }
@@ -95,7 +133,7 @@ object QnuTimetableParser {
     ) {
         val rows = grid.select("tr")
         for ((rowIndex, row) in rows.withIndex()) {
-            if (rowIndex == 0) continue // 星期表头行
+            if (rowIndex == 0 && isWeekdayHeader(row)) continue
             row.selectFirst("th")?.let { th ->
                 val lines = cellLines(th)
                 periods += QnuPeriodHeader(
@@ -105,27 +143,35 @@ object QnuTimetableParser {
                     endText = lines.getOrNull(3) ?: lines.getOrNull(2)?.takeIf { it != "┆" },
                 )
             }
-            for (cell in row.select("td")) {
-                parseCell(cell, entries, diagnostics)
+            for ((cellIndex, cell) in row.select("td").withIndex()) {
+                parseCell(
+                    cell = cell,
+                    fallbackWeekday = cellIndex + 1,
+                    fallbackPeriodRow = rowIndex,
+                    entries = entries,
+                    diagnostics = diagnostics,
+                )
             }
         }
     }
 
     private fun parseCell(
         cell: Element,
+        fallbackWeekday: Int,
+        fallbackPeriodRow: Int,
         entries: MutableList<QnuGridEntry>,
         diagnostics: MutableList<ImportDiagnostic>,
     ) {
         val id = cell.id()
-        val idMatch = Regex("""^(\d)-(\d{1,2})$""").matchEntire(id)
-        if (idMatch == null) {
-            if (cellLines(cell).isNotEmpty()) {
-                diagnostics += ImportDiagnostic.warning("CELL_ID_UNRECOGNIZED", "无法识别的课程格 ID: '$id'")
-            }
+        val coordinates = cellCoordinates(cell, fallbackWeekday, fallbackPeriodRow)
+        if (coordinates == null) {
+            if (cellLines(cell).isNotEmpty()) diagnostics += ImportDiagnostic.warning(
+                "CELL_COORDINATES_UNRECOGNIZED",
+                "无法识别的课程格坐标: '$id'",
+            )
             return
         }
-        val weekday = idMatch.groupValues[1].toInt()
-        val periodRow = idMatch.groupValues[2].toInt()
+        val (weekday, periodRow) = coordinates
         val lines = cellLines(cell)
         if (lines.isEmpty()) return
 
@@ -167,9 +213,14 @@ object QnuTimetableParser {
 
     private fun parseChangeDetails(
         document: Document,
+        timetableGrid: Element,
         diagnostics: MutableList<ImportDiagnostic>,
     ): List<QnuChangeDetail> {
-        val table = document.select("table.infolist_hr").firstOrNull { it.id() != "timetable" }
+        val detailRows: (Element) -> Boolean = { table ->
+            table.id() != "timetable" && table.select("tr").any { row -> row.select("> td").size >= 10 }
+        }
+        val table = document.select("table.infolist_hr").firstOrNull { it != timetableGrid && detailRows(it) }
+            ?: document.select("table").distinctBy { it.cssSelector() }.firstOrNull { it != timetableGrid && detailRows(it) }
             ?: return emptyList()
         val details = mutableListOf<QnuChangeDetail>()
         var context: QnuChangeDetail? = null
@@ -218,6 +269,11 @@ object QnuTimetableParser {
         return details
     }
 
+    private fun isWeekdayHeader(row: Element): Boolean {
+        val text = row.text()
+        return row.select("th").size > 1 && weekdayNames.keys.any(text::contains)
+    }
+
     private fun timePlace(texts: List<String?>): QnuTimePlace? {
         val (periodStart, periodEnd) = texts[3]?.let { text ->
             periodRange.matchEntire(text)?.let { m ->
@@ -236,23 +292,48 @@ object QnuTimetableParser {
         return place.takeUnless { it.isEmpty }
     }
 
-    /** 单元格按 <br> 切分为行并清理空白。 */
+    private fun cellCoordinates(cell: Element, fallbackWeekday: Int, fallbackPeriodRow: Int): Pair<Int, Int>? {
+        val idMatch = cellId.matchEntire(cell.id())
+        if (idMatch != null) return idMatch.groupValues[1].toInt() to idMatch.groupValues[2].toInt()
+
+        val weekday = sequenceOf("data-weekday", "data-day")
+            .mapNotNull { cell.attr(it).toIntOrNull() }
+            .firstOrNull()
+            ?: cell.classNames().asSequence().mapNotNull { weekdayAttribute.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.firstOrNull()
+        val period = sequenceOf("data-period", "data-section", "data-row")
+            .mapNotNull { cell.attr(it).toIntOrNull() }
+            .firstOrNull()
+            ?: cell.classNames().asSequence().mapNotNull { periodAttribute.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }.firstOrNull()
+        val resolvedWeekday = (weekday ?: fallbackWeekday).takeIf { it in 1..7 }
+        val resolvedPeriod = (period ?: fallbackPeriodRow).takeIf { it in 1..20 }
+        if (resolvedWeekday == null || resolvedPeriod == null) return null
+        return resolvedWeekday to resolvedPeriod
+    }
+
+    /** 单元格按换行和常见块级元素切分为行并清理空白。 */
     private fun cellLines(cell: Element): List<String> {
         val lines = mutableListOf<StringBuilder>()
         var current = StringBuilder()
 
+        fun lineBreak() {
+            if (current.isNotEmpty()) lines += current
+            current = StringBuilder()
+        }
+
         fun walk(node: Node) {
             when {
                 node is TextNode -> current.append(node.text())
-                node is Element && node.tagName() == "br" -> {
-                    lines += current
-                    current = StringBuilder()
+                node is Element && node.tagName() == "br" -> lineBreak()
+                node is Element && node.tagName() in setOf("div", "p", "li") -> {
+                    lineBreak()
+                    node.childNodes().forEach(::walk)
+                    lineBreak()
                 }
                 else -> node.childNodes().forEach(::walk)
             }
         }
         cell.childNodes().forEach(::walk)
-        lines += current
+        lineBreak()
         return lines.mapNotNull { cleanText(it.toString()) }
     }
 

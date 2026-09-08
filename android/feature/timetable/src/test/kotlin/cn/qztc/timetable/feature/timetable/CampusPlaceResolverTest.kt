@@ -20,13 +20,10 @@ class CampusPlaceResolverTest {
     }
 
     @Test
-    fun `offline campus graph resolves buildings and returns a route`() {
-        val from = CampusRouteGraph.resolve("校门")!!
+    fun `campus place reference resolves buildings`() {
         val to = CampusRouteGraph.resolve("朝阳404")!!
-        val route = CampusRouteGraph.route(from, to)
         assertEquals("朝阳楼", to.name)
-        assertEquals(from.id, route?.points?.first()?.id)
-        assertEquals(to.id, route?.points?.last()?.id)
-        assertTrue(route!!.distanceMeters > 0)
+        assertTrue(to.coordinate.latitude in 24.86..24.88)
+        assertTrue(to.coordinate.longitude in 118.65..118.68)
     }
 }

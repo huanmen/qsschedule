@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import cn.qztc.timetable.core.domain.model.HomePreference
@@ -33,6 +34,7 @@ data class AppPreferences(
     val lastDestination: HomeView = HomeView.TODAY,
     val themeMode: QztcThemeMode = QztcThemeMode.SYSTEM,
     val syncEnabled: Boolean = false,
+    val syncIntervalHours: Int = 2,
     val remindersEnabled: Boolean = true,
     val reminderMinutes: Int = 15,
     /** Per-course override in minutes; zero means this course does not notify. */
@@ -77,8 +79,9 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
         val lastDestination = stringPreferencesKey("last_destination")
         val themeMode = stringPreferencesKey("theme_mode")
         val syncEnabled = booleanPreferencesKey("sync_enabled")
+        val syncIntervalHours = intPreferencesKey("sync_interval_hours")
         val remindersEnabled = booleanPreferencesKey("reminders_enabled")
-        val reminderMinutes = androidx.datastore.preferences.core.intPreferencesKey("reminder_minutes")
+        val reminderMinutes = intPreferencesKey("reminder_minutes")
         val courseReminderOverrides = stringPreferencesKey("course_reminder_overrides")
         val backgroundSource = stringPreferencesKey("background_source")
         val backgroundMotion = stringPreferencesKey("background_motion")
@@ -104,6 +107,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
                 lastDestination = values[Keys.lastDestination].toHomeView(),
                 themeMode = values[Keys.themeMode].toThemeMode(),
                 syncEnabled = values[Keys.syncEnabled] ?: false,
+                syncIntervalHours = (values[Keys.syncIntervalHours] ?: 2).coerceIn(1, 24),
                 remindersEnabled = values[Keys.remindersEnabled] ?: true,
                 reminderMinutes = (values[Keys.reminderMinutes] ?: 15).coerceIn(0, 60),
                 courseReminderOverrides = values[Keys.courseReminderOverrides].toCourseReminderOverrides(),
@@ -137,6 +141,10 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setSyncEnabled(value: Boolean) {
         dataStore.edit { it[Keys.syncEnabled] = value }
+    }
+
+    suspend fun setSyncIntervalHours(value: Int) {
+        dataStore.edit { it[Keys.syncIntervalHours] = value.coerceIn(1, 24) }
     }
 
     suspend fun setRemindersEnabled(value: Boolean) {
@@ -248,8 +256,9 @@ private fun String?.toGlassQuality(): GlassQuality = when (this) {
     else -> GlassQuality.FULL_LENS
 }
 
-private fun String?.toWeekendDisplayMode(): WeekendDisplayMode = when (this) {
+internal fun String?.toWeekendDisplayMode(): WeekendDisplayMode = when (this) {
     "show_all" -> WeekendDisplayMode.SHOW_ALL
+    "fold_empty" -> WeekendDisplayMode.FOLD_EMPTY
     "hide_empty" -> WeekendDisplayMode.HIDE_EMPTY
     else -> WeekendDisplayMode.HIDE_EMPTY
 }

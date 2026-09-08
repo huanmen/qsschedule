@@ -25,7 +25,18 @@ object CourseReminderScheduler {
     private const val KEY_TITLE = "title"
     private const val KEY_DETAIL = "detail"
     private const val KEY_NOTIFICATION_ID = "notificationId"
+    private const val PREFS_NAME = "course-reminder-scheduler"
+    private const val KEY_FINGERPRINT = "fingerprint"
 
+    private data class ReminderSpec(
+        val stableId: String,
+        val reminderAt: LocalDateTime,
+        val title: String,
+        val detail: String,
+        val notificationId: Int,
+    )
+
+    @Synchronized
     fun reschedule(
         context: Context,
         schedule: ImportedSchedule?,
@@ -35,42 +46,90 @@ object CourseReminderScheduler {
         now: LocalDateTime = LocalDateTime.now(),
     ) {
         val workManager = WorkManager.getInstance(context)
-        workManager.cancelAllWorkByTag(TAG)
-        if (!enabled || schedule == null) return
+        val fingerprint = fingerprint(schedule, enabled, minutesBefore, courseOverrides, now)
+        val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (preferences.getString(KEY_FINGERPRINT, null) == fingerprint) return
 
+        workManager.cancelAllWorkByTag(TAG)
+        if (!enabled || schedule == null) {
+            preferences.edit().putString(KEY_FINGERPRINT, fingerprint).apply()
+            return
+        }
+
+        val specs = reminderSpecs(schedule, minutesBefore, courseOverrides, now)
+
+        specs.forEach { spec ->
+            val delay = Duration.between(now, spec.reminderAt).toMillis().coerceAtLeast(0)
+            val request = OneTimeWorkRequestBuilder<CourseReminderWorker>()
+                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .setInputData(
+                    workDataOf(
+                        KEY_TITLE to spec.title,
+                        KEY_DETAIL to spec.detail,
+                        KEY_NOTIFICATION_ID to spec.notificationId,
+                    ),
+                )
+                .addTag(TAG)
+                .build()
+            workManager.enqueueUniqueWork("$TAG:${spec.stableId}", ExistingWorkPolicy.REPLACE, request)
+        }
+        preferences.edit().putString(KEY_FINGERPRINT, fingerprint).apply()
+    }
+
+    private fun reminderSpecs(
+        schedule: ImportedSchedule,
+        minutesBefore: Int,
+        courseOverrides: Map<String, Int>,
+        now: LocalDateTime,
+    ): List<ReminderSpec> {
         val courses = schedule.state.courses.associateBy { it.id }
         val periods = schedule.periods.associateBy { it.no }
         val horizon = now.toLocalDate().plusDays(7)
-        OccurrenceExpander.expand(schedule.semester, schedule.state)
+        return OccurrenceExpander.expand(schedule.semester, schedule.state)
             .asSequence()
             .filter { it.state != OccurrenceState.CANCELLED && !it.date.isAfter(horizon) }
-            .forEach { occurrence ->
-                val period = periods[occurrence.periodStart] ?: return@forEach
+            .mapNotNull { occurrence ->
+                val period = periods[occurrence.periodStart] ?: return@mapNotNull null
                 val effectiveMinutes = courseOverrides[occurrence.courseId] ?: minutesBefore
-                if (effectiveMinutes <= 0) return@forEach
-                val reminderAt = LocalDateTime.of(occurrence.date, period.startTime).minusMinutes(effectiveMinutes.toLong())
-                if (!reminderAt.isAfter(now)) return@forEach
-                val course = courses[occurrence.courseId] ?: return@forEach
+                if (effectiveMinutes <= 0) return@mapNotNull null
+                val reminderAt = LocalDateTime.of(occurrence.date, period.startTime)
+                    .minusMinutes(effectiveMinutes.toLong())
+                if (!reminderAt.isAfter(now)) return@mapNotNull null
+                val course = courses[occurrence.courseId] ?: return@mapNotNull null
                 val detail = buildString {
                     append("${occurrence.date.monthValue}月${occurrence.date.dayOfMonth}日 ${period.startTime}")
                     occurrence.room?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
                     occurrence.teacher?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
                 }
-                val delay = Duration.between(now, reminderAt).toMillis().coerceAtLeast(0)
                 val stableId = "${occurrence.courseId}:${occurrence.date}:${occurrence.periodStart}"
-                val request = OneTimeWorkRequestBuilder<CourseReminderWorker>()
-                    .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                    .setInputData(
-                        workDataOf(
-                            KEY_TITLE to course.name,
-                            KEY_DETAIL to detail,
-                            KEY_NOTIFICATION_ID to stableId.hashCode(),
-                        ),
-                    )
-                    .addTag(TAG)
-                    .build()
-                workManager.enqueueUniqueWork("$TAG:$stableId", ExistingWorkPolicy.REPLACE, request)
+                ReminderSpec(
+                    stableId = stableId,
+                    reminderAt = reminderAt,
+                    title = course.name,
+                    detail = detail,
+                    notificationId = stableId.hashCode(),
+                )
             }
+            .toList()
+    }
+
+    private fun fingerprint(
+        schedule: ImportedSchedule?,
+        enabled: Boolean,
+        minutesBefore: Int,
+        courseOverrides: Map<String, Int>,
+        now: LocalDateTime,
+    ): String {
+        if (!enabled) return "disabled"
+        if (schedule == null) return "no-schedule"
+
+        val horizon = now.toLocalDate().plusDays(7)
+        val specs = reminderSpecs(schedule, minutesBefore, courseOverrides, now)
+            .asSequence()
+            .map { spec -> "${spec.stableId}|${spec.reminderAt}|${spec.title}|${spec.detail}" }
+            .sorted()
+            .joinToString("\n")
+        return "${ZoneId.systemDefault().id}|$horizon|$specs"
     }
 
     internal fun reminderDelayMillis(reminderAt: LocalDateTime, now: LocalDateTime): Long =

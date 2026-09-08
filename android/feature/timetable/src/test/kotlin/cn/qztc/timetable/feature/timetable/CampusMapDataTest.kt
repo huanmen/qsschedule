@@ -30,7 +30,7 @@ class CampusMapDataTest {
     }
 
     @Test
-    fun `routes over connected local road nodes`() {
+    fun `parses connected local road nodes for map rendering`() {
         val dataset = CampusMapRepository.parse(
             """
             {
@@ -42,15 +42,8 @@ class CampusMapDataTest {
             """.trimIndent(),
         )
 
-        val route = CampusMapRouter.route(
-            dataset = dataset,
-            origin = CampusCoordinate(24.1, 118.1),
-            destination = CampusCoordinate(24.1, 118.12),
-        )
-
-        assertTrue(route != null)
-        assertEquals(3, route?.points?.size)
-        assertTrue(route!!.distanceMeters > 0)
+        assertEquals(listOf("1", "2", "3"), dataset.paths.single().nodeIds)
+        assertEquals(3, dataset.paths.single().points.size)
     }
 
     @Test
@@ -72,14 +65,6 @@ class CampusMapDataTest {
         assertEquals("A区2号楼", places.resolve("A2")?.name)
         assertEquals("C区13号楼", places.resolve("学生公寓C13")?.name)
 
-        val route = CampusMapRouter.route(
-            dataset = dataset,
-            origin = CampusRouteGraph.point("main-entrance").coordinate,
-            destination = CampusRouteGraph.point("chaoyang").coordinate,
-        )
-        assertTrue(route != null)
-        assertTrue(route!!.points.size >= 2)
-        assertTrue(route.distanceMeters > 0)
     }
 
     @Test

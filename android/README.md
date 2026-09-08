@@ -15,6 +15,8 @@
 
 教务获取链路已通过合成 Cookie、脱敏 GBK 页面和 Android 模拟器测试。真实登录、验证码、会话过期、后台调度和教务页面变化仍需在用户自己的账号与设备上验证；测试与日志不得保存真实凭据或完整个人课表。
 
+校园导航由自有服务器代理高德 API。APP 不内置高德密钥，只请求服务器返回的高德静态地图图片、校园范围内的地点搜索结果和步行路线；APP 负责地图显示、缩放、校园边界限制和路线叠加，也可以直接打开已安装的高德地图或浏览器导航。默认服务地址为 `https://web.huanmen.com.cn/qztc/ditu/api`，本地或其他环境可通过 `-PcampusMapApiBaseUrl=https://example/api` 覆盖。
+
 ## 本地构建
 
 前置条件：JDK 17 或更高版本，以及 Android SDK Platform 34 / Build Tools 34.0.0。

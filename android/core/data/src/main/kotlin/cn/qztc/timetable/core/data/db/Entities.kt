@@ -69,7 +69,13 @@ data class SyncRunEntity(
     val changeSetId: String?,
 )
 
-@Entity(tableName = "change_sets", indices = [Index("semesterId")])
+@Entity(
+    tableName = "change_sets",
+    indices = [
+        Index("semesterId"),
+        Index(value = ["semesterId", "createdAt"]),
+    ],
+)
 data class ChangeSetEntity(
     @PrimaryKey val id: String,
     val semesterId: String,

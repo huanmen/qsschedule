@@ -3,21 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#edf4ef">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="泉州师范学院东海校区本地矢量地图">
   <title>泉师地图 · 东海校区</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20260908-1">
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="./" aria-label="泉师地图首页">
-        <span class="brand-mark" aria-hidden="true">Q</span>
-        <span>
-          <strong>泉师地图</strong>
-          <small>东海校区本地矢量地图</small>
-        </span>
-      </a>
       <form class="search-box" id="search-form" role="search">
         <span class="search-icon" aria-hidden="true" data-icon="search"></span>
         <input id="search-input" autocomplete="off" placeholder="搜索建筑、教室或别称" aria-label="搜索建筑、教室或别称">
@@ -26,6 +19,7 @@
         <button class="secondary-button compact-action" id="set-origin-button" data-icon="pin">设起点</button>
         <button class="icon-button" id="locate-button" title="使用当前位置" aria-label="使用当前位置" data-icon="locate"></button>
         <button class="secondary-button compact-action" id="suggestions-button" data-icon="edit">建议</button>
+        <button class="secondary-button compact-action" id="amap-reference-button" data-icon="external">高德参考</button>
         <button class="secondary-button compact-action" id="auth-button" data-icon="user">登录</button>
         <button class="primary-button" id="add-button" data-icon="plus">建议地点</button>
       </div>
@@ -50,13 +44,12 @@
           <label class="layer-row"><input type="checkbox" data-layer="path" checked><span class="layer-swatch path"></span><span>步行路径</span></label>
           <label class="layer-row"><input type="checkbox" data-layer="landscape" checked><span class="layer-swatch landscape"></span><span>水域与绿地</span></label>
           <label class="layer-row"><input type="checkbox" data-layer="publishedMarker" checked><span class="layer-swatch published-marker"></span><span>已采纳地点</span></label>
-          <label class="layer-row"><input type="checkbox" data-layer="suggestionMarker" checked><span class="layer-swatch suggestion-marker"></span><span>待采纳建议</span></label>
           <label class="layer-row"><input type="checkbox" data-layer="label" checked><span class="layer-swatch label"></span><span>名称文字</span></label>
         </section>
 
-        <section class="suggestions-section" aria-labelledby="sidebar-suggestions-title">
-          <div class="section-heading"><span id="sidebar-suggestions-title">待采纳建议</span><span class="count-badge" id="sidebar-suggestion-count">0</span></div>
-          <p class="sidebar-section-note">按提交批次查看，采纳后会归入已采纳地点。</p>
+        <section class="suggestions-section pending-panel" aria-labelledby="sidebar-suggestions-title">
+          <div class="section-heading"><span id="sidebar-suggestions-title">待处理标记</span><span class="count-badge" id="sidebar-suggestion-count">0</span></div>
+          <p class="sidebar-section-note">勾选提交批次后，只在地图显示对应标记。</p>
           <div class="sidebar-suggestion-list" id="sidebar-suggestion-list"></div>
         </section>
       </aside>
@@ -91,7 +84,7 @@
           <span class="map-attribution">© OpenStreetMap</span>
         </div>
         <div class="map-bottomline">
-          <span id="route-summary">选择地点后可规划校内步行路线</span>
+          <span id="route-summary">选择地点后可查看导航</span>
           <span id="coordinate-readout">--</span>
         </div>
       </main>
@@ -102,7 +95,7 @@
     <form method="dialog" id="place-form" class="place-form">
       <div class="dialog-heading">
         <div><span class="eyebrow">地点建议</span><h2 id="dialog-title">建议地点</h2></div>
-        <button class="quiet-button" value="cancel" title="关闭" aria-label="关闭" data-icon="close"></button>
+        <button class="quiet-button" type="button" value="cancel" title="关闭" aria-label="关闭" data-icon="close"></button>
       </div>
       <div class="coordinate-note"><span data-icon="pin"></span><span id="dialog-coordinate">--</span></div>
       <label class="form-field"><span>正式名称</span><input id="place-name" required maxlength="80" placeholder="例如：朝阳楼"></label>
@@ -114,11 +107,44 @@
       </div>
     </form>
   </dialog>
+  <dialog class="place-dialog confirm-dialog" id="delete-dialog">
+    <form method="dialog" id="delete-form" class="place-form">
+      <div class="dialog-heading">
+        <div><span class="eyebrow">管理员操作</span><h2>删除地点</h2></div>
+        <button class="quiet-button" id="cancel-delete-close" type="button" title="关闭" aria-label="关闭" data-icon="close"></button>
+      </div>
+      <p class="dialog-description">确定删除“<strong id="delete-place-name"></strong>”？关联的待审核建议也会一并移除。</p>
+      <div class="dialog-actions">
+        <button class="secondary-button" id="cancel-delete" type="button">取消</button>
+        <button class="danger-primary" id="confirm-delete-place" type="submit" data-icon="trash">确认删除</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="place-dialog navigation-dialog" id="navigation-dialog">
+    <section class="place-form">
+      <div class="dialog-heading">
+        <div><span class="eyebrow">路线</span><h2>前往 <span id="navigation-place-name"></span></h2></div>
+        <button class="quiet-button" id="close-navigation" type="button" title="关闭" aria-label="关闭" data-icon="close"></button>
+      </div>
+      <p class="dialog-description">选择打开地图软件，或由服务器请求高德路线并在当前地图查看。</p>
+      <div class="navigation-options">
+        <button class="navigation-option" id="amap-navigation" type="button" data-icon="external">
+          <span><strong>在地图软件中导航</strong><small>打开高德地图或浏览器导航</small></span>
+        </button>
+        <button class="navigation-option" id="in-app-navigation" type="button" data-icon="route">
+          <span><strong>在 APP 内查看路线</strong><small>服务器获取高德步行路线并绘制在当前地图</small></span>
+        </button>
+      </div>
+      <div class="dialog-actions">
+        <button class="secondary-button" id="cancel-navigation" type="button">取消</button>
+      </div>
+    </section>
+  </dialog>
   <dialog class="place-dialog auth-dialog" id="auth-dialog">
     <form method="dialog" id="auth-form" class="place-form">
       <div class="dialog-heading">
         <div><span class="eyebrow">账号</span><h2 id="auth-title">登录协作地图</h2></div>
-        <button class="quiet-button" value="cancel" title="关闭" aria-label="关闭" data-icon="close"></button>
+        <button class="quiet-button" type="button" value="cancel" title="关闭" aria-label="关闭" data-icon="close"></button>
       </div>
       <p class="dialog-description" id="auth-description">登录后可提交地点和别称建议。</p>
       <div id="login-fields">
@@ -144,6 +170,6 @@
     </section>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=20260902-7"></script>
+  <script type="module" src="app.js?v=20260908-1"></script>
 </body>
 </html>

@@ -76,6 +76,7 @@ data class MineUiState(
     val homePreference: HomePreference = HomePreference.TODAY,
     val themeMode: QztcThemeMode = QztcThemeMode.SYSTEM,
     val syncEnabled: Boolean = false,
+    val syncIntervalHours: Int = 2,
     val remindersEnabled: Boolean = true,
     val reminderMinutes: Int = 15,
     val pendingChanges: Int = 0,
@@ -114,6 +115,7 @@ fun MineScreen(
     onChangeCenterClick: () -> Unit,
     onSyncCenterClick: () -> Unit,
     onSyncEnabledChange: (Boolean) -> Unit,
+    onSyncIntervalChange: (Int) -> Unit,
     onReminderSettingsClick: () -> Unit,
     onRemindersEnabledChange: (Boolean) -> Unit,
     onReminderMinutesChange: (Int) -> Unit,
@@ -130,6 +132,7 @@ fun MineScreen(
     var weekendSheetOpen by remember { mutableStateOf(false) }
     var semesterSheetOpen by remember { mutableStateOf(false) }
     var reminderSheetOpen by remember { mutableStateOf(false) }
+    var syncIntervalSheetOpen by remember { mutableStateOf(false) }
 
     val homeLabel = when (state.homePreference) {
         HomePreference.TODAY -> "今日"
@@ -186,6 +189,13 @@ fun MineScreen(
                 switchValue = state.syncEnabled,
                 onClick = onSyncCenterClick,
                 onSwitch = onSyncEnabledChange,
+            ),
+            SettingItem(
+                "同步频率",
+                "连接网络后检查教务变化",
+                Icons.Outlined.Schedule,
+                value = "每 ${state.syncIntervalHours} 小时",
+                onClick = { syncIntervalSheetOpen = true },
             ),
             SettingItem(
                 "待处理变化",
@@ -319,6 +329,19 @@ fun MineScreen(
                 if (!state.remindersEnabled) onRemindersEnabledChange(true)
             },
             onDismiss = { reminderSheetOpen = false },
+        )
+    }
+
+    if (syncIntervalSheetOpen) {
+        ChoiceSheet(
+            title = "自动同步频率",
+            options = listOf(1, 2, 4, 8, 12, 24).map { it to "每 $it 小时" },
+            selected = state.syncIntervalHours,
+            onSelect = { hours ->
+                syncIntervalSheetOpen = false
+                onSyncIntervalChange(hours)
+            },
+            onDismiss = { syncIntervalSheetOpen = false },
         )
     }
 }

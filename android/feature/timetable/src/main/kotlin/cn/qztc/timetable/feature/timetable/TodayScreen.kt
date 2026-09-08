@@ -80,6 +80,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
@@ -135,6 +136,8 @@ fun TodayScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
+    val context = LocalContext.current
+    val campusPlaces = remember(context) { CampusPlaceRepository.load(context) }
     val week = scheduleState.currentWeek
     val todayDay = scheduleState.todayWeekday
     val viewedDay = scheduleState.selectedDay
@@ -143,7 +146,7 @@ fun TodayScreen(
     var detailOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     var reminderOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     var navigationOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
-    var offlineNavigationOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
+    var mapNavigationOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     val listState = rememberLazyListState()
     val isToday = scheduleState.isCurrentDateInImportedSemester && viewedDay == todayDay
     val isReferenceDay = viewedDay == scheduleState.referenceWeekday
@@ -189,11 +192,11 @@ fun TodayScreen(
         return
     }
 
-    offlineNavigationOccurrence?.let { occurrence ->
-        BackHandler { offlineNavigationOccurrence = null }
+    mapNavigationOccurrence?.let { occurrence ->
+        BackHandler { mapNavigationOccurrence = null }
         CampusRouteScreen(
             rawDestination = occurrence.room,
-            onBack = { offlineNavigationOccurrence = null },
+            onBack = { mapNavigationOccurrence = null },
         )
         return
     }
@@ -302,9 +305,15 @@ fun TodayScreen(
     navigationOccurrence?.let { occurrence ->
         CourseNavigationSheet(
             occurrence = occurrence,
-            onOfflineMap = {
+            onInAppMap = {
                 navigationOccurrence = null
-                offlineNavigationOccurrence = occurrence
+                mapNavigationOccurrence = occurrence
+            },
+            onExternalNavigation = {
+                navigationOccurrence = null
+                campusPlaces.resolve(occurrence.room)?.let { destination ->
+                    openCampusExternalNavigation(context, null, destination)
+                }
             },
             onDismiss = { navigationOccurrence = null },
         )
@@ -1055,7 +1064,8 @@ private fun CourseReminderSheet(
 @Composable
 private fun CourseNavigationSheet(
     occurrence: DemoOccurrence,
-    onOfflineMap: () -> Unit,
+    onInAppMap: () -> Unit,
+    onExternalNavigation: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -1063,7 +1073,8 @@ private fun CourseNavigationSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
             Text("前往 $normalizedRoom", style = QztcTypography.pageTitle, modifier = Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.md))
-            ActionRow(Icons.Outlined.NearMe, "校内离线路线", "内置校园路网", onOfflineMap)
+            ActionRow(Icons.Outlined.NearMe, "在 APP 内查看路线", "服务器高德路线", onInAppMap)
+            ActionRow(Icons.Outlined.NearMe, "在地图软件中导航", "高德地图或浏览器", onExternalNavigation)
             ActionRow(Icons.Outlined.ContentCopy, "复制教室名称", occurrence.room) {
                 clipboard.setText(AnnotatedString(occurrence.room))
                 onDismiss()

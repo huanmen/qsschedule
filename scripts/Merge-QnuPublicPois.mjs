@@ -119,7 +119,19 @@ function dormitoryAliases(name) {
   return [`${section}区${number}号楼`, `${section}${number}`, `${section}区${number}`, `学生公寓${section}${number}`];
 }
 
-const places = (database.places || []).map((place) => ({ ...place }));
+const legacyReferences = (database.places || [])
+  .filter((place) => place.source === "map-reference-suggestion")
+  .map(({ status, submittedBy, batchNumber, ...place }) => ({
+    ...place,
+    source: "amap-public-reference",
+    note: "高德公开地点参考，仅用于对照，不属于本地地点",
+  }));
+const places = (database.places || []).filter((place) => place.source !== "map-reference-suggestion").map((place) => ({ ...place }));
+const storedReferences = Array.isArray(database.referenceSuggestions) ? database.referenceSuggestions.map((place) => ({ ...place })) : [];
+const referenceSuggestions = [
+  ...storedReferences.filter((reference) => !legacyReferences.some((legacy) => legacy.id === reference.id)),
+  ...legacyReferences,
+];
 const names = new Set(places.flatMap((place) => [place.name, ...(place.aliases || [])].map(normalizeName)));
 const campusBoundary = map.campusBoundary || [];
 const acceptedCoordinates = [];
@@ -241,6 +253,7 @@ const result = {
   version: Math.max(Number(database.version) || 1, 2),
   updatedAt: new Date().toISOString(),
   places,
+  referenceSuggestions,
   dataSources: [
     { name: "OpenStreetMap / Overture Maps", purpose: "校内道路、路径与建筑平面轮廓" },
     { name: "公开地点参考数据", purpose: "校内建筑、学院、宿舍和公共设施名称与坐标校验" },

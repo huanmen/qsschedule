@@ -248,13 +248,6 @@ fun QztcApp() {
             activeSemester = semester
             activePeriodScheme = periodScheme
             refreshSyncState(semester.id)
-            CourseReminderScheduler.reschedule(
-                context = context,
-                schedule = imported,
-                enabled = preferences.remindersEnabled,
-                minutesBefore = preferences.reminderMinutes,
-                courseOverrides = preferences.courseReminderOverrides,
-            )
         }
 
         LaunchedEffect(timetableRepository) {
@@ -271,8 +264,12 @@ fun QztcApp() {
             }
         }
 
-        LaunchedEffect(preferences.syncEnabled) {
-            if (preferences.syncEnabled) QnuSyncScheduler.schedule(context) else QnuSyncScheduler.cancel(context)
+        LaunchedEffect(preferences.syncEnabled, preferences.syncIntervalHours) {
+            if (preferences.syncEnabled) {
+                QnuSyncScheduler.schedule(context, preferences.syncIntervalHours)
+            } else {
+                QnuSyncScheduler.cancel(context)
+            }
         }
 
         LaunchedEffect(context) {
@@ -283,7 +280,7 @@ fun QztcApp() {
             preferences.remindersEnabled,
             preferences.reminderMinutes,
             preferences.courseReminderOverrides,
-            activeSemesterId,
+            demoScheduleState.importedSchedule,
         ) {
             CourseReminderScheduler.reschedule(
                 context = context,
@@ -823,6 +820,7 @@ fun QztcApp() {
                                     homePreference = preferences.homePreference,
                                     themeMode = preferences.themeMode,
                                     syncEnabled = preferences.syncEnabled,
+                                    syncIntervalHours = preferences.syncIntervalHours,
                                     remindersEnabled = preferences.remindersEnabled,
                                     reminderMinutes = preferences.reminderMinutes,
                                     weekendDisplayMode = preferences.weekendDisplayMode,
@@ -874,6 +872,9 @@ fun QztcApp() {
                                 },
                                 onSyncEnabledChange = { value ->
                                     scope.launch { preferencesStore.setSyncEnabled(value) }
+                                },
+                                onSyncIntervalChange = { hours ->
+                                    scope.launch { preferencesStore.setSyncIntervalHours(hours) }
                                 },
                                 onReminderSettingsClick = { },
                                 onRemindersEnabledChange = { value ->

@@ -11,6 +11,7 @@ import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -18,6 +19,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,8 +35,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,18 +59,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcCorners
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @SuppressLint("MissingPermission")
 @Composable
@@ -73,11 +83,17 @@ fun CampusRouteScreen(
 ) {
     val context = LocalContext.current
     val colors = LocalQztcColors.current
-    val mapDataset = remember(context) { CampusMapRepository.load(context) }
     val placeCatalog = remember(context) { CampusPlaceRepository.load(context) }
-    val destination = remember(rawDestination, placeCatalog) {
-        placeCatalog.resolve(rawDestination) ?: CampusRouteGraph.resolve(rawDestination)
+    var destination by remember(rawDestination, placeCatalog) {
+        mutableStateOf(
+        placeCatalog.resolve(rawDestination)
+        )
     }
+    var searchQuery by remember(rawDestination) { mutableStateOf(rawDestination) }
+    var searchRequestedQuery by remember { mutableStateOf<String?>(null) }
+    var searchResults by remember { mutableStateOf<List<CampusSearchResult>>(emptyList()) }
+    var searchLoading by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
     var hasPermission by remember { mutableStateOf(context.hasLocationPermission()) }
     var currentLocation by remember { mutableStateOf<CampusCoordinate?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -94,6 +110,7 @@ fun CampusRouteScreen(
             .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
             .minByOrNull(Location::getAccuracy)
         currentLocation = location?.let { CampusCoordinate(it.latitude, it.longitude) }
+            ?.takeIf(::isCampusCoordinate)
     }
 
     LaunchedEffect(hasPermission) { readLastLocation() }
@@ -103,6 +120,7 @@ fun CampusRouteScreen(
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 currentLocation = CampusCoordinate(location.latitude, location.longitude)
+                    .takeIf(::isCampusCoordinate)
             }
 
             override fun onProviderEnabled(provider: String) = Unit
@@ -118,13 +136,43 @@ fun CampusRouteScreen(
         onDispose { runCatching { manager.removeUpdates(listener) } }
     }
 
-    val currentPoint = currentLocation?.let { placeCatalog.nearest(it) ?: CampusRouteGraph.nearest(it) }
-    val origin = currentPoint ?: placeCatalog.point("qnu-main-entrance") ?: CampusRouteGraph.point("main-entrance")
-    val originCoordinate = currentLocation ?: origin.coordinate
-    var route by remember(mapDataset, destination) { mutableStateOf<CampusMapRoute?>(null) }
-    LaunchedEffect(mapDataset, originCoordinate, destination) {
-        route = withContext(Dispatchers.Default) {
-            destination?.let { CampusMapRouter.route(mapDataset, originCoordinate, it.coordinate) }
+    val currentPoint = currentLocation?.let(placeCatalog::nearest)
+    val entrance = placeCatalog.point("qnu-main-entrance")
+    val originCoordinate = currentLocation ?: entrance?.coordinate
+    val originLabel = if (currentLocation != null) "当前位置" else entrance?.name ?: "校门"
+    val selectedDestination = destination
+    var route by remember(selectedDestination) { mutableStateOf<CampusMapRoute?>(null) }
+    var routeLoading by remember(selectedDestination) { mutableStateOf(false) }
+    var routeError by remember(selectedDestination) { mutableStateOf<String?>(null) }
+    val routeApi = remember { CampusMapApi() }
+
+    LaunchedEffect(searchRequestedQuery) {
+        val query = searchRequestedQuery?.trim().orEmpty()
+        if (query.isBlank()) return@LaunchedEffect
+        searchLoading = true
+        searchError = null
+        try {
+            searchResults = routeApi.searchPlaces(query)
+            if (searchResults.isEmpty()) searchError = "校园范围内没有找到相关地点"
+        } catch (error: CampusMapApiException) {
+            searchResults = emptyList()
+            searchError = error.message ?: "地点搜索暂时不可用"
+        } finally {
+            searchLoading = false
+        }
+    }
+
+    LaunchedEffect(originCoordinate, selectedDestination) {
+        route = null
+        routeError = null
+        if (originCoordinate == null || selectedDestination == null) return@LaunchedEffect
+        routeLoading = true
+        try {
+            route = routeApi.walkingRoute(originCoordinate, selectedDestination.coordinate)
+        } catch (error: CampusMapApiException) {
+            routeError = error.message ?: "高德路线暂时无法获取"
+        } finally {
+            routeLoading = false
         }
     }
     val currentRoute = route
@@ -144,7 +192,7 @@ fun CampusRouteScreen(
             }
             Column(Modifier.weight(1f)) {
                 Text("校内导航", style = QztcTypography.pageTitle, color = colors.ink)
-                Text(destination?.name ?: "未收录地点", style = QztcTypography.meta, color = colors.mut)
+                Text(selectedDestination?.name ?: "未收录地点", style = QztcTypography.meta, color = colors.mut)
             }
             IconButton(
                 onClick = {
@@ -155,25 +203,75 @@ fun CampusRouteScreen(
             }
         }
 
-        if (destination == null) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm),
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                placeholder = { Text("搜索校内建筑、教室或地点") },
+            )
+            IconButton(
+                onClick = { searchRequestedQuery = searchQuery },
+                enabled = searchQuery.isNotBlank() && !searchLoading,
+            ) {
+                if (searchLoading) {
+                    CircularProgressIndicator(Modifier.width(22.dp).height(22.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Outlined.Search, contentDescription = "搜索地点", tint = colors.accent)
+                }
+            }
+        }
+        if (searchLoading || searchError != null || searchResults.isNotEmpty()) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                searchError?.let { Text(it, style = QztcTypography.meta, color = colors.mut) }
+                searchResults.take(6).forEach { result ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            destination = result.point()
+                            searchQuery = result.name
+                            searchResults = emptyList()
+                            searchError = null
+                        }.padding(vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(result.name, style = QztcTypography.body, color = colors.ink)
+                            if (result.address.isNotBlank()) Text(result.address, style = QztcTypography.meta, color = colors.mut)
+                        }
+                        Text("校园内", style = QztcTypography.meta, color = colors.accent)
+                    }
+                }
+            }
+        }
+
+        if (selectedDestination == null) {
             GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth().padding(QztcSpacing.lg)) {
                 Column(Modifier.padding(QztcSpacing.lg), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("暂未收录这个校内地点", style = QztcTypography.courseTitle, color = colors.ink)
-                    Text("已保留原始地点“$rawDestination”。当前离线地图还没有这个校内地点的坐标映射。", style = QztcTypography.body, color = colors.mut)
+                    Text("已保留原始地点“$rawDestination”。请使用上方搜索框选择校内地点。", style = QztcTypography.body, color = colors.mut)
                 }
             }
         } else {
-            val mapModifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = QztcSpacing.lg)
-                .aspectRatio(campusMapAspectRatio)
-            CampusMapCanvas(
-                dataset = mapDataset,
+            val mapOrigin = originCoordinate ?: selectedDestination.coordinate
+            val mapCenter = CampusCoordinate(
+                (mapOrigin.latitude + selectedDestination.coordinate.latitude) / 2.0,
+                (mapOrigin.longitude + selectedDestination.coordinate.longitude) / 2.0,
+            )
+            CampusAmapView(
+                api = routeApi,
+                initialCenter = mapCenter,
                 route = currentRoute?.points.orEmpty(),
-                current = currentLocation ?: origin.coordinate,
-                destination = destination,
-                landmarks = placeCatalog.places,
-                modifier = mapModifier,
+                current = currentLocation ?: mapOrigin,
+                destination = selectedDestination,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg),
             )
             GlassSurface(GlassRole.CONTENT, Modifier.fillMaxWidth().padding(QztcSpacing.lg)) {
                 Column(Modifier.padding(QztcSpacing.lg), verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
@@ -183,19 +281,33 @@ fun CampusRouteScreen(
                         Text("步行路线", style = QztcTypography.courseTitle, color = colors.ink)
                     }
                     Text(
-                        if (currentRoute == null) "暂时无法生成路线，请确认地点仍在东海校区范围内。"
-                        else "${origin.name} → ${destination.name} · 约 ${currentRoute.distanceMeters} 米",
+                        when {
+                            routeLoading -> "正在请求高德步行路线"
+                            routeError != null -> routeError!!
+                            currentRoute == null -> "暂未获取路线"
+                            else -> "$originLabel → ${selectedDestination.name} · 约 ${currentRoute.distanceMeters} 米"
+                        },
                         style = QztcTypography.body,
                         color = colors.ink,
                     )
                     Text(
                         if (currentPoint == null) "未取得校内定位，当前以东海校区主入口为起点。"
-                        else "已根据当前位置更新起点，位置变化时路线会重新计算。",
+                        else "路线由服务器调用高德生成，坐标仅用于本次请求。",
                         style = QztcTypography.meta,
                         color = colors.mut,
                     )
+                    Button(
+                        onClick = {
+                            if (!openCampusExternalNavigation(context, originCoordinate, selectedDestination)) {
+                                routeError = "当前设备没有可用的地图软件或浏览器"
+                            }
+                        },
+                        enabled = !routeLoading,
+                    ) {
+                        Text("地图软件导航")
+                    }
                     Text(
-                        "泉师东海校区离线矢量地图 · ${mapDataset.attribution}",
+                        "地图由高德地图服务提供 · 仅显示东海校区范围",
                         style = QztcTypography.meta,
                         color = colors.mut,
                     )
@@ -212,6 +324,169 @@ fun CampusRouteScreen(
         }
     }
 }
+
+@Composable
+private fun CampusAmapView(
+    api: CampusMapApi,
+    initialCenter: CampusCoordinate,
+    route: List<CampusCoordinate>,
+    current: CampusCoordinate,
+    destination: CampusPoint,
+    modifier: Modifier,
+) {
+    val colors = LocalQztcColors.current
+    val density = LocalDensity.current
+    val bounds = remember {
+        CampusMapBounds(24.8642, 118.6590, 24.8782, 118.6765)
+    }
+    var zoom by remember(initialCenter, destination.id) { mutableStateOf(16) }
+    var center by remember(initialCenter, destination.id) { mutableStateOf(initialCenter) }
+    var bitmap by remember(initialCenter, destination.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var mapLoading by remember(initialCenter, destination.id) { mutableStateOf(false) }
+    var mapError by remember(initialCenter, destination.id) { mutableStateOf<String?>(null) }
+
+    BoxWithConstraints(
+        modifier.aspectRatio(1f).clip(RoundedCornerShape(QztcCorners.content)),
+    ) {
+        val widthPx = with(density) { maxWidth.roundToPx() }.coerceIn(300, 900)
+        val centerForRequest = clampCampusCenter(center, zoom, widthPx, bounds)
+        LaunchedEffect(centerForRequest, zoom, widthPx) {
+            center = centerForRequest
+            mapLoading = true
+            mapError = null
+            try {
+                bitmap = api.staticMap(centerForRequest, zoom, widthPx, widthPx)
+            } catch (error: CampusMapApiException) {
+                bitmap = null
+                mapError = error.message ?: "高德地图暂时无法加载"
+            } finally {
+                mapLoading = false
+            }
+        }
+
+        val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+            val nextZoom = (zoom + kotlin.math.log2(zoomChange.toDouble())).roundToInt().coerceIn(12, 17)
+            val pixelsPerLongitude = CampusAmapProjection.pixelsPerLongitude(nextZoom)
+            val pixelsPerLatitude = CampusAmapProjection.pixelsPerLatitude(center.latitude, nextZoom)
+            center = clampCampusCenter(
+                CampusCoordinate(
+                    center.latitude + panChange.y / pixelsPerLatitude,
+                    center.longitude - panChange.x / pixelsPerLongitude,
+                ),
+                nextZoom,
+                widthPx,
+                bounds,
+            )
+            zoom = nextZoom
+        }
+
+        Box(
+            Modifier.fillMaxSize().background(Color(0xFFE9EEF0)).transformable(transformState),
+        ) {
+            bitmap?.let { image ->
+                Image(
+                    bitmap = image.asImageBitmap(),
+                    contentDescription = "高德校园地图",
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Canvas(Modifier.fillMaxSize()) {
+                fun screenPoint(point: CampusCoordinate): Offset {
+                    val centerGcj = CampusAmapProjection.wgs84ToGcj02(center)
+                    val pointGcj = CampusAmapProjection.wgs84ToGcj02(point)
+                    val worldSize = 256.0 * 2.0.pow(zoom.toDouble())
+                    val x = size.width / 2f + ((pointGcj.longitude - centerGcj.longitude) * worldSize / 360.0).toFloat()
+                    val y = size.height / 2f + ((CampusAmapProjection.mercatorY(pointGcj.latitude) - CampusAmapProjection.mercatorY(centerGcj.latitude)) * worldSize).toFloat()
+                    return Offset(x, y)
+                }
+
+                if (route.size >= 2) {
+                    val routePath = Path().apply {
+                        route.forEachIndexed { index, point ->
+                            val position = screenPoint(point)
+                            if (index == 0) moveTo(position.x, position.y) else lineTo(position.x, position.y)
+                        }
+                    }
+                    drawPath(routePath, Color.White.copy(alpha = .96f), style = Stroke(10.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    drawPath(routePath, Color(0xFF287FE0), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                }
+
+                val markerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color(0xFF243238).toArgb()
+                    textSize = 11.dp.toPx()
+                }
+                fun drawMarker(point: CampusCoordinate, color: Color, label: String) {
+                    val position = screenPoint(point)
+                    drawCircle(Color.White.copy(alpha = .96f), 14.dp.toPx(), position)
+                    drawCircle(color, 10.dp.toPx(), position)
+                    drawCircle(Color.White, 4.dp.toPx(), position)
+                    drawContext.canvas.nativeCanvas.drawText(label, position.x + 18.dp.toPx(), position.y + 4.dp.toPx(), markerPaint)
+                }
+                drawMarker(current, colors.accent, "当前位置")
+                drawMarker(destination.coordinate, colors.danger, destination.name)
+            }
+
+            if (mapLoading) {
+                CircularProgressIndicator(
+                    Modifier.align(Alignment.Center).width(32.dp).height(32.dp),
+                    color = colors.accent,
+                    strokeWidth = 3.dp,
+                )
+            }
+            mapError?.let { message ->
+                Text(
+                    message,
+                    style = QztcTypography.meta,
+                    color = colors.ink,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp).background(Color.White.copy(alpha = .92f)).padding(10.dp),
+                )
+            }
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Color.White.copy(alpha = .92f), RoundedCornerShape(8.dp)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = {
+                        val nextZoom = (zoom + 1).coerceAtMost(17)
+                        zoom = nextZoom
+                        center = clampCampusCenter(center, nextZoom, widthPx, bounds)
+                    },
+                    enabled = zoom < 17,
+                ) { Icon(Icons.Outlined.Add, contentDescription = "放大地图", tint = colors.ink) }
+                Text("${zoom}级", style = QztcTypography.meta, color = colors.ink)
+                IconButton(
+                    onClick = {
+                        val nextZoom = (zoom - 1).coerceAtLeast(12)
+                        zoom = nextZoom
+                        center = clampCampusCenter(center, nextZoom, widthPx, bounds)
+                    },
+                    enabled = zoom > 12,
+                ) { Icon(Icons.Outlined.Remove, contentDescription = "缩小地图", tint = colors.ink) }
+            }
+        }
+    }
+}
+
+private fun clampCampusCenter(
+    candidate: CampusCoordinate,
+    zoom: Int,
+    widthPx: Int,
+    bounds: CampusMapBounds,
+): CampusCoordinate {
+    val lonSpan = widthPx / CampusAmapProjection.pixelsPerLongitude(zoom)
+    val latSpan = widthPx / CampusAmapProjection.pixelsPerLatitude(candidate.latitude, zoom)
+    val minLongitude = if (lonSpan >= bounds.maxLongitude - bounds.minLongitude) (bounds.minLongitude + bounds.maxLongitude) / 2 else bounds.minLongitude + lonSpan / 2
+    val maxLongitude = if (lonSpan >= bounds.maxLongitude - bounds.minLongitude) minLongitude else bounds.maxLongitude - lonSpan / 2
+    val minLatitude = if (latSpan >= bounds.maxLatitude - bounds.minLatitude) (bounds.minLatitude + bounds.maxLatitude) / 2 else bounds.minLatitude + latSpan / 2
+    val maxLatitude = if (latSpan >= bounds.maxLatitude - bounds.minLatitude) minLatitude else bounds.maxLatitude - latSpan / 2
+    return CampusCoordinate(
+        candidate.latitude.coerceIn(minLatitude, maxLatitude),
+        candidate.longitude.coerceIn(minLongitude, maxLongitude),
+    )
+}
+
+private fun isCampusCoordinate(point: CampusCoordinate): Boolean =
+    point.latitude in 24.8642..24.8782 && point.longitude in 118.6590..118.6765
 
 @Composable
 private fun CampusMapCanvas(
@@ -332,23 +607,36 @@ private fun CampusMapCanvas(
                     }
                     drawPath(line, pathColor.copy(alpha = if (colors.isDark) .60f else .96f), style = Stroke(width = width, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
-            dataset.features.filter { it.kind == "road" && it.name.isNotBlank() }.distinctBy { it.name }.forEach { feature ->
-                    val point = mapOffset(feature.points[feature.points.size / 2])
-                    val roadPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                        color = Color(0xFFA27F68).toArgb()
-                        textSize = 9.dp.toPx()
-                        textAlign = android.graphics.Paint.Align.CENTER
+            if (zoom >= 1.35f) {
+                dataset.features
+                    .filter {
+                        it.kind == "road" &&
+                            it.name.isNotBlank() &&
+                            (zoom >= 1.75f || it.subtype in setOf("primary", "secondary"))
                     }
-                    val roadHalo = android.graphics.Paint(roadPaint).apply {
-                        color = Color.White.copy(alpha = .9f).toArgb()
-                        style = android.graphics.Paint.Style.STROKE
-                        strokeWidth = 3.2.dp.toPx()
+                    .distinctBy { it.name }
+                    .take(if (zoom >= 1.75f) 14 else 6)
+                    .forEach { feature ->
+                        val point = mapOffset(feature.points[feature.points.size / 2])
+                        val roadPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Color(0xFFA27F68).toArgb()
+                            textSize = 9.dp.toPx()
+                            textAlign = android.graphics.Paint.Align.CENTER
+                        }
+                        val roadHalo = android.graphics.Paint(roadPaint).apply {
+                            color = Color.White.copy(alpha = .9f).toArgb()
+                            style = android.graphics.Paint.Style.STROKE
+                            strokeWidth = 3.2.dp.toPx()
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadHalo)
+                        drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadPaint)
                     }
-                    drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadHalo)
-                    drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, roadPaint)
             }
-            if (zoom > 1.02f) {
-                dataset.features.filter { it.kind == "building" && it.name.isNotBlank() }.forEach { feature ->
+            if (zoom >= 1.65f) {
+                dataset.features
+                    .filter { it.kind == "building" && it.name.isNotBlank() }
+                    .take(if (zoom >= 2.25f) 36 else 12)
+                    .forEach { feature ->
                     val point = mapOffset(feature.labelPoint ?: feature.points[feature.points.size / 2])
                     val buildingPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                         color = Color(0xFF4F5E60).toArgb()
@@ -362,12 +650,15 @@ private fun CampusMapCanvas(
                     }
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, buildingHalo)
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, buildingPaint)
-                }
+                    }
             }
-            if (zoom > .96f) {
-                dataset.features.filter {
-                    it.name.isNotBlank() && it.kind in setOf("water", "green", "sport", "parking", "poi-area")
-                }.forEach { feature ->
+            if (zoom >= 1.45f) {
+                dataset.features
+                    .filter {
+                        it.name.isNotBlank() && it.kind in setOf("water", "green", "sport", "parking", "poi-area")
+                    }
+                    .take(if (zoom >= 2.1f) 16 else 6)
+                    .forEach { feature ->
                     val point = mapOffset(feature.labelPoint ?: feature.points[feature.points.size / 2])
                     val areaPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                         color = when (feature.kind) {
@@ -385,7 +676,7 @@ private fun CampusMapCanvas(
                     }
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, areaHalo)
                     drawContext.canvas.nativeCanvas.drawText(feature.name, point.x, point.y, areaPaint)
-                }
+                    }
             }
             if (route.size >= 2) {
                     val routeLine = Path().apply {
@@ -437,26 +728,37 @@ private fun CampusMapCanvas(
             }
             drawMarker(destination.coordinate, colors.danger, destination.name)
             drawMarker(current, colors.accent, "当前位置")
-            dataset.features.filter { it.kind == "poi" && it.name.isNotBlank() }.take(14).forEach { feature ->
-                drawContext.canvas.nativeCanvas.drawText(
-                    feature.name,
-                    mapOffset(feature.points.first()).x,
-                    mapOffset(feature.points.first()).y,
-                    paint,
-                )
+            if (zoom >= 1.75f) {
+                dataset.features
+                    .filter { it.kind == "poi" && it.name.isNotBlank() }
+                    .take(if (zoom >= 2.25f) 14 else 6)
+                    .forEach { feature ->
+                        drawContext.canvas.nativeCanvas.drawText(
+                            feature.name,
+                            mapOffset(feature.points.first()).x,
+                            mapOffset(feature.points.first()).y,
+                            paint,
+                        )
+                    }
             }
-            landmarks.filter { it.id != destination.id }.forEach { landmark ->
-                val center = mapOffset(landmark.coordinate)
-                drawCircle(Color.White.copy(alpha = .92f), 5.dp.toPx(), center)
-                drawCircle(Color(0xFF33826F), 3.dp.toPx(), center)
-                val baseline = center.y - 7.dp.toPx()
-                val haloPaint = android.graphics.Paint(paint).apply {
-                    color = Color.White.copy(alpha = .9f).toArgb()
-                    style = android.graphics.Paint.Style.STROKE
-                    strokeWidth = 3.dp.toPx()
-                }
-                drawContext.canvas.nativeCanvas.drawText(landmark.name, center.x + 7.dp.toPx(), baseline, haloPaint)
-                drawContext.canvas.nativeCanvas.drawText(landmark.name, center.x + 7.dp.toPx(), baseline, paint)
+            if (zoom >= 1.45f) {
+                landmarks
+                    .filter { it.id != destination.id }
+                    .sortedBy { CampusRouteGraph.distanceMeters(it.coordinate, destination.coordinate) }
+                    .take(if (zoom >= 2.2f) 20 else 6)
+                    .forEach { landmark ->
+                        val center = mapOffset(landmark.coordinate)
+                        drawCircle(Color.White.copy(alpha = .92f), 5.dp.toPx(), center)
+                        drawCircle(Color(0xFF33826F), 3.dp.toPx(), center)
+                        val baseline = center.y - 7.dp.toPx()
+                        val haloPaint = android.graphics.Paint(paint).apply {
+                            color = Color.White.copy(alpha = .9f).toArgb()
+                            style = android.graphics.Paint.Style.STROKE
+                            strokeWidth = 3.dp.toPx()
+                        }
+                        drawContext.canvas.nativeCanvas.drawText(landmark.name, center.x + 7.dp.toPx(), baseline, haloPaint)
+                        drawContext.canvas.nativeCanvas.drawText(landmark.name, center.x + 7.dp.toPx(), baseline, paint)
+                    }
             }
             val scalePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color(0xFF69757C).toArgb()
