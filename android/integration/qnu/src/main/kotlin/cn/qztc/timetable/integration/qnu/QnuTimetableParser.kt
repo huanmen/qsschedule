@@ -327,16 +327,16 @@ object QnuTimetableParser {
             if (timetableGrid == null && isTimetableLike(table)) continue
             val headerRow = table.select("tr").firstOrNull { row ->
                 val headers = rowCells(row)
-                headers.size >= 3 && headers.any { it.contains("课程名") } &&
-                    headers.any { it.contains("学分") || it.contains("课程性质") || it.contains("课程属性") || it == "性质" }
+                headers.size >= 3 && headers.any { it.contains("课程名") || it.contains("课程名称") } &&
+                    headers.any { it.contains("学分") || it.contains("课程性质") || it.contains("课程属性") || it.contains("课程类型") || it.contains("课程类别") || it == "性质" }
             } ?: continue
             val headers = rowCells(headerRow)
-            val nameIdx = headers.indexOfFirst { it.contains("课程名") }
-            val natureIdx = headers.indexOfFirst { it.contains("课程性质") || it.contains("课程属性") || it == "性质" }
-            val creditIdx = headers.indexOfFirst { it.contains("学分") }
+            val nameIdx = headers.indexOfFirst { it.contains("课程名") || it.contains("课程名称") }
+            val natureIdx = headers.indexOfFirst { it.contains("课程性质") || it.contains("课程属性") || it.contains("课程类型") || it.contains("课程类别") || it == "性质" || it == "类型" }
+            val creditIdx = headers.indexOfFirst { it.contains("学分") || it.contains("学分数") || it.contains("学分值") }
             if (nameIdx < 0 || (natureIdx < 0 && creditIdx < 0)) continue
-            val codeIdx = headers.indexOfFirst { it.contains("课程号") || it.contains("课程代码") }
-            val seqIdx = headers.indexOfFirst { it.contains("课序") }
+            val codeIdx = headers.indexOfFirst { it.contains("课程号") || it.contains("课程代码") || it.contains("课程编号") }
+            val seqIdx = headers.indexOfFirst { it.contains("课序") || it.contains("序号") }
             for (row in table.select("tr")) {
                 if (row === headerRow) continue
                 val cells = rowCells(row)

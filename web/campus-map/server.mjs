@@ -25,6 +25,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.join(ROOT, ".env"));
 const DATA_PATH = process.env.MAP_DATA_PATH || path.join(ROOT, "data", "places.json");
 const USERS_PATH = process.env.MAP_USERS_PATH || path.join(ROOT, "data", "users.json");
+const SCHOOL_CALENDAR_PATH = process.env.SCHOOL_CALENDAR_PATH || path.join(ROOT, "data", "school-calendar.json");
 const BIND = process.env.MAP_BIND || "127.0.0.1";
 const PORT = Number(process.env.PORT || 19120);
 const ADMIN_TOKEN = String(process.env.MAP_ADMIN_TOKEN || "");
@@ -503,6 +504,15 @@ async function handleApi(request, response, url) {
     const etag = `W/\"holidays-${year}-v1\"`;
     if (request.headers["if-none-match"] === etag) { response.writeHead(304, { ETag: etag, "Cache-Control": "public, max-age=86400" }); response.end(); return true; }
     send(response, 200, { year, version: 1, source: "国务院年度节假日安排（经服务端核验）", publishedAt: "2026-01-01", days: records.map(([date,name,kind]) => ({ date, name, kind })) }, { ETag: etag, "Cache-Control": "public, max-age=86400" });
+    return true;
+  }
+  if (url.pathname === "/api/calendar/school" && request.method === "GET") {
+    const requested = text(url.searchParams.get("schoolYear"), 20);
+    try {
+      const calendar = JSON.parse(await fs.readFile(SCHOOL_CALENDAR_PATH, "utf8"));
+      if (requested && calendar.schoolYear !== requested) { fail(response, 404, "该学年校历尚未发布"); return true; }
+      send(response, 200, calendar, { "Cache-Control": "public, max-age=3600" });
+    } catch { fail(response, 404, "学校校历尚未同步"); }
     return true;
   }
   if (url.pathname === "/api/map/static" && request.method === "GET") {

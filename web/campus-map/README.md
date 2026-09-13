@@ -35,7 +35,15 @@ node scripts/Import-CampusPlaces.mjs
 
 ## 本地运行
 
-年度校历接口为 `GET /api/calendar/holidays?year=YYYY`，只返回服务端已核验的国务院年度安排，并用 ETag 缓存。未发布年份返回 404；APP 会先使用缓存或随包数据，不推测缺失日期。
+年度校历接口为 `GET /api/calendar/holidays?year=YYYY`，只返回服务端已核验的国务院年度安排，并用 ETag 缓存。学校校历接口为 `GET /api/calendar/school?schoolYear=YYYY-YYYY`，由 `scripts/Fetch-QnuSchoolCalendar.mjs` 从教务处官网文章的 PDF 附件抓取、解析后提供。未发布年份返回 404；APP 会先使用缓存或随包数据，不推测缺失日期。
+
+同步学校校历：
+
+```powershell
+node scripts/Fetch-QnuSchoolCalendar.mjs --url https://www.qztc.edu.cn/jwc/2026/0608/c1025a293737/page.htm
+```
+
+脚本只保存解析出的校历日期、学期边界、事件名称、来源文章和 PDF 地址；PDF 只放在临时目录，处理完成后删除。
 
 ```powershell
 node server.mjs

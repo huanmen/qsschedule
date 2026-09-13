@@ -1,0 +1,33 @@
+{
+  "format": "qztc-school-calendar/v1",
+  "title": "泉州师范学院2026-2027学年校历",
+  "schoolYear": "2026-2027",
+  "sourceUrl": "https://www.qztc.edu.cn/jwc/2026/0608/c1025a293737/page.htm",
+  "pdfUrl": "https://www.qztc.edu.cn/_upload/article/files/62/a4/e41da3024acbbabc276d03dc9d99/9b027e1c-76c4-4ded-b50b-fb539b2443db.pdf",
+  "fetchedAt": "2026-09-14T00:00:00.000Z",
+  "semester": {
+    "first": { "startDate": "2026-08-31", "endDate": "2027-01-15", "weeks": 20 },
+    "second": { "startDate": "2027-02-22", "endDate": "2027-07-02", "weeks": 19 }
+  },
+  "days": [
+    { "date": "2026-10-01", "name": "国庆节", "kind": "HOLIDAY" },
+    { "date": "2027-01-01", "name": "元旦", "kind": "HOLIDAY" },
+    { "date": "2027-04-05", "name": "清明节", "kind": "HOLIDAY" },
+    { "date": "2027-05-01", "name": "劳动节", "kind": "HOLIDAY" },
+    { "date": "2027-06-09", "name": "端午节", "kind": "HOLIDAY" }
+  ],
+  "events": [
+    { "name": "教职工报到", "kind": "SEMESTER_START", "startDate": "2026-08-29", "endDate": "2026-08-29" },
+    { "name": "学生报到", "kind": "SEMESTER_START", "startDate": "2026-08-29", "endDate": "2026-08-30" },
+    { "name": "正式上课", "kind": "TEACHING_START", "startDate": "2026-08-31", "endDate": "2026-08-31" },
+    { "name": "2026级新生报到", "kind": "NEW_STUDENT_REGISTRATION", "startDate": "2026-09-05", "endDate": "2026-09-05" },
+    { "name": "公共课、专业课补考完成", "kind": "EXAM", "startDate": "2026-09-13", "endDate": "2026-09-13" },
+    { "name": "校运会", "kind": "SCHOOL_EVENT", "startDate": "2026-11-04", "endDate": "2026-11-06" },
+    { "name": "寒假", "kind": "HOLIDAY", "startDate": "2027-01-16", "endDate": "2027-02-20" },
+    { "name": "教职工报到", "kind": "SEMESTER_START", "startDate": "2027-02-21", "endDate": "2027-02-21" },
+    { "name": "学生报到", "kind": "SEMESTER_START", "startDate": "2027-02-21", "endDate": "2027-02-21" },
+    { "name": "正式上课", "kind": "TEACHING_START", "startDate": "2027-02-22", "endDate": "2027-02-22" },
+    { "name": "公共课、专业课补考完成", "kind": "EXAM", "startDate": "2027-03-07", "endDate": "2027-03-07" },
+    { "name": "暑假", "kind": "HOLIDAY", "startDate": "2027-07-03", "endDate": "2027-08-27" }
+  ]
+}

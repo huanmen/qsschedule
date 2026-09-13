@@ -20,7 +20,8 @@ android {
 
     buildTypes {
         release {
-            // Release verification is intentionally unsigned; signing stays outside the repository.
+            // Local QA release must be installable; production signing stays outside the repository.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -89,13 +89,22 @@ fun SemesterScheduleSettingsScreen(
         scope.launch {
             try {
                 val years = (SemesterCalendar.dateOf(requestSemester, 1, 1).year..SemesterCalendar.dateOf(requestSemester, requestSemester.totalWeeks, 7).year).toList()
-                val result = withContext(Dispatchers.IO) { OfficialHolidayApi.load(context, years, requestSemester.id) }
+                val schoolYear = "${requestSemester.schoolYear}-${requestSemester.schoolYear + 1}"
+                val result = withContext(Dispatchers.IO) {
+                    val school = runCatching { SchoolCalendarApi.load(context, schoolYear, requestSemester.id) }.getOrNull()
+                    val official = runCatching { OfficialHolidayApi.load(context, years, requestSemester.id) }.getOrDefault(emptyList())
+                    if (school == null && official.isEmpty()) error("年度校历暂不可用，已保留本地设置")
+                    Triple(school, official, school?.days.orEmpty() + official)
+                }
                 if (latestSemester != requestSemester) {
                     syncMessage = "学期日期已变化，请重新导入"
                 } else {
-                    val merged = days + result.filter { candidate -> days.none { it.date == candidate.date } }
+                    val school = result.first
+                    val merged = days + result.third.distinctBy { it.date }.filter { candidate -> days.none { it.date == candidate.date } }
                     val added = merged.size - days.size
                     days = merged.sortedBy { it.date }
+                    val suggestedStart = if (requestSemester.term == cn.qztc.timetable.core.domain.model.Term.SPRING) school?.secondSemesterStart else school?.firstSemesterStart
+                    if (suggestedStart != null && startDate == semester.startDate.toString()) startDate = suggestedStart.toString()
                     syncMessage = if (added == 0) "这些日期已在校历中，保留原有设置" else "已加入 $added 天；调休日请指定补课星期，点击保存后生效"
                 }
             } catch (error: Exception) {
