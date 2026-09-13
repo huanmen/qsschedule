@@ -32,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.domain.calendar.AcademicDay
 import cn.qztc.timetable.core.domain.calendar.AcademicDayKind
 import cn.qztc.timetable.core.domain.calendar.OfficialPublicHolidays
+import cn.qztc.timetable.core.domain.calendar.PublicHolidayCalendar
 import cn.qztc.timetable.core.domain.calendar.SemesterCalendar
 import cn.qztc.timetable.core.domain.calendar.WEEKDAY_SHORT_NAMES
 import cn.qztc.timetable.core.domain.calendar.weekdayLabel
@@ -55,6 +58,9 @@ import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTopIconButton
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SemesterScheduleSettingsScreen(
@@ -74,10 +80,43 @@ fun SemesterScheduleSettingsScreen(
     var editing by remember { mutableStateOf<AcademicDay?>(null) }
     val parsedStart = runCatching { LocalDate.parse(startDate.trim()) }.getOrNull()
     val workingSemester = parsedStart?.let { semester.copy(startDate = it) } ?: semester
+    val latestSemester by rememberUpdatedState(workingSemester)
+    val scope = rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
+
+    fun loadDeviceHolidays() {
+        if (importing) return
+        if (parsedStart == null) { validationMessage = "请先填写有效的开学日期"; return }
+        val requestSemester = workingSemester
+        importing = true
+        syncMessage = "正在读取系统节假日日历"
+        scope.launch {
+            try {
+                val first = SemesterCalendar.dateOf(requestSemester, 1, 1)
+                val last = SemesterCalendar.dateOf(requestSemester, requestSemester.totalWeeks, 7)
+                val result = withContext(Dispatchers.IO) { DeviceAcademicCalendar.read(context, requestSemester.id, first, last) }
+                if (latestSemester != requestSemester) {
+                    syncMessage = "学期日期已变化，请重新导入"
+                } else result.fold(
+                    onSuccess = { imported ->
+                        val merged = PublicHolidayCalendar.merge(days, imported)
+                        val added = merged.size - days.size
+                        days = merged
+                        syncMessage = when {
+                            imported.isEmpty() -> "系统日历没有可识别的节假日，可使用国务院安排或手动添加"
+                            added == 0 -> "这些日期已在校历中，保留原有设置"
+                            else -> "已加入 $added 天；调休日请指定补课星期，点击保存后生效"
+                        }
+                    },
+                    onFailure = { syncMessage = "读取日历失败，请检查读取日历权限后重试" },
+                )
+            } finally { importing = false }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         if (granted) {
-            syncMessage = importDeviceHolidays(context, workingSemester, days) { days = it }
+            loadDeviceHolidays()
         } else {
             syncMessage = "需要读取日历权限，才能从系统节假日日历获取放假和调休"
         }
@@ -85,13 +124,14 @@ fun SemesterScheduleSettingsScreen(
 
     fun requestDeviceHolidays() {
         if (DeviceAcademicCalendar.hasPermission(context)) {
-            syncMessage = importDeviceHolidays(context, workingSemester, days) { days = it }
+            loadDeviceHolidays()
         } else {
             permissionLauncher.launch(Manifest.permission.READ_CALENDAR)
         }
     }
 
     fun save() {
+        if (importing) { syncMessage = "正在读取日历，请稍候保存"; return }
         val parsedDate = runCatching { LocalDate.parse(startDate.trim()) }.getOrNull()
         if (parsedDate == null) {
             validationMessage = "开学日期格式应为 yyyy-MM-dd"
@@ -188,15 +228,34 @@ fun SemesterScheduleSettingsScreen(
                 }
             }
             item {
+                OutlinedButton(onClick = { requestDeviceHolidays() }, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
+                    Text("从系统日历获取放假调休")
+                }
                 OutlinedButton(
                     onClick = {
+                        if (parsedStart == null) { validationMessage = "请先填写有效的开学日期"; return@OutlinedButton }
                         val official = OfficialPublicHolidays.forSemester(workingSemester)
-                        val existing = days.associateBy { it.date }
-                        days = (days + official.filter { it.date !in existing }).sortedBy { it.date }
-                        syncMessage = "已填入本学期范围内尚未设置的法定节假日与调休日"
+                        val merged = PublicHolidayCalendar.merge(days, official)
+                        val added = merged.size - days.size
+                        days = merged
+                        val first = SemesterCalendar.dateOf(workingSemester, 1, 1)
+                        val last = SemesterCalendar.dateOf(workingSemester, workingSemester.totalWeeks, 7)
+                        val unsupported = (first.year..last.year).filter { it !in OfficialPublicHolidays.supportedYears }
+                        syncMessage = when {
+                            official.isEmpty() -> "本学期没有可填入的已内置安排，请使用系统日历或手动添加"
+                            added == 0 -> "这些日期已在校历中，保留原有设置"
+                            else -> "已加入 $added 天；调休日请指定补课星期，点击保存后生效"
+                        } + if (unsupported.isNotEmpty()) "。${unsupported.joinToString()} 年尚未内置" else ""
                     },
+                    enabled = !importing,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("填入国务院放假调休") }
+                validationMessage?.let { Text(it, style = QztcTypography.meta, color = colors.danger) }
+                syncMessage?.let { Text(it, style = QztcTypography.meta, color = colors.mut) }
+                Button(onClick = { save() }, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.Save, contentDescription = null)
+                    Text("保存学期与校历", modifier = Modifier.padding(start = QztcSpacing.sm))
+                }
             }
             items(days, key = { it.id.ifBlank { it.date.toString() } }) { day ->
                 Row(
@@ -226,47 +285,8 @@ fun SemesterScheduleSettingsScreen(
                     )
                 }
             }
-            item {
-                OutlinedButton(onClick = { requestDeviceHolidays() }, modifier = Modifier.fillMaxWidth()) {
-                    Text("从系统日历获取放假调休")
-                }
-            }
-            item {
-                validationMessage?.let { Text(it, style = QztcTypography.meta, color = colors.danger) }
-                syncMessage?.let { Text(it, style = QztcTypography.meta, color = colors.mut) }
-                Button(
-                    onClick = { save() },
-                    modifier = Modifier.fillMaxWidth().padding(top = QztcSpacing.sm),
-                ) {
-                    Icon(Icons.Outlined.Save, contentDescription = null)
-                    Text("保存学期与校历", modifier = Modifier.padding(start = QztcSpacing.sm))
-                }
-            }
         }
     }
-}
-
-private fun importDeviceHolidays(
-    context: android.content.Context,
-    semester: Semester,
-    current: List<AcademicDay>,
-    onDays: (List<AcademicDay>) -> Unit,
-): String {
-    val first = SemesterCalendar.dateOf(semester, 1, 1)
-    val last = SemesterCalendar.dateOf(semester, semester.totalWeeks, 7)
-    return DeviceAcademicCalendar.read(context, semester.id, first, last).fold(
-        onSuccess = { imported ->
-            val existing = current.associateBy { it.date }
-            val added = imported.filter { it.date !in existing }
-            onDays((current + added).sortedBy { it.date })
-            when {
-                imported.isEmpty() -> "系统日历里没有识别到节假日或调休，可改用国务院安排"
-                added.isEmpty() -> "系统日历中的放假调休已在列表里"
-                else -> "已从系统日历填入 ${added.size} 天"
-            }
-        },
-        onFailure = { it.message ?: "读取系统日历失败" },
-    )
 }
 
 private fun daySummary(semester: Semester, day: AcademicDay): String = when (day.kind) {
@@ -425,7 +445,7 @@ private fun ChoiceChip(
     onClick: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
-        Text(
+    Text(
         text,
         style = QztcTypography.compact,
         color = if (selected) colors.onAccent else colors.ink,

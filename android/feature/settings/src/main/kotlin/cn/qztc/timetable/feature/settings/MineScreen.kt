@@ -123,6 +123,7 @@ fun MineScreen(
     onReminderMinutesChange: (Int) -> Unit,
     onEduImportClick: () -> Unit,
     onCampusAliasClick: () -> Unit,
+    onCampusMapClick: () -> Unit = onCampusAliasClick,
     onStartDateClick: () -> Unit,
     onSemesterSelect: (String) -> Unit,
     onDataClick: () -> Unit,
@@ -184,6 +185,12 @@ fun MineScreen(
                     else -> "已关闭"
                 },
                 onClick = onSyncCenterClick,
+            ),
+            SettingItem(
+                "校园地图",
+                "本地地图、校内路线和地点编辑",
+                Icons.Outlined.Place,
+                onClick = onCampusMapClick,
             ),
             SettingItem(
                 "地点名称映射",

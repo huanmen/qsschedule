@@ -15,11 +15,16 @@
 
 教务获取链路已通过合成 Cookie、脱敏 GBK 页面和 Android 模拟器测试。真实登录、验证码、会话过期、后台调度和教务页面变化仍需在用户自己的账号与设备上验证；测试与日志不得保存真实凭据或完整个人课表。
 
-校园导航由自有服务器代理高德 API。APP 不内置高德密钥，只请求服务器返回的高德静态地图图片、校园范围内的地点搜索结果和步行路线；APP 负责地图显示、缩放、校园边界限制和路线叠加，也可以直接打开已安装的高德地图或浏览器导航。默认服务地址为 `https://web.huanmen.com.cn/qztc/ditu/api`，本地或其他环境可通过 `-PcampusMapApiBaseUrl=https://example/api` 覆盖。
+校园地图现已接入本地轻量地图：WebViewAssetLoader 加载 `feature/timetable/src/main/assets/offline-campus/app.html`，底图、SVG 操场、地点、标签和步行路网均在设备上运行；地图不调用服务器、高德 API 或远程 CDN。入口为“我的 / 校园地图”，课程详情中的地点导航也复用此页面。用户点击“地图软件导航”时才交给已安装的高德地图或系统浏览器。
+
+地图首次安装的数据来自 2026-09-13 19:33 导出的最新编辑文件，之后保留本机编辑。使用“地图编辑 / 导入编辑、导出编辑”通过系统文件选择器迁移；桌面浏览器未导出的修改不会自动同步。旧版地点名称映射仍保留，课程地点导航会读取自定义别名。旧 Canvas 及 API 代码作为历史实现保留，当前入口不调用它们。
+
+校历导入支持系统日历只读获取，以及本地内置的 2025、2026 年国务院日期；未内置年份明确提示，绝不推测补班日期。系统日历读取在 IO 调度器运行，结果仅加入当前学期缺失的日期，已有手动修改不覆盖。调休日若未提供补课星期，需要在校历中指定后再按学校安排使用。导入只是填入草稿，点击“保存学期与校历”后写入 Room。
 
 ## 本地构建
 
-前置条件：JDK 17 或更高版本，以及 Android SDK Platform 34 / Build Tools 34.0.0。
+前置条件：JDK 17 或 21，以及 Android SDK Platform 34 / Build Tools 34.0.0。
+当前 Gradle/Kotlin 配置请使用 JDK 17 或 21；本机 JDK 25 会在 Gradle 初始化阶段失败。
 
     cd android
     .\gradlew.bat test lint :app:assembleDebug :app:assembleRelease

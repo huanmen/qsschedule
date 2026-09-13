@@ -8,8 +8,9 @@ import android.provider.CalendarContract
 import cn.qztc.timetable.core.domain.calendar.AcademicDay
 import cn.qztc.timetable.core.domain.calendar.AcademicDayKind
 import cn.qztc.timetable.core.domain.calendar.PublicHolidayEventParser
-import java.time.Instant
+import cn.qztc.timetable.core.domain.calendar.PublicHolidayCalendar
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 /** 只读取系统里已有的节假日/调休事件，不向系统日历写入。 */
@@ -19,10 +20,12 @@ object DeviceAcademicCalendar {
 
     fun read(context: Context, semesterId: String, first: LocalDate, last: LocalDate): Result<List<AcademicDay>> = runCatching {
         if (last.isBefore(first)) return@runCatching emptyList()
+        check(hasPermission(context)) { "未授予读取日历权限" }
         val names = calendarNames(context)
         val days = mutableListOf<AcademicDay>()
-        val startMillis = dateUtcMillis(first)
-        val endMillis = dateUtcMillis(last.plusDays(1))
+        val zone = ZoneId.systemDefault()
+        val startMillis = minOf(dateUtcMillis(first), first.atStartOfDay(zone).toInstant().toEpochMilli())
+        val endMillis = maxOf(dateUtcMillis(last.plusDays(1)), last.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also { builder ->
             ContentUris.appendId(builder, startMillis)
             ContentUris.appendId(builder, endMillis)
@@ -52,7 +55,7 @@ object DeviceAcademicCalendar {
                 val allDay = cursor.getInt(allDayIdx) == 1
                 val start = cursor.getLong(startIdx)
                 val end = cursor.getLong(endIdx).takeIf { it > start } ?: (start + if (allDay) 86_400_000L else 0L)
-                datesCovered(start, end, allDay, first, last).forEach { date ->
+                PublicHolidayCalendar.datesCovered(start, end, allDay, first, last, zone).forEach { date ->
                     days += AcademicDay(
                         id = AcademicDay.idFor(semesterId, date),
                         semesterId = semesterId,
@@ -60,11 +63,12 @@ object DeviceAcademicCalendar {
                         kind = kind,
                         name = PublicHolidayEventParser.displayName(title, kind),
                         useCurrentWeek = kind == AcademicDayKind.MAKEUP,
+                        sourceWeekday = if (kind == AcademicDayKind.MAKEUP) PublicHolidayEventParser.sourceWeekday(title) else null,
                     )
                 }
             }
-        }
-        days.distinctBy { it.date }.sortedBy { it.date }
+        } ?: error("系统日历暂时无法读取")
+        PublicHolidayCalendar.merge(emptyList(), days)
     }
 
     private fun calendarNames(context: Context): Map<Long, String> {
@@ -89,25 +93,6 @@ object DeviceAcademicCalendar {
             }
         }
         return names
-    }
-
-    private fun datesCovered(
-        startMillis: Long,
-        endMillis: Long,
-        allDay: Boolean,
-        first: LocalDate,
-        last: LocalDate,
-    ): List<LocalDate> {
-        val zone = if (allDay) ZoneOffset.UTC else ZoneOffset.systemDefault()
-        var date = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate()
-        val endDate = Instant.ofEpochMilli(endMillis.coerceAtLeast(startMillis)).atZone(zone).toLocalDate()
-            .let { if (allDay && it.isAfter(date)) it.minusDays(1) else it }
-        val days = mutableListOf<LocalDate>()
-        while (!date.isAfter(endDate)) {
-            if (date in first..last) days += date
-            date = date.plusDays(1)
-        }
-        return days
     }
 
     private fun dateUtcMillis(date: LocalDate): Long =

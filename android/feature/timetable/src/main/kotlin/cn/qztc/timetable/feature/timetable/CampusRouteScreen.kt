@@ -73,7 +73,7 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("MissingPermission")
 @Composable
-fun CampusRouteScreen(
+internal fun LegacyCampusRouteScreen(
     rawDestination: String,
     onBack: () -> Unit,
     onCoverBottomBar: (Boolean) -> Unit = {},

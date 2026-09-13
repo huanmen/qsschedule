@@ -5,9 +5,10 @@ import java.time.LocalDate
 
 /**
  * 国务院公布的法定节假日与调休上班日，用作校历初始填入。
- * 学校实际安排仍由用户改；未公布年份只保留元旦当天。
+ * 学校实际安排仍由用户改；未内置年份不推测放假或补班日期。
  */
 object OfficialPublicHolidays {
+    val supportedYears: Set<Int> = setOf(2025, 2026)
 
     fun forSemester(semester: Semester): List<AcademicDay> {
         val first = SemesterCalendar.dateOf(semester, 1, 1)
@@ -26,6 +27,20 @@ object OfficialPublicHolidays {
         val holidays = mutableListOf<AcademicDay>()
         val makeups = mutableListOf<AcademicDay>()
         when (year) {
+            // https://www.gov.cn/zhengce/content/202411/content_6986382.htm
+            2025 -> {
+                addSpan(holidays, year, "元旦", LocalDate.of(2025, 1, 1), LocalDate.of(2025, 1, 1))
+                addSpan(holidays, year, "春节", LocalDate.of(2025, 1, 28), LocalDate.of(2025, 2, 4))
+                addSpan(holidays, year, "清明节", LocalDate.of(2025, 4, 4), LocalDate.of(2025, 4, 6))
+                addSpan(holidays, year, "劳动节", LocalDate.of(2025, 5, 1), LocalDate.of(2025, 5, 5))
+                addSpan(holidays, year, "端午节", LocalDate.of(2025, 5, 31), LocalDate.of(2025, 6, 2))
+                addSpan(holidays, year, "国庆中秋", LocalDate.of(2025, 10, 1), LocalDate.of(2025, 10, 8))
+                makeups += makeup(year, LocalDate.of(2025, 1, 26), "春节调休")
+                makeups += makeup(year, LocalDate.of(2025, 2, 8), "春节调休")
+                makeups += makeup(year, LocalDate.of(2025, 4, 27), "劳动节调休")
+                makeups += makeup(year, LocalDate.of(2025, 9, 28), "国庆调休")
+                makeups += makeup(year, LocalDate.of(2025, 10, 11), "国庆调休")
+            }
             2026 -> {
                 addSpan(holidays, year, "元旦", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 3))
                 addSpan(holidays, year, "春节", LocalDate.of(2026, 2, 15), LocalDate.of(2026, 2, 23))
@@ -41,7 +56,7 @@ object OfficialPublicHolidays {
                 makeups += makeup(year, LocalDate.of(2026, 9, 20), "国庆调休")
                 makeups += makeup(year, LocalDate.of(2026, 10, 10), "国庆调休")
             }
-            else -> addSpan(holidays, year, "元旦", LocalDate.of(year, 1, 1), LocalDate.of(year, 1, 1))
+            else -> Unit
         }
         return holidays + makeups
     }

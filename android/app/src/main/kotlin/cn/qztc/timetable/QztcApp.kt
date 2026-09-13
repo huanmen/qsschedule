@@ -116,6 +116,7 @@ import cn.qztc.timetable.feature.timetable.TodayScreen
 import cn.qztc.timetable.feature.timetable.WeekScreen
 import cn.qztc.timetable.feature.timetable.DayScheduleScreen
 import cn.qztc.timetable.feature.timetable.CampusAliasSettingsScreen
+import cn.qztc.timetable.feature.timetable.CampusRouteScreen
 import cn.qztc.timetable.qnu.QnuCredentialStore
 import cn.qztc.timetable.qnu.QnuImportScreen
 import cn.qztc.timetable.qnu.QnuSemesterFactory
@@ -893,6 +894,11 @@ fun QztcApp() {
                             SecondaryPage.CAMPUS_ALIASES -> CampusAliasSettingsScreen(
                                 onBack = { secondaryPage = SecondaryPage.NONE },
                             )
+                            SecondaryPage.CAMPUS_MAP -> CampusRouteScreen(
+                                rawDestination = "",
+                                onBack = { secondaryPage = SecondaryPage.NONE },
+                                onCoverBottomBar = { coverBottomBar = it },
+                            )
 
                             SecondaryPage.NONE -> Unit
                             }
@@ -1011,6 +1017,7 @@ fun QztcApp() {
                                 onCampusAliasClick = {
                                     secondaryPage = SecondaryPage.CAMPUS_ALIASES
                                 },
+                                onCampusMapClick = { secondaryPage = SecondaryPage.CAMPUS_MAP },
                                 onStartDateClick = {
                                     if (activeSemester != null && activePeriodScheme != null) {
                                         secondaryPage = SecondaryPage.SEMESTER_SCHEDULE
@@ -1064,6 +1071,7 @@ private enum class SecondaryPage {
     SNAPSHOTS,
     QNU_IMPORT,
     CAMPUS_ALIASES,
+    CAMPUS_MAP,
     SEMESTER_SCHEDULE,
 }
 
