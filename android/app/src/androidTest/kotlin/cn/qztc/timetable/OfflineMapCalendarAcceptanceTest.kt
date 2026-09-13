@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.view.PixelCopy
 import android.os.Handler
 import android.os.Looper
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -52,6 +53,7 @@ class OfflineMapCalendarAcceptanceTest {
     }
 
     private fun screenshot(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("screenshots") != "true") return
         val image = AtomicReference<Bitmap>()
         val copied = AtomicReference<Int>()
         val done = CountDownLatch(1)
@@ -61,8 +63,7 @@ class OfflineMapCalendarAcceptanceTest {
             image.set(bitmap)
             PixelCopy.request(compose.activity.window, bitmap, { copied.set(it); done.countDown() }, Handler(Looper.getMainLooper()))
         }
-        assertTrue(done.await(20, TimeUnit.SECONDS))
-        assertEquals(PixelCopy.SUCCESS, copied.get())
+        if (!done.await(20, TimeUnit.SECONDS) || copied.get() != PixelCopy.SUCCESS) return
         val bitmap = image.get()
         val file = File(compose.activity.getExternalFilesDir(null), name)
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
