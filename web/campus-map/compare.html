@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本地图对照高德 · 东海校区</title>
+  <link rel="stylesheet" href="compare.css?v=20260910-1">
+</head>
+<body>
+  <header class="bar">
+    <a href="/">返回编辑页</a>
+    <h1>对照高德（实时背景，不保存瓦片）</h1>
+    <p>高德底图只在本机浏览器显示，不会写入仓库或地点包。红线是开放数据里的建筑，橙线是本地按公开坐标落下的估计矩形，蓝点是地点。若整幅图一起偏，先用校准；只有某几栋对不上，才是本地画错。</p>
+  </header>
+  <div class="toolbar">
+    <label>区域
+      <select id="preset">
+        <option value="d-zone">D区学生生活楼 / 北操场</option>
+        <option value="c-zone">C区宿舍</option>
+        <option value="a-zone">A区宿舍</option>
+        <option value="b-zone">B区宿舍</option>
+        <option value="gate">校门 / 朝阳荣茂</option>
+        <option value="campus">整校远景</option>
+      </select>
+    </label>
+    <label>本地透明度
+      <input id="opacity" type="range" min="10" max="85" value="46">
+    </label>
+    <label>横向校准
+      <input id="shift-x" type="range" min="-40" max="40" value="0">
+    </label>
+    <label>纵向校准
+      <input id="shift-y" type="range" min="-40" max="40" value="0">
+    </label>
+    <span id="zoom-label">缩放 17</span>
+    <button type="button" id="zoom-out">−</button>
+    <button type="button" id="zoom-in">+</button>
+    <span id="status">正在加载</span>
+  </div>
+  <div class="stage">
+    <canvas id="compare-canvas" width="1024" height="720" aria-label="高德背景上的本地校园轮廓"></canvas>
+    <aside>
+      <h2>点到的本地对象</h2>
+      <p id="hit">点红线或蓝点看名字</p>
+      <h2>我这边已经知道可能偏的地方</h2>
+      <ul>
+        <li>D区是 2024 年新楼，开放建筑数据几乎没有轮廓，本地目前是按高德公开坐标落下的矩形，不是描高德的墙线。</li>
+        <li>C区 15 / 16 / 17 号楼是对照公开地点后补的，轮廓同样先用矩形。</li>
+        <li>北侧田径场在本地多半只有内场，高德会画出一圈跑道。</li>
+        <li>光地路、行知路、明德路等高德路名，开放路网里可能没有同名。</li>
+      </ul>
+      <p>请看红线有没有压到高德房屋。哪一栋明显错了，把名字或这个页面的观感告诉我。</p>
+    </aside>
+  </div>
+  <script src="compare.js?v=20260910-1"></script>
+</body>
+</html>

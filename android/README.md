@@ -5,7 +5,7 @@
 ## 当前内容
 
 - app/：可运行的 Compose 应用入口，包含今日、周课表、我的、导入、同步、变化、提醒、快照和导出流程；
-- core/domain/：课程、课次、周次和变化等领域基础；
+- core/domain/：课程、课次、周次、校历日期和变化等领域基础；
 - core/data/：Room 数据基础与仓储测试；
 - integration/qnu/：泉师页面导入、解析和脱敏 fixture；
 - integration/qnu-android/：Android 侧课表地址校验、WebView 会话读取、HTTPS 获取和页面状态识别；
@@ -26,4 +26,4 @@
 
 ## 安全边界
 
-不得把真实账号、密码、Cookie、Token、个人课表、签名文件、local.properties 或构建产物提交到仓库。
+不得把真实账号、密码、Cookie、Token、个人课表、签名文件、local.properties 或构建产物提交到仓库。读取系统日历只用于识别节假日和调休名称，不得把完整私人日程写入日志或测试样本。

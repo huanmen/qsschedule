@@ -65,6 +65,24 @@ interface TimetableDao {
 
     @Query("SELECT * FROM period_schemes WHERE semesterId = :semesterId")
     suspend fun periodScheme(semesterId: String): PeriodSchemeEntity?
+
+    @Query("SELECT * FROM activities WHERE semesterId = :semesterId")
+    suspend fun activities(semesterId: String): List<ActivityEntity>
+
+    @Upsert
+    suspend fun upsertActivity(activity: ActivityEntity)
+
+    @Query("DELETE FROM activities WHERE id = :id")
+    suspend fun deleteActivity(id: String)
+
+    @Query("SELECT * FROM academic_days WHERE semesterId = :semesterId ORDER BY date")
+    suspend fun academicDays(semesterId: String): List<AcademicDayEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAcademicDays(days: List<AcademicDayEntity>)
+
+    @Query("DELETE FROM academic_days WHERE semesterId = :semesterId")
+    suspend fun deleteAcademicDays(semesterId: String)
 }
 
 @Dao

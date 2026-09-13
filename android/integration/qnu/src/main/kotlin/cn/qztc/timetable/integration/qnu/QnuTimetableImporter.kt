@@ -31,6 +31,24 @@ object QnuTimetableImporter {
         return map(page, semesterId)
     }
 
+    fun importHtml(html: String, semesterId: String = ""): ImportedTimetable {
+        val page = QnuTimetableParser.parseHtml(html)
+        return map(page, semesterId)
+    }
+
+    fun applyCourseProfiles(imported: ImportedTimetable, profiles: List<QnuCourseProfile>): ImportedTimetable {
+        if (profiles.isEmpty()) return imported
+        val courses = imported.state.courses.map { course ->
+            val profile = QnuTimetableParser.matchCourseProfile(course.name, course.sequence, profiles)
+            course.copy(
+                nature = course.nature ?: profile?.nature,
+                credits = course.credits ?: profile?.credits,
+                code = course.code ?: profile?.courseCode,
+            )
+        }
+        return imported.copy(state = imported.state.copy(courses = courses))
+    }
+
     fun map(page: QnuParsedPage, semesterId: String = ""): ImportedTimetable {
         val diagnostics = page.diagnostics.toMutableList()
         val registry = CourseRegistry(semesterId, page)
@@ -294,7 +312,7 @@ object QnuTimetableImporter {
         if (exception.original != null) exception.copy(original = slot) else exception.copy(replacement = slot)
 
     /** 课程注册表：把网格与明细的课程线索合并成稳定课程记录。 */
-    private class CourseRegistry(private val semesterId: String, page: QnuParsedPage) {
+    private class CourseRegistry(private val semesterId: String, private val page: QnuParsedPage) {
 
         private data class Key(val name: String, val sequence: String?)
 
@@ -306,7 +324,8 @@ object QnuTimetableImporter {
 
         fun courseId(name: String, sequence: String?): String {
             val key = Key(name, sequence)
-            val code = codeByKey[key]
+            val profile = QnuTimetableParser.matchCourseProfile(name, sequence, page.courseProfiles)
+            val code = codeByKey[key] ?: profile?.courseCode
             val semesterPrefix = semesterId.takeIf(String::isNotBlank)?.let { "$it:" }.orEmpty()
             val id = "qnu:$semesterPrefix${code ?: name}#${sequence ?: "-"}"
             courses.getOrPut(id) {
@@ -318,6 +337,8 @@ object QnuTimetableImporter {
                     code = code,
                     name = name,
                     sequence = sequence,
+                    nature = profile?.nature,
+                    credits = profile?.credits,
                 )
             }
             return id

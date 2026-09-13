@@ -12,6 +12,8 @@ data class CampusPoint(
     val name: String,
     val coordinate: CampusCoordinate,
     val aliases: Set<String> = emptySet(),
+    val category: String = "other",
+    val isDormitory: Boolean = false,
 )
 
 /** Reference points used to resolve campus locations and draw the local map. */
@@ -23,13 +25,14 @@ object CampusRouteGraph {
         point("main-entrance", "东海校区主入口", 24.8670560, 118.6626915, "东海校区大门", "校门", "泉州师范学院"),
         point("east-gate", "东门接驳点", 24.8708996, 118.6673956, "东门"),
         point("north-junction", "明德路北口", 24.8719233, 118.6680193, "明德路"),
-        point("chaoyang", "朝阳楼", 24.8721969, 118.6687428, "朝阳", "朝阳楼", "黄朝阳教学楼"),
+        point("chaoyang", "朝阳楼", 24.8684750, 118.6630160, "朝阳", "朝阳楼", "黄朝阳教学楼"),
         point("baolong-lab", "宝龙实验楼", 24.8713997, 118.6678557, "实验楼", "宝龙实验楼", "实验楼A"),
         point("wangai-lab", "王爱约实验楼", 24.8726488, 118.6676949, "王爱约实验楼"),
         point("science", "理工学院", 24.8712473, 118.6685932, "理工学院", "慈山楼", "慈山"),
         point("central-square", "中山广场", 24.8687077, 118.6638441, "中山广场", "求是路", "行知路"),
-        point("wenke", "文科楼", 24.8693083, 118.6629049, "文科楼", "文科楼A栋"),
+        point("wenke", "文科楼", 24.8693002, 118.6628959, "文科楼", "文科楼A栋"),
         point("rongmao", "荣茂楼", 24.8681494, 118.6634778, "荣茂", "荣茂楼", "荣茂综合楼"),
+        point("qianshu", "千墅楼", 24.8679521, 118.6640736, "千墅", "苏千墅", "苏千墅教学楼"),
         point("gym", "风雨操场", 24.8686042, 118.6651225, "风雨操场", "操场", "体育馆"),
         point("education", "教育科学学院", 24.8672652, 118.6636725, "教育科学学院", "教育学院"),
     )

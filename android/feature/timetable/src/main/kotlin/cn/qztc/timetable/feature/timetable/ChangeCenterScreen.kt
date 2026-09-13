@@ -36,6 +36,7 @@ import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 import java.time.Instant
@@ -60,14 +61,11 @@ fun ChangeCenterScreen(
     val history = changeSets.filter { it.status != ChangeSetStatus.PENDING && !it.snapshot.isEmpty }
     var confirmation by remember { mutableStateOf<ChangeConfirmation?>(null) }
     Column(modifier.fillMaxSize().background(colors.appBg)) {
-        Row(Modifier.fillMaxWidth().padding(QztcSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", tint = colors.ink) }
-            Column(Modifier.weight(1f)) {
-                Text("变化中心", style = QztcTypography.pageTitle, color = colors.ink)
-                Text("确认后才会改动本机课表", style = QztcTypography.meta, color = colors.mut)
-            }
-            Icon(Icons.Outlined.History, "处理记录", tint = colors.mut, modifier = Modifier.padding(end = 16.dp))
-        }
+        QztcPageTopBar(
+            title = "变化中心",
+            subtitle = "确认后才会改动本机课表",
+            onBack = onBack,
+        )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(QztcSpacing.lg),

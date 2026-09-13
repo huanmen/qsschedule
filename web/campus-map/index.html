@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="泉州师范学院东海校区本地矢量地图">
   <title>泉师地图 · 东海校区</title>
-  <link rel="stylesheet" href="styles.css?v=20260908-1">
+  <link rel="stylesheet" href="styles.css?v=20260910-1">
 </head>
 <body>
   <div class="app-shell">
@@ -20,6 +20,7 @@
         <button class="icon-button" id="locate-button" title="使用当前位置" aria-label="使用当前位置" data-icon="locate"></button>
         <button class="secondary-button compact-action" id="suggestions-button" data-icon="edit">建议</button>
         <button class="secondary-button compact-action" id="amap-reference-button" data-icon="external">高德参考</button>
+        <a class="secondary-button compact-action" href="/compare.html">对照高德</a>
         <button class="secondary-button compact-action" id="auth-button" data-icon="user">登录</button>
         <button class="primary-button" id="add-button" data-icon="plus">建议地点</button>
       </div>
@@ -44,7 +45,8 @@
           <label class="layer-row"><input type="checkbox" data-layer="path" checked><span class="layer-swatch path"></span><span>步行路径</span></label>
           <label class="layer-row"><input type="checkbox" data-layer="landscape" checked><span class="layer-swatch landscape"></span><span>水域与绿地</span></label>
           <label class="layer-row"><input type="checkbox" data-layer="publishedMarker" checked><span class="layer-swatch published-marker"></span><span>已采纳地点</span></label>
-          <label class="layer-row"><input type="checkbox" data-layer="label" checked><span class="layer-swatch label"></span><span>名称文字</span></label>
+          <label class="layer-row"><input type="checkbox" data-layer="label" checked><span class="layer-swatch label"></span><span>地点名称</span></label>
+          <label class="layer-row"><input type="checkbox" data-layer="basemapLabel"><span class="layer-swatch label"></span><span>底图自带名称</span></label>
         </section>
 
         <section class="suggestions-section pending-panel" aria-labelledby="sidebar-suggestions-title">
@@ -170,6 +172,6 @@
     </section>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=20260908-1"></script>
+  <script type="module" src="app.js?v=20260909-2"></script>
 </body>
 </html>

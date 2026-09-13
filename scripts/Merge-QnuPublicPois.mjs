@@ -200,7 +200,7 @@ for (const poi of response.pois || []) {
 // POI text endpoint only returns the A/B/C area aggregate. The response is kept
 // outside the repository; only verified WGS84 points are written to the catalog.
 for (const poi of Array.isArray(dormResponse) ? dormResponse : (dormResponse.tips || dormResponse.pois || [])) {
-  if (!poi?.name || !poi.location || !/学生公寓[A-D]区\d+号楼$/.test(poi.name)) continue;
+  if (!poi?.name || !poi.location || !/(学生公寓[A-D]区\d+号楼|D区学生生活楼)$/.test(poi.name)) continue;
   const [longitude, latitude] = String(poi.location).split(",").map(Number);
   if (![latitude, longitude].every(Number.isFinite)) continue;
   const coordinate = gcj02ToWgs84(latitude, longitude);
@@ -208,15 +208,19 @@ for (const poi of Array.isArray(dormResponse) ? dormResponse : (dormResponse.tip
     skipped += 1;
     continue;
   }
-  const match = poi.name.match(/学生公寓([A-D])区(\d+)号楼$/);
-  const [, section, number] = match;
-  const publicName = `${section}区${number}号楼`;
-  const id = `qnu-dorm-${section.toLocaleLowerCase()}-${number}`;
+  const match = poi.name.match(/学生公寓([A-D])区(\d+)号楼$/) || poi.name.match(/([A-D])区学生生活楼$/);
+  const section = match[1];
+  const number = match[2];
+  const publicName = number ? `${section}区${number}号楼` : `${section}区学生生活楼`;
+  const id = number ? `qnu-dorm-${section.toLocaleLowerCase()}-${number}` : `qnu-dorm-${section.toLocaleLowerCase()}-life`;
+  const aliases = number
+    ? dormitoryAliases(`学生公寓${section}区${number}号楼`)
+    : [`${section}区学生生活楼`, `${section}区`, "学生生活楼", `${section}区生活楼`];
   const existing = places.find((place) => place.id === id || normalizeName(place.name) === normalizeName(publicName));
   if (existing) {
     Object.assign(existing, {
       name: publicName,
-      aliases: dormitoryAliases(`学生公寓${section}区${number}号楼`),
+      aliases,
       category: "building",
       latitude: coordinate.latitude,
       longitude: coordinate.longitude,
@@ -233,7 +237,7 @@ for (const poi of Array.isArray(dormResponse) ? dormResponse : (dormResponse.tip
   places.push({
     id,
     name: publicName,
-    aliases: dormitoryAliases(`学生公寓${section}区${number}号楼`),
+    aliases,
     category: "building",
     latitude: coordinate.latitude,
     longitude: coordinate.longitude,

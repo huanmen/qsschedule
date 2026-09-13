@@ -46,7 +46,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, canvas:focus-vi
 .primary-button, .secondary-button, .text-button, .quiet-text-button, .map-mode-button { border: 0; border-radius: 8px; min-height: 40px; padding: 0 14px; display: inline-flex; gap: 8px; align-items: center; justify-content: center; font-weight: 400; white-space: nowrap; transition: transform .16s ease, background .16s ease, border-color .16s ease; }
 .compact-action { min-height: 36px; padding-inline: 11px; border: 1px solid var(--line); font-size: 12px; box-shadow: none; }
 .compact-action svg { width: 16px; height: 16px; }
-.top-actions > button { min-height: 36px; font-size: 12px; }
+.top-actions > button, .top-actions > a { min-height: 36px; font-size: 12px; text-decoration: none; }
 .compact-action.active-action, .compact-action.signed-in { color: #ffffff; background: var(--accent); border-color: var(--accent); }
 .primary-button { color: #ffffff; background: var(--accent); }
 .primary-button:hover { color: #ffffff; background: var(--accent-deep); transform: translateY(-1px); }

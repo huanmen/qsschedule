@@ -51,6 +51,7 @@ import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcCorners
+import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 import java.time.Instant
@@ -72,15 +73,7 @@ fun SnapshotGalleryScreen(
 ) {
     val colors = LocalQztcColors.current
     Column(modifier.fillMaxSize().background(colors.solid2)) {
-        Row(
-            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = QztcSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink)
-            }
-            Text("数据与快照", style = QztcTypography.pageTitle, color = colors.ink)
-        }
+        QztcPageTopBar(title = "数据与快照", onBack = onBack)
         if (hasSchedule) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg),

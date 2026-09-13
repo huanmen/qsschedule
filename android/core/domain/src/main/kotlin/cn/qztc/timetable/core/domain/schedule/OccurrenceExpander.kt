@@ -1,7 +1,10 @@
 package cn.qztc.timetable.core.domain.schedule
 
+import cn.qztc.timetable.core.domain.calendar.AcademicCalendar
+import cn.qztc.timetable.core.domain.calendar.AcademicDaySchedule
 import cn.qztc.timetable.core.domain.calendar.SemesterCalendar
 import cn.qztc.timetable.core.domain.model.ClassOccurrence
+import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.domain.model.ExceptionType
 import cn.qztc.timetable.core.domain.model.OccurrenceState
 import cn.qztc.timetable.core.domain.model.ScheduleException
@@ -20,17 +23,18 @@ data class OccurrenceConflict(
  */
 object OccurrenceExpander {
 
-    fun expand(semester: Semester, state: TimetableState): List<ClassOccurrence> {
+    fun expand(semester: Semester, state: TimetableState, week: Int? = null): List<ClassOccurrence> {
         val occurrences = mutableListOf<ClassOccurrence>()
 
         for (meeting in state.meetings) {
-            for (week in meeting.weekRule.weeks) {
-                if (week > semester.totalWeeks) continue
+            for (meetingWeek in meeting.weekRule.weeks) {
+                if (meetingWeek > semester.totalWeeks) continue
+                if (week != null && meetingWeek != week) continue
                 occurrences += ClassOccurrence(
                     courseId = meeting.courseId,
                     meetingId = meeting.id,
-                    date = SemesterCalendar.dateOf(semester, week, meeting.weekday),
-                    week = week,
+                    date = SemesterCalendar.dateOf(semester, meetingWeek, meeting.weekday),
+                    week = meetingWeek,
                     weekday = meeting.weekday,
                     periodStart = meeting.periodStart,
                     periodEnd = meeting.periodEnd,
@@ -45,13 +49,15 @@ object OccurrenceExpander {
         for (exception in state.exceptions) {
             when (exception.type) {
                 ExceptionType.MAKEUP -> exception.replacement?.let { slot ->
-                    occurrences += additionOccurrence(semester, exception, slot, OccurrenceState.MAKEUP, slot.teacher)
+                    if (slot.inWeek(week)) {
+                        occurrences += additionOccurrence(semester, exception, slot, OccurrenceState.MAKEUP, slot.teacher)
+                    }
                 }
                 ExceptionType.MOVE -> exception.replacement?.let { slot ->
-                    val originalTeacher = exception.original?.let { orig ->
-                        occurrences.firstOrNull { matches(it, exception.courseId, orig) }?.teacher
+                    if (slot.inWeek(week)) {
+                        val originalTeacher = teacherForOriginal(occurrences, state.meetings, exception.courseId, exception.original)
+                        occurrences += additionOccurrence(semester, exception, slot, OccurrenceState.MOVED_IN, slot.teacher ?: originalTeacher)
                     }
-                    occurrences += additionOccurrence(semester, exception, slot, OccurrenceState.MOVED_IN, slot.teacher ?: originalTeacher)
                 }
                 else -> Unit
             }
@@ -60,17 +66,21 @@ object OccurrenceExpander {
         for (exception in state.exceptions) {
             when (exception.type) {
                 ExceptionType.MOVE, ExceptionType.CANCEL -> exception.original?.let { slot ->
-                    replaceMatching(occurrences, exception.courseId, slot) { occ ->
-                        occ.copy(state = OccurrenceState.CANCELLED, exceptionId = exception.id)
+                    if (slot.inWeek(week)) {
+                        replaceMatching(occurrences, exception.courseId, slot) { occ ->
+                            occ.copy(state = OccurrenceState.CANCELLED, exceptionId = exception.id)
+                        }
                     }
                 }
                 ExceptionType.SUBSTITUTE -> exception.original?.let { slot ->
-                    replaceMatching(occurrences, exception.courseId, slot) { occ ->
-                        occ.copy(
-                            state = OccurrenceState.SUBSTITUTED,
-                            teacher = exception.substituteTeacher ?: occ.teacher,
-                            exceptionId = exception.id,
-                        )
+                    if (slot.inWeek(week)) {
+                        replaceMatching(occurrences, exception.courseId, slot) { occ ->
+                            occ.copy(
+                                state = OccurrenceState.SUBSTITUTED,
+                                teacher = exception.substituteTeacher ?: occ.teacher,
+                                exceptionId = exception.id,
+                            )
+                        }
                     }
                 }
                 else -> Unit
@@ -78,6 +88,34 @@ object OccurrenceExpander {
         }
 
         return occurrences.sortedWith(compareBy({ it.date }, { it.periodStart }, { it.courseId }))
+    }
+
+    /**
+     * 按课表上的第 [week] 周各列展开。放假列不排课；调休日改用指定周次、星期的课。
+     */
+    fun expandVisibleWeek(
+        semester: Semester,
+        state: TimetableState,
+        week: Int,
+        calendar: AcademicCalendar = AcademicCalendar.EMPTY,
+    ): List<ClassOccurrence> {
+        if (calendar.isEmpty) return expand(semester, state, week)
+        val teaching = expand(semester, state)
+        val bySlot = teaching.groupBy { it.week to it.weekday }
+        val result = mutableListOf<ClassOccurrence>()
+        for (displayWeekday in 1..7) {
+            val date = SemesterCalendar.dateOf(semester, week, displayWeekday)
+            when (val resolved = calendar.resolve(semester, date)) {
+                is AcademicDaySchedule.Holiday -> Unit
+                is AcademicDaySchedule.Teaching -> {
+                    val source = bySlot[resolved.week to resolved.weekday].orEmpty()
+                    result += source.map { occ ->
+                        occ.copy(date = date, week = week, weekday = displayWeekday)
+                    }
+                }
+            }
+        }
+        return result.sortedWith(compareBy({ it.date }, { it.periodStart }, { it.courseId }))
     }
 
     fun findConflicts(occurrences: List<ClassOccurrence>): List<OccurrenceConflict> {
@@ -114,6 +152,25 @@ object OccurrenceExpander {
         state = state,
         exceptionId = exception.id,
     )
+
+    private fun SlotRef.inWeek(week: Int?): Boolean = week == null || this.week == week
+
+    private fun teacherForOriginal(
+        occurrences: List<ClassOccurrence>,
+        meetings: List<CourseMeeting>,
+        courseId: String,
+        original: SlotRef?,
+    ): String? {
+        if (original == null) return null
+        occurrences.firstOrNull { matches(it, courseId, original) }?.teacher?.let { return it }
+        return meetings.firstOrNull { meeting ->
+            meeting.courseId == courseId &&
+                meeting.weekday == original.weekday &&
+                meeting.periodStart <= original.periodEnd &&
+                original.periodStart <= meeting.periodEnd &&
+                original.week in meeting.weekRule
+        }?.teacher
+    }
 
     private fun matches(occ: ClassOccurrence, courseId: String, slot: SlotRef): Boolean =
         occ.courseId == courseId &&

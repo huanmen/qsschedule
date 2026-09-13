@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcCorners
+import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 
@@ -53,15 +54,7 @@ fun QnuAccountSettingsScreen(
     var validationMessage by remember { mutableStateOf<String?>(null) }
 
     Column(modifier.fillMaxSize().background(colors.solid2)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.sm, vertical = QztcSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink)
-            }
-            Text("教务账号", style = QztcTypography.pageTitle, color = colors.ink)
-        }
+        QztcPageTopBar(title = "教务账号", onBack = onBack)
         Column(
             modifier = Modifier
                 .weight(1f)

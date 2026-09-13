@@ -5,21 +5,27 @@ package cn.qztc.timetable.feature.timetable
  * The resolver deliberately keeps the campus data local and does not contain map keys.
  */
 object CampusPlaceResolver {
-    private val roomPattern = Regex("(朝阳|荣茂)(?:楼)?\\s*(\\d{3,4})")
+    private val roomPattern = Regex("(朝阳|荣茂|千墅)(?:楼)?\\s*(\\d{3,4})")
 
     fun normalize(raw: String): String {
         val value = raw.trim().replace(" ", "")
         if (value.isBlank()) return value
         roomPattern.matchEntire(value)?.let { match ->
-            val building = if (match.groupValues[1] == "朝阳") "朝阳楼" else "荣茂楼"
+            val building = when (match.groupValues[1]) {
+                "荣茂" -> "荣茂楼"
+                "千墅" -> "千墅楼"
+                else -> "朝阳楼"
+            }
             val room = match.groupValues[2]
             return "$building${room.first()}楼${room}室"
         }
         return when {
-            value == "朝阳" || value == "朝阳楼" -> "朝阳楼"
-            value == "荣茂" || value == "荣茂楼" -> "荣茂楼"
+            value == "朝阳" || value == "朝阳楼" || value == "黄朝阳教学楼" -> "朝阳楼"
+            value == "荣茂" || value == "荣茂楼" || value == "荣茂综合楼" -> "荣茂楼"
+            value == "千墅" || value == "千墅楼" || value == "苏千墅" || value == "苏千墅教学楼" -> "千墅楼"
             value.startsWith("朝阳楼") -> value
             value.startsWith("荣茂楼") -> value
+            value.startsWith("千墅楼") -> value
             else -> value
         }
     }
@@ -29,6 +35,7 @@ object CampusPlaceResolver {
         return when {
             value.startsWith("朝阳") -> "朝阳楼"
             value.startsWith("荣茂") -> "荣茂楼"
+            value.startsWith("千墅") || value.startsWith("苏千墅") -> "千墅楼"
             else -> value
         }
     }

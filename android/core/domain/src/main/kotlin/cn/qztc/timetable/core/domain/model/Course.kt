@@ -16,4 +16,6 @@ data class Course(
     val sequence: String? = null,
     val color: Int? = null,
     val note: String? = null,
+    val nature: String? = null,
+    val credits: String? = null,
 )

@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "updatedAt": "2026-09-02T18:00:45.652Z",
+  "version": 5,
+  "updatedAt": "2026-09-09T17:37:36.982Z",
   "places": [
     {
       "id": "qnu-main-entrance",
@@ -41,12 +41,13 @@
         "黄朝阳教学楼"
       ],
       "category": "building",
-      "latitude": 24.8721969,
-      "longitude": 118.6687428,
+      "latitude": 24.868475,
+      "longitude": 118.663016,
       "note": "教学楼；例如朝阳404可搜索朝阳楼后再看教室号",
       "status": "published",
       "source": "app-catalog",
-      "coordinateSystem": "WGS84"
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "Amap campus layout converted from GCJ-02"
     },
     {
       "id": "qnu-baolong",
@@ -116,13 +117,13 @@
         "文科楼A栋"
       ],
       "category": "building",
-      "latitude": 24.8694716,
-      "longitude": 118.663581,
+      "latitude": 24.8693002,
+      "longitude": 118.6628959,
       "note": "文科教学区域",
       "status": "published",
       "source": "app-catalog",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center"
+      "coordinateSource": "Amap campus layout converted from GCJ-02"
     },
     {
       "id": "qnu-rongmao",
@@ -138,6 +139,84 @@
       "status": "published",
       "source": "app-catalog",
       "coordinateSystem": "WGS84"
+    },
+    {
+      "id": "qnu-qianshu",
+      "name": "千墅楼",
+      "aliases": [
+        "千墅",
+        "苏千墅",
+        "苏千墅教学楼"
+      ],
+      "category": "building",
+      "latitude": 24.8679521,
+      "longitude": 118.6640736,
+      "note": "教学楼；例如千墅201可搜索千墅楼后再看教室号",
+      "status": "published",
+      "source": "app-catalog",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "Amap campus POI converted from GCJ-02 and checked against Donghai campus layout"
+    },
+    {
+      "id": "qnu-chenghui",
+      "name": "呈辉演播大楼",
+      "aliases": [
+        "呈辉"
+      ],
+      "category": "building",
+      "latitude": 24.8687999,
+      "longitude": 118.6625536,
+      "note": "演播与教学区域",
+      "status": "published",
+      "source": "app-catalog",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "Amap campus POI converted from GCJ-02 and checked against Donghai campus layout"
+    },
+    {
+      "id": "qnu-nanyi",
+      "name": "南益行政大楼",
+      "aliases": [
+        "南益",
+        "行政楼"
+      ],
+      "category": "building",
+      "latitude": 24.8684089,
+      "longitude": 118.6646493,
+      "note": "行政办公区域",
+      "status": "published",
+      "source": "app-catalog",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "Amap campus POI converted from GCJ-02 and checked against Donghai campus layout"
+    },
+    {
+      "id": "qnu-belltower",
+      "name": "陈明玉钟楼",
+      "aliases": [
+        "钟楼"
+      ],
+      "category": "landmark",
+      "latitude": 24.8687128,
+      "longitude": 118.6641973,
+      "note": "校内地标",
+      "status": "published",
+      "source": "app-catalog",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "Amap campus POI converted from GCJ-02 and checked against Donghai campus layout"
+    },
+    {
+      "id": "qnu-sunyatsen",
+      "name": "孙中山纪念堂",
+      "aliases": [
+        "纪念堂"
+      ],
+      "category": "landmark",
+      "latitude": 24.8687345,
+      "longitude": 118.6632851,
+      "note": "校内公共空间",
+      "status": "published",
+      "source": "app-catalog",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "Amap campus POI converted from GCJ-02 and checked against Donghai campus layout"
     },
     {
       "id": "qnu-sports",
@@ -167,6 +246,22 @@
       "status": "published",
       "source": "app-catalog",
       "coordinateSystem": "WGS84"
+    },
+    {
+      "id": "qnu-special-edu",
+      "name": "特殊教育学院",
+      "aliases": [
+        "特教",
+        "特教大楼"
+      ],
+      "category": "building",
+      "latitude": 24.8670991,
+      "longitude": 118.6636046,
+      "note": "学院教学区域",
+      "status": "published",
+      "source": "app-catalog",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "Amap campus POI converted from GCJ-02 and checked against Donghai campus layout"
     },
     {
       "id": "qnu-north-junction",
@@ -529,13 +624,13 @@
         "学生公寓A3"
       ],
       "category": "building",
-      "latitude": 24.8719788,
-      "longitude": 118.6643666,
+      "latitude": 24.8719424,
+      "longitude": 118.6648238,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -548,13 +643,13 @@
         "学生公寓A4"
       ],
       "category": "building",
-      "latitude": 24.8718687,
-      "longitude": 118.6652581,
+      "latitude": 24.8718005,
+      "longitude": 118.6653009,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -605,13 +700,13 @@
         "学生公寓A11"
       ],
       "category": "building",
-      "latitude": 24.8712794,
-      "longitude": 118.6655401,
+      "latitude": 24.871282,
+      "longitude": 118.6656143,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -681,13 +776,13 @@
         "学生公寓B6"
       ],
       "category": "building",
-      "latitude": 24.8725568,
-      "longitude": 118.6649597,
+      "latitude": 24.8725391,
+      "longitude": 118.6649076,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -814,13 +909,13 @@
         "学生公寓A10"
       ],
       "category": "building",
-      "latitude": 24.8713917,
-      "longitude": 118.6651106,
+      "latitude": 24.8713898,
+      "longitude": 118.6651582,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -852,13 +947,13 @@
         "学生公寓A8"
       ],
       "category": "building",
-      "latitude": 24.8715419,
-      "longitude": 118.6641712,
+      "latitude": 24.8715536,
+      "longitude": 118.6642251,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -871,13 +966,13 @@
         "学生公寓A9"
       ],
       "category": "building",
-      "latitude": 24.8715506,
-      "longitude": 118.6646948,
+      "latitude": 24.8715307,
+      "longitude": 118.6646891,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -909,13 +1004,13 @@
         "学生公寓B1"
       ],
       "category": "building",
-      "latitude": 24.8730416,
-      "longitude": 118.6649193,
+      "latitude": 24.8728496,
+      "longitude": 118.6646322,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -947,13 +1042,13 @@
         "学生公寓B7"
       ],
       "category": "building",
-      "latitude": 24.8728299,
-      "longitude": 118.6653095,
+      "latitude": 24.8728303,
+      "longitude": 118.6653427,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -1118,13 +1213,13 @@
         "学生公寓C9"
       ],
       "category": "building",
-      "latitude": 24.8752964,
-      "longitude": 118.6682758,
+      "latitude": 24.875299,
+      "longitude": 118.6684711,
       "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
       "status": "published",
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
-      "coordinateSource": "Overture building footprint center",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
       "isDormitory": true
     },
     {
@@ -1163,6 +1258,166 @@
       "source": "amap-public-inputtips",
       "coordinateSystem": "WGS84",
       "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-c-15",
+      "name": "C区15号楼",
+      "aliases": [
+        "C区15号楼",
+        "C15",
+        "C区15",
+        "学生公寓C15"
+      ],
+      "category": "building",
+      "latitude": 24.8755643,
+      "longitude": 118.6683144,
+      "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-c-16",
+      "name": "C区16号楼",
+      "aliases": [
+        "C区16号楼",
+        "C16",
+        "C区16",
+        "学生公寓C16"
+      ],
+      "category": "building",
+      "latitude": 24.8758535,
+      "longitude": 118.6681827,
+      "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-c-17",
+      "name": "C区17号楼",
+      "aliases": [
+        "C区17号楼",
+        "C17",
+        "C区17",
+        "学生公寓C17"
+      ],
+      "category": "building",
+      "latitude": 24.8761017,
+      "longitude": 118.66803,
+      "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-d-life",
+      "name": "D区学生生活楼",
+      "aliases": [
+        "D区学生生活楼",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D区1号楼",
+        "D区2号楼",
+        "D区3号楼",
+        "D区4号楼",
+        "D区",
+        "学生生活楼",
+        "D区生活楼"
+      ],
+      "category": "building",
+      "latitude": 24.8746148,
+      "longitude": 118.6686448,
+      "note": "学生公寓独立楼栋；坐标由公开地点提示核验，可继续补充宿舍入口和别称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "AMap public InputTips GCJ-02 coordinate converted to WGS84",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-d-1",
+      "name": "D区1号楼",
+      "aliases": [
+        "D区1号楼",
+        "D1",
+        "D区1",
+        "学生公寓D1"
+      ],
+      "category": "building",
+      "latitude": 24.8744158,
+      "longitude": 118.6685458,
+      "note": "D区1—4号楼按公开生活楼位置就近排列；高德目前只收录整栋生活楼名称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "clustered around D-zone public POI; individual building indexes are not published",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-d-2",
+      "name": "D区2号楼",
+      "aliases": [
+        "D区2号楼",
+        "D2",
+        "D区2",
+        "学生公寓D2"
+      ],
+      "category": "building",
+      "latitude": 24.8744158,
+      "longitude": 118.6687834,
+      "note": "D区1—4号楼按公开生活楼位置就近排列；高德目前只收录整栋生活楼名称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "clustered around D-zone public POI; individual building indexes are not published",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-d-3",
+      "name": "D区3号楼",
+      "aliases": [
+        "D区3号楼",
+        "D3",
+        "D区3",
+        "学生公寓D3"
+      ],
+      "category": "building",
+      "latitude": 24.8746872,
+      "longitude": 118.6685458,
+      "note": "D区1—4号楼按公开生活楼位置就近排列；高德目前只收录整栋生活楼名称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "clustered around D-zone public POI; individual building indexes are not published",
+      "isDormitory": true
+    },
+    {
+      "id": "qnu-dorm-d-4",
+      "name": "D区4号楼",
+      "aliases": [
+        "D区4号楼",
+        "D4",
+        "D区4",
+        "学生公寓D4"
+      ],
+      "category": "building",
+      "latitude": 24.8748681,
+      "longitude": 118.6687834,
+      "note": "D区1—4号楼按公开生活楼位置就近排列；高德目前只收录整栋生活楼名称",
+      "status": "published",
+      "source": "amap-public-inputtips",
+      "coordinateSystem": "WGS84",
+      "coordinateSource": "clustered around D-zone public POI; individual building indexes are not published",
       "isDormitory": true
     }
   ],

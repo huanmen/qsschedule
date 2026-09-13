@@ -35,15 +35,19 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,16 +55,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import cn.qztc.timetable.core.domain.imports.ImportedTimetable
+import cn.qztc.timetable.core.domain.imports.PersonalClassMerger
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
+import cn.qztc.timetable.core.ui.theme.QztcTopIconButton
 import cn.qztc.timetable.core.ui.theme.QztcTypography
-import cn.qztc.timetable.integration.qnu.android.HttpsQnuPageFetcher
-import cn.qztc.timetable.integration.qnu.android.QnuAcquisitionCoordinator
-import cn.qztc.timetable.integration.qnu.android.QnuAcquisitionResult
+import cn.qztc.timetable.integration.qnu.QnuTimetableImporter
+import cn.qztc.timetable.integration.qnu.QnuTimetableParser
 import cn.qztc.timetable.integration.qnu.android.QnuEndpointPolicy
 import cn.qztc.timetable.integration.qnu.android.QnuSessionCaptureResult
 import cn.qztc.timetable.integration.qnu.android.QnuSessionSnapshot
@@ -68,6 +78,7 @@ import cn.qztc.timetable.integration.qnu.android.QnuSessionStore
 import cn.qztc.timetable.integration.qnu.android.QnuWebSessionCapture
 import cn.qztc.timetable.snapshot.SnapshotStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,6 +91,7 @@ import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /**
  * 前台教务登录与首次导入页面。WebView 只负责学校网页交互，解析和持久化由原生层完成。
@@ -91,8 +103,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 @Composable
 fun QnuImportScreen(
     savedCredentials: QnuSavedCredentials?,
+    onSaveCredentials: (QnuSavedCredentials) -> Unit = {},
+    onClearCredentials: () -> Unit = {},
     onBack: () -> Unit,
     onImported: (ImportedTimetable) -> Unit,
+    onSnapshotSaved: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -101,12 +116,10 @@ fun QnuImportScreen(
     val scope = rememberCoroutineScope()
     val capture = remember { QnuWebSessionCapture() }
     val sessionStore = remember(context) { QnuSessionStore(context) }
-    val coordinator = remember { QnuAcquisitionCoordinator(HttpsQnuPageFetcher()) }
     val snapshotStore = remember(context) { SnapshotStore(context) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var currentUrl by remember { mutableStateOf(QnuEndpointPolicy.INITIAL_WEBVIEW_URL) }
     var status by remember { mutableStateOf("正在打开泉师教务系统…") }
-    var sessionToAcquire by remember { mutableStateOf<QnuSessionSnapshot?>(null) }
     var capturedSession by remember { mutableStateOf<QnuSessionSnapshot?>(null) }
     var importStarted by remember { mutableStateOf(false) }
     var semesterCatalog by remember { mutableStateOf<QnuSchoolSemesterCatalog?>(null) }
@@ -114,13 +127,32 @@ fun QnuImportScreen(
     var pendingSemester by remember { mutableStateOf<QnuSchoolSemester?>(null) }
     var showSemesterPicker by remember { mutableStateOf(false) }
     var semesterPickerOffered by remember { mutableStateOf(false) }
-    var vpnLaunchAttempted by remember { mutableStateOf(false) }
+    var intranetGate by remember { mutableStateOf(IntranetGate.Checking) }
+    var pageLoading by remember { mutableStateOf(true) }
+    var showAccount by remember { mutableStateOf(false) }
+    var personalBuffer by remember { mutableStateOf<ImportedTimetable?>(null) }
+    var classBuffer by remember { mutableStateOf<ImportedTimetable?>(null) }
+    var mergeReview by remember { mutableStateOf<PersonalClassMerger.Result?>(null) }
+    var accountUser by remember(savedCredentials) { mutableStateOf(savedCredentials?.username.orEmpty()) }
+    var accountPassword by remember(savedCredentials) { mutableStateOf(savedCredentials?.password.orEmpty()) }
 
-    DisposableEffect(lifecycleOwner, vpnLaunchAttempted) {
+    LaunchedEffect(Unit) {
+        intranetGate = if (withContext(Dispatchers.IO) { QnuIntranetProbe.isReachable() }) {
+            IntranetGate.Ready
+        } else {
+            IntranetGate.NeedVpn
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && vpnLaunchAttempted) {
-                vpnLaunchAttempted = false
-                webView?.reload()
+            if (event == Lifecycle.Event.ON_RESUME && intranetGate != IntranetGate.Ready) {
+                scope.launch {
+                    if (withContext(Dispatchers.IO) { QnuIntranetProbe.isReachable() }) {
+                        intranetGate = IntranetGate.Ready
+                        status = "正在打开泉师教务系统…"
+                    }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -139,111 +171,325 @@ fun QnuImportScreen(
         }
     }
 
-    DisposableEffect(sessionToAcquire) {
-        val session = sessionToAcquire ?: return@DisposableEffect onDispose { }
-        importStarted = true
-        status = "已找到课表，正在读取并解析…"
-        val job = scope.launch {
-            val semesterId = selectedSemester?.semesterId
-            if (semesterId == null) {
-                importStarted = false
-                status = "无法确认课表所属学期，请重新选择"
-                showSemesterPicker = semesterCatalog != null
-                sessionToAcquire = null
-                return@launch
+    fun failOneClick(message: String, reopenSemesterPicker: Boolean = false) {
+        importStarted = false
+        status = message
+        if (reopenSemesterPicker) showSemesterPicker = semesterCatalog != null
+    }
+
+    fun rememberSession(url: String) {
+        when (val result = capture.capture(url)) {
+            is QnuSessionCaptureResult.Captured -> {
+                runCatching { sessionStore.save(result.session) }
+                    .onFailure { status = "无法安全保存本次教务会话，请重新登录后再试" }
+                capturedSession = result.session
             }
-            when (val result = coordinator.acquire(session, semesterId)) {
-                is QnuAcquisitionResult.Ready -> {
-                    status = "课表解析完成，正在写入本机…"
-                    onImported(result.timetable)
-                }
-                QnuAcquisitionResult.ReauthenticationRequired -> {
+            QnuSessionCaptureResult.NoActiveSession -> Unit
+            QnuSessionCaptureResult.RejectedUrl -> Unit
+        }
+    }
+
+    fun finishMergedImport(personal: ImportedTimetable?, classTable: ImportedTimetable?) {
+        personalBuffer = personal
+        classBuffer = classTable
+        when {
+            personal != null && classTable != null -> {
+                val review = PersonalClassMerger.merge(personal.state, classTable.state)
+                if (review.needsReview) {
                     importStarted = false
-                    status = "登录会话已失效，请在页面中重新登录后再试"
+                    status = "已读取个人课表和班级课表，请确认班级课表多出的课程或教师"
+                    mergeReview = review
+                } else {
+                    status = "已合并个人课表与班级课表，正在写入本机…"
+                    onImported(personal.copy(state = review.preferred))
                 }
-                is QnuAcquisitionResult.Failed -> {
-                    importStarted = false
-                    status = when {
-                        result.reason == cn.qztc.timetable.integration.qnu.android.QnuAcquisitionFailure.EMPTY_TIMETABLE -> {
-                            showSemesterPicker = semesterCatalog != null
-                            "${selectedSemester?.label.orEmpty()}没有可导入课程，请选择其他学期"
+            }
+            personal != null -> {
+                status = "已读取个人课表（班级课表暂不可用），正在写入本机…"
+                onImported(personal)
+            }
+            classTable != null -> {
+                status = "已读取班级课表（个人课表暂不可用），正在写入本机…"
+                onImported(classTable)
+            }
+            else -> failOneClick("自动读取课表失败，请确认已登录并连上学校内网后再试")
+        }
+    }
+
+    fun startOneClickImport() {
+        val view = webView ?: return
+        val semester = selectedSemester
+        if (semester == null) {
+            status = "请先选择要导入的学期"
+            showSemesterPicker = semesterCatalog != null
+            return
+        }
+        val semesterId = semester.semesterId
+        val selectionUrl = QnuEndpointPolicy.courseSelectionUrl(semester.yearId, semester.termId)
+        if (semesterId == null || selectionUrl == null) {
+            status = "无法确认课表所属学期，请重新选择"
+            showSemesterPicker = semesterCatalog != null
+            return
+        }
+        importStarted = true
+        personalBuffer = null
+        classBuffer = null
+        status = "正在自动读取个人课表和班级课表…"
+        scope.launch {
+            try {
+                if (!QnuEndpointPolicy.isCourseSelectionUrl(currentUrl)) {
+                    view.loadUrl(selectionUrl)
+                    if (!waitUntil { QnuEndpointPolicy.isCourseSelectionUrl(currentUrl) }) {
+                        failOneClick("无法打开学期课表入口，请确认已登录后再试")
+                        return@launch
+                    }
+                    delay(400)
+                }
+                status = "正在读取课程安排表…"
+                val arrangementProfiles = readTimetableHtml(view)
+                    ?.let { QnuTimetableParser.parseHtml(it).courseProfiles }
+                    .orEmpty()
+                status = "正在打开个人课表…"
+                if (!clickSchoolTimetable(view, QnuTimetableKind.PERSONAL)) {
+                    failOneClick("页面上没有找到个人课表入口")
+                    return@launch
+                }
+                waitUntil { QnuEndpointPolicy.isTimetableUrl(currentUrl) }
+                delay(450)
+                rememberSession(currentUrl)
+                status = "正在解析个人课表…"
+                val personal = parseTimetableFromWebView(view, semesterId)
+                    ?.let { QnuTimetableImporter.applyCourseProfiles(it, arrangementProfiles) }
+
+                status = "正在打开班级课表…"
+                view.loadUrl(selectionUrl)
+                if (!waitUntil { QnuEndpointPolicy.isCourseSelectionUrl(currentUrl) }) {
+                    finishMergedImport(personal, null)
+                    return@launch
+                }
+                delay(450)
+                val classOpened = clickSchoolTimetable(view, QnuTimetableKind.CLASS)
+                val classTable = if (classOpened) {
+                    waitUntil { QnuEndpointPolicy.isTimetableUrl(currentUrl) }
+                    delay(450)
+                    rememberSession(currentUrl)
+                    status = "正在解析班级课表…"
+                    parseTimetableFromWebView(view, semesterId)
+                        ?.let { QnuTimetableImporter.applyCourseProfiles(it, arrangementProfiles) }
+                } else {
+                    null
+                }
+                if (personal == null && classTable == null) {
+                    failOneClick(
+                        message = "${semester.label}没有可导入课程，请选择其他学期",
+                        reopenSemesterPicker = true,
+                    )
+                    return@launch
+                }
+                finishMergedImport(personal, classTable)
+            } catch (_: Exception) {
+                failOneClick("自动导入失败，请确认已登录并连上学校内网后再试")
+            }
+        }
+    }
+
+    // 顶栏和系统返回都离开导入页。教务登录会堆很多网页历史，
+    // 如果把返回交给 WebView，用户会一直停在学校页面里出不去。
+    BackHandler(onBack = onBack)
+
+    mergeReview?.let { review ->
+        ClassMergeReviewScreen(
+            result = review,
+            onConfirm = { merged ->
+                val source = personalBuffer ?: classBuffer
+                if (source != null) {
+                    onImported(source.copy(state = merged, diagnostics = source.diagnostics))
+                }
+            },
+            onBack = { mergeReview = null },
+        )
+        return
+    }
+
+    if (intranetGate != IntranetGate.Ready) {
+        Column(modifier.fillMaxSize().background(colors.solid2)) {
+            QztcPageTopBar(
+                title = "教务导入",
+                subtitle = if (intranetGate == IntranetGate.Checking) "正在检查校园网…" else "需要先连接校园 VPN",
+                onBack = onBack,
+            )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (intranetGate == IntranetGate.Checking) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(color = colors.accent)
+                        Text("正在检查是否已连接校园网", style = QztcTypography.body, color = colors.ink)
+                    }
+                } else {
+                    Column(
+                        Modifier.padding(horizontal = QztcSpacing.xl),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(QztcSpacing.lg),
+                    ) {
+                        Text("教务系统在校园网内", style = QztcTypography.pageTitle, color = colors.ink)
+                        Text(
+                            "导入课表前需要先打开校园 VPN（EasyConnect）并完成连接。连上后再回到这里，App 会自动继续打开教务页面。",
+                            style = QztcTypography.body,
+                            color = colors.mut,
+                        )
+                        Button(
+                            onClick = {
+                                if (EasyConnectBridge.isInstalled(context)) {
+                                    EasyConnectBridge.open(context)
+                                    status = "请在 VPN 中完成连接后返回"
+                                } else {
+                                    status = "未安装 EasyConnect，请先安装校园 VPN"
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (EasyConnectBridge.isInstalled(context)) "打开校园 VPN" else "未安装校园 VPN")
                         }
-                        result.fetchFailure != null -> "读取课表失败：${result.fetchFailure}"
-                        else -> "课表页面结构无法识别，请确认已打开个人课表"
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    intranetGate = IntranetGate.Checking
+                                    intranetGate = if (withContext(Dispatchers.IO) { QnuIntranetProbe.isReachable() }) {
+                                        IntranetGate.Ready
+                                    } else {
+                                        IntranetGate.NeedVpn
+                                    }
+                                }
+                            },
+                        ) {
+                            Text("我已连接，重新检测")
+                        }
+                        if (status.isNotBlank() && intranetGate == IntranetGate.NeedVpn) {
+                            Text(status, style = QztcTypography.meta, color = colors.mut)
+                        }
                     }
                 }
             }
-            sessionToAcquire = null
         }
-        onDispose { job.cancel() }
+        return
     }
 
-    // The web page owns its own login history. App back should leave the import flow instead of
-    // replaying an earlier login page, especially when this screen was opened from Sync Center.
-    fun goBackWithinImport() = onBack()
-
-    BackHandler(enabled = !importStarted, onBack = ::goBackWithinImport)
-
     Column(modifier.fillMaxSize().background(colors.solid2)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.sm, vertical = QztcSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = ::goBackWithinImport, enabled = !importStarted) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("教务导入", style = QztcTypography.pageTitle, color = colors.ink)
-                Text(status, style = QztcTypography.meta, color = colors.mut, maxLines = 2)
-            }
-            IconButton(
-                onClick = { showSemesterPicker = true },
-                enabled = !importStarted && semesterCatalog != null,
-            ) {
-                Icon(Icons.Outlined.CalendarMonth, contentDescription = "选择导入学期", tint = colors.ink)
-            }
-            IconButton(
-                onClick = {
-                    val view = webView ?: return@IconButton
-                    if (!QnuEndpointPolicy.isTimetableUrl(currentUrl) || view.width <= 0 || view.height <= 0) {
-                        status = "请先打开个人课表页面再截图"
-                        return@IconButton
+        QztcPageTopBar(
+            title = "教务导入",
+            subtitle = status,
+            onBack = onBack,
+            actions = {
+                QztcTopIconButton(
+                    icon = Icons.Outlined.CalendarMonth,
+                    contentDescription = "选择导入学期",
+                    onClick = { showSemesterPicker = true },
+                    enabled = !importStarted && semesterCatalog != null,
+                )
+                QztcTopIconButton(
+                    icon = Icons.Outlined.CameraAlt,
+                    contentDescription = "保存教务课表截图",
+                    onClick = {
+                    val view = webView ?: return@QztcTopIconButton
+                    if (!QnuEndpointPolicy.isSnapshotCaptureUrl(currentUrl) || view.width <= 0 || view.height <= 0) {
+                        status = "请先打开已登录的教务页面再截图"
+                        return@QztcTopIconButton
                     }
                     scope.launch {
                         runCatching {
-                            val bitmap = captureFullWebPage(view)
+                            val bitmap = runCatching { captureFullWebPage(view) }
+                                .getOrElse { captureVisibleWebPage(view) }
                             withContext(Dispatchers.IO) { snapshotStore.saveWebPage(bitmap) }
                         }.onSuccess {
-                            status = "已保存完整课表截图，可在数据与快照中放大查看"
+                            onSnapshotSaved()
+                            status = "已保存课表截图，可在数据与快照中查看"
                         }.onFailure { error ->
                             status = error.message ?: "截图保存失败"
                         }
                     }
-                },
-                enabled = !importStarted && QnuEndpointPolicy.isTimetableUrl(currentUrl),
-            ) {
-                Icon(Icons.Outlined.CameraAlt, contentDescription = "保存教务课表截图", tint = colors.ink)
-            }
-            IconButton(
-                onClick = { sessionToAcquire = capturedSession },
-                enabled = !importStarted && capturedSession != null,
-            ) {
-                Icon(Icons.Outlined.FileDownload, contentDescription = "导入当前课表", tint = colors.ink)
-            }
-            IconButton(
-                onClick = { webView?.reload() },
-                enabled = !importStarted,
-            ) {
-                Icon(Icons.Outlined.Refresh, contentDescription = "刷新页面", tint = colors.ink)
-            }
-        }
+                    },
+                    enabled = !importStarted && QnuEndpointPolicy.isSnapshotCaptureUrl(currentUrl),
+                )
+                QztcTopIconButton(
+                    icon = Icons.Outlined.FileDownload,
+                    contentDescription = "一键导入课表",
+                    onClick = { startOneClickImport() },
+                    enabled = !importStarted && selectedSemester != null,
+                )
+                QztcTopIconButton(
+                    icon = Icons.Outlined.Refresh,
+                    contentDescription = "刷新页面",
+                    onClick = { webView?.reload() },
+                    enabled = !importStarted,
+                )
+            },
+        )
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Outlined.Lock, contentDescription = null, tint = colors.accent, modifier = Modifier.size(14.dp))
-            Text("仅允许泉师教务域名，登录信息由学校网页处理", style = QztcTypography.meta, color = colors.mut)
+            Text("登录并选择学期后，可一键导入个人课表和班级课表", style = QztcTypography.meta, color = colors.mut)
+        }
+        if (selectedSemester != null && !importStarted) {
+            Button(
+                onClick = { startOneClickImport() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.sm),
+            ) {
+                Text("一键导入 ${selectedSemester?.label.orEmpty()}")
+            }
+        }
+        TextButton(onClick = { showAccount = !showAccount }) {
+            Text(if (showAccount) "收起账号" else if (savedCredentials != null) "已保存教务账号" else "登录自动填充")
+        }
+        if (showAccount) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm),
+            ) {
+                OutlinedTextField(
+                    value = accountUser,
+                    onValueChange = { accountUser = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("教务账号") },
+                )
+                OutlinedTextField(
+                    value = accountPassword,
+                    onValueChange = { accountPassword = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("密码") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+                    Button(
+                        onClick = {
+                            if (accountUser.isNotBlank() && accountPassword.isNotEmpty()) {
+                                onSaveCredentials(QnuSavedCredentials(accountUser.trim(), accountPassword))
+                                status = "教务账号已加密保存，仅用于本页自动填充"
+                            } else {
+                                status = "请输入账号和密码后再保存"
+                            }
+                        },
+                    ) { Text("加密保存") }
+                    if (savedCredentials != null) {
+                        TextButton(
+                            onClick = {
+                                accountUser = ""
+                                accountPassword = ""
+                                onClearCredentials()
+                            },
+                        ) { Text("清除") }
+                    }
+                }
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
@@ -254,6 +500,7 @@ fun QnuImportScreen(
                     }
                     WebView(context).also { view ->
                         webView = view
+                        view.setBackgroundColor(colors.solid2.toArgb())
                         view.settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
@@ -275,7 +522,7 @@ fun QnuImportScreen(
                                 return true
                             }
                             if (!isMainFrame && QnuEndpointPolicy.isTimetableUrl(url)) {
-                                status = "已找到个人课表，正在打开…"
+                                status = "正在打开课表页…"
                                 view.post { view.loadUrl(url) }
                                 return true
                             }
@@ -291,6 +538,8 @@ fun QnuImportScreen(
 
                             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                                 currentUrl = url
+                                pageLoading = true
+                                if (importStarted) return
                                 status = if (QnuEndpointPolicy.isPortalMainUrl(url)) {
                                     "登录成功，正在进入教务系统…"
                                 } else if (QnuEndpointPolicy.isAuthenticationUrl(url)) {
@@ -306,6 +555,7 @@ fun QnuImportScreen(
 
                             override fun onPageFinished(view: WebView, url: String) {
                                 currentUrl = url
+                                pageLoading = false
                                 when {
                                     QnuEndpointPolicy.isPortalMainUrl(url) -> {
                                         status = "登录成功，正在进入教务系统…"
@@ -327,36 +577,34 @@ fun QnuImportScreen(
                                         readSemesterCatalog(view) { catalog ->
                                             semesterCatalog = catalog
                                             val pageSemester = catalog.selectedSemester()
-                                            selectedSemester = pageSemester
                                             val requested = pendingSemester
-                                            if (requested != null && requested.sameSchoolIds(pageSemester)) {
-                                                pendingSemester = null
-                                                selectedSemester = requested
-                                                status = "正在打开 ${requested.label} 个人课表…"
-                                                openPersonalTimetable(view)
-                                            } else if (savedCredentials != null && pageSemester != null) {
-                                                status = "正在打开 ${pageSemester.label} 当前课表…"
-                                                openPersonalTimetable(view)
-                                            } else {
-                                                status = "请选择要导入的学期"
-                                                if (!semesterPickerOffered) {
-                                                    semesterPickerOffered = true
-                                                    showSemesterPicker = true
+                                            when {
+                                                importStarted -> {
+                                                    if (selectedSemester == null) selectedSemester = pageSemester
+                                                }
+                                                requested != null && requested.sameSchoolIds(pageSemester) -> {
+                                                    pendingSemester = null
+                                                    selectedSemester = requested
+                                                    status = "已选 ${requested.label}，可一键导入"
+                                                }
+                                                else -> {
+                                                    selectedSemester = pageSemester
+                                                    status = "请选择要导入的学期，然后一键导入"
+                                                    if (!semesterPickerOffered) {
+                                                        semesterPickerOffered = true
+                                                        showSemesterPicker = true
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                     QnuEndpointPolicy.isTimetableUrl(url) -> {
-                                        if (!importStarted && capturedSession == null) {
-                                            when (val result = capture.capture(url)) {
-                                                is QnuSessionCaptureResult.Captured -> {
-                                                    runCatching { sessionStore.save(result.session) }
-                                                        .onFailure { status = "无法安全保存本次教务会话，请重新登录后再试" }
-                                                    capturedSession = result.session
-                                                    status = "已到达个人课表，可先保存截图，再点右上角导入"
-                                                }
-                                                QnuSessionCaptureResult.NoActiveSession -> status = "未找到登录会话，请重新登录"
-                                                QnuSessionCaptureResult.RejectedUrl -> status = "当前页面地址不受信任"
+                                        rememberSession(url)
+                                        if (!importStarted) {
+                                            status = when (capture.capture(url)) {
+                                                is QnuSessionCaptureResult.Captured -> "已到达课表页，选择学期后可一键导入"
+                                                QnuSessionCaptureResult.NoActiveSession -> "未找到登录会话，请重新登录"
+                                                QnuSessionCaptureResult.RejectedUrl -> "当前页面地址不受信任"
                                             }
                                         }
                                     }
@@ -365,14 +613,9 @@ fun QnuImportScreen(
 
                             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                                 if (request.isForMainFrame) {
-                                    status = if (EasyConnectBridge.isInstalled(context)) {
-                                        "未连接学校内网，已打开 EasyConnect，请点击连接后返回"
-                                    } else {
-                                        "教务页面加载失败，请安装或打开学校 VPN"
-                                    }
-                                    if (!vpnLaunchAttempted && EasyConnectBridge.open(context)) {
-                                        vpnLaunchAttempted = true
-                                    }
+                                    pageLoading = false
+                                    intranetGate = IntranetGate.NeedVpn
+                                    status = "无法打开教务页面，请先连接校园 VPN"
                                 }
                             }
 
@@ -389,12 +632,18 @@ fun QnuImportScreen(
                     if (currentUrl.isBlank()) view.loadUrl(QnuEndpointPolicy.INITIAL_WEBVIEW_URL)
                 },
             )
-            if (importStarted) {
+            if (pageLoading || importStarted) {
                 Box(
-                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = .08f)),
+                    Modifier.fillMaxSize().background(colors.solid2.copy(alpha = if (pageLoading) 0.88f else 0.32f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(status, style = QztcTypography.body, color = colors.ink)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(color = colors.accent)
+                        Text(status, style = QztcTypography.body, color = colors.ink)
+                    }
                 }
             }
         }
@@ -415,13 +664,25 @@ fun QnuImportScreen(
                     selectedSemester = semester
                     importStarted = false
                     capturedSession = null
-                    status = "正在查询 ${semester.label}…"
+                    personalBuffer = null
+                    classBuffer = null
+                    status = "已选 ${semester.label}，可一键导入"
                     webView?.loadUrl(selectionUrl)
                 }
             },
             onDismiss = { showSemesterPicker = false },
         )
     }
+}
+
+private enum class IntranetGate { Checking, NeedVpn, Ready }
+
+private fun captureVisibleWebPage(view: WebView): Bitmap {
+    val width = view.width.coerceAtLeast(1)
+    val height = view.height.coerceAtLeast(1)
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    view.draw(Canvas(bitmap))
+    return bitmap
 }
 
 /** Captures the full school page at a desktop-sized width, rather than only the visible WebView. */
@@ -475,8 +736,13 @@ private suspend fun captureFullWebPage(view: WebView): Bitmap = suspendCancellab
                     return@evaluateJavascript
                 }
                 runCatching {
-                    val jsonText = JSONTokener(encoded).nextValue() as String
-                    val root = JSONObject(jsonText)
+                    check(!encoded.isNullOrBlank() && encoded != "null") { "无法读取页面尺寸" }
+                    val parsed = JSONTokener(encoded).nextValue()
+                    val root = when (parsed) {
+                        is JSONObject -> parsed
+                        is String -> JSONObject(parsed)
+                        else -> error("无法读取页面尺寸")
+                    }
                     val pageHeight = root.optDouble("height", 0.0).roundToInt().coerceAtLeast(originalHeight)
                     val pageWidth = root.optDouble("width", 0.0).roundToInt().coerceAtLeast(captureWidth)
                     check(pageWidth <= MAX_CAPTURE_WIDTH_PX && pageHeight <= MAX_CAPTURE_HEIGHT_PX) { "课表页面尺寸过大，无法生成截图" }
@@ -651,7 +917,7 @@ private fun QnuSemesterPickerSheet(
                 modifier = Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.sm),
             )
             Text(
-                "选择后会打开学校生成的个人课表；没有课程可随时返回重选。",
+                "选定学期后会自动读取个人课表和班级课表。没有课程可随时返回重选。",
                 style = QztcTypography.meta,
                 color = colors.mut,
                 modifier = Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.xs),
@@ -733,13 +999,17 @@ private fun readSemesterCatalog(view: WebView, onResult: (QnuSchoolSemesterCatal
     }
 }
 
-/** Uses the school's generated button URL so student and semester identifiers are never guessed in-app. */
-private fun openPersonalTimetable(view: WebView) {
+private fun clickSchoolTimetableSync(
+    view: WebView,
+    kind: QnuTimetableKind,
+    onResult: (Boolean) -> Unit,
+) {
+    val label = kind.pageButton
     view.evaluateJavascript(
         """
         (() => {
           const button = Array.from(document.querySelectorAll('input, button, a'))
-            .find(element => (element.value || element.textContent || '').replace(/\s+/g, '') === '个人课表');
+            .find(element => (element.value || element.textContent || '').replace(/\s+/g, '') === '$label');
           if (!button) return false;
           window.open = (url) => {
             window.location.href = new URL(url, document.baseURI).href;
@@ -749,6 +1019,76 @@ private fun openPersonalTimetable(view: WebView) {
           return true;
         })();
         """.trimIndent(),
-        null,
-    )
+    ) { encoded -> onResult(encoded == "true") }
 }
+
+private suspend fun clickSchoolTimetable(view: WebView, kind: QnuTimetableKind): Boolean =
+    suspendCancellableCoroutine { continuation ->
+        view.post {
+            clickSchoolTimetableSync(view, kind) { found ->
+                if (continuation.isActive) continuation.resume(found)
+            }
+        }
+    }
+
+private suspend fun waitUntil(timeoutMs: Long = 12_000, predicate: () -> Boolean): Boolean {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < deadline) {
+        if (predicate()) return true
+        delay(200)
+    }
+    return predicate()
+}
+
+private suspend fun parseTimetableFromWebView(view: WebView, semesterId: String): ImportedTimetable? {
+    repeat(8) { attempt ->
+        delay(if (attempt == 0) 400 else 350)
+        val html = readTimetableHtml(view) ?: return@repeat
+        val imported = withContext(Dispatchers.Default) {
+            QnuTimetableImporter.importHtml(html, semesterId)
+        }
+        val missingGrid = imported.diagnostics.any { diagnostic ->
+            diagnostic.code == "NO_TIMETABLE" || diagnostic.code == "EMPTY_INPUT" || diagnostic.code == "DECODE_FAILED"
+        }
+        if (!missingGrid && imported.state.meetings.isNotEmpty()) return imported
+    }
+    return null
+}
+
+private suspend fun readTimetableHtml(view: WebView): String? =
+    suspendCancellableCoroutine { continuation ->
+        view.post {
+            view.evaluateJavascript(READ_TIMETABLE_HTML_SCRIPT) { encoded ->
+                if (!continuation.isActive) return@evaluateJavascript
+                val html = runCatching {
+                    when {
+                        encoded.isNullOrBlank() || encoded == "null" -> null
+                        else -> JSONTokener(encoded).nextValue() as? String
+                    }
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+                continuation.resume(html)
+            }
+        }
+    }
+
+private enum class QnuTimetableKind(val label: String, val pageButton: String) {
+    PERSONAL("个人课表", "个人课表"),
+    CLASS("班级课表", "班级课表"),
+}
+
+private const val READ_TIMETABLE_HTML_SCRIPT = """
+(() => {
+  const docs = [];
+  const collect = (doc) => {
+    if (!doc) return;
+    docs.push(doc);
+    for (const frame of doc.querySelectorAll('iframe, frame')) {
+      try { collect(frame.contentDocument); } catch (e) {}
+    }
+  };
+  collect(document);
+  const preferred = docs.find(doc => doc.querySelector('#timetable, table.infolist_hr')) || docs[0];
+  return preferred?.documentElement?.outerHTML || '';
+})();
+"""
+

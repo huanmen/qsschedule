@@ -26,6 +26,8 @@ data class CourseEntity(
     val sequence: String?,
     val color: Int?,
     val note: String?,
+    val nature: String? = null,
+    val credits: String? = null,
 )
 
 @Entity(tableName = "meetings", indices = [Index("semesterId"), Index("courseId")])
@@ -98,6 +100,42 @@ data class PeriodSchemeEntity(
     val name: String,
     val editable: Boolean,
     val periodsJson: String,
+)
+
+@Entity(tableName = "activities", indices = [Index("semesterId")])
+data class ActivityEntity(
+    @PrimaryKey val id: String,
+    val semesterId: String,
+    val name: String,
+    val note: String,
+    val timeText: String,
+    val kind: String,
+    val color: Int?,
+    val weekday: Int?,
+    val periodStart: Int?,
+    val periodEnd: Int?,
+    val weeksCsv: String,
+    val startDate: String?,
+    val endDate: String?,
+)
+
+@Entity(
+    tableName = "academic_days",
+    indices = [
+        Index("semesterId"),
+        Index(value = ["semesterId", "date"], unique = true),
+    ],
+)
+data class AcademicDayEntity(
+    @PrimaryKey val id: String,
+    val semesterId: String,
+    val date: String,
+    val kind: String,
+    val name: String,
+    val sourceWeek: Int?,
+    val sourceWeekday: Int?,
+    val useCurrentWeek: Boolean,
+    val useCurrentWeekday: Boolean,
 )
 
 @Entity(tableName = "user_settings")

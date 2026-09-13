@@ -161,7 +161,7 @@ class DemoTimetableRepositoryTest {
     }
 
     @Test
-    fun `custom imported colors remain mostly opaque in both themes`() {
+    fun `custom imported colors use the same fill alpha as the preset palette`() {
         val occurrence = DemoOccurrence(
             course = Course(
                 id = "custom-color",
@@ -178,8 +178,9 @@ class DemoTimetableRepositoryTest {
             room = "教室",
             teacher = "教师",
         )
+        val preset = cn.qztc.timetable.core.ui.theme.CoursePalette.first()
 
-        assertEquals(224f / 255f, occurrence.visualColor(dark = false).lightBg.alpha, .001f)
-        assertEquals(194f / 255f, occurrence.visualColor(dark = true).darkBg.alpha, .001f)
+        assertEquals(preset.lightBg.alpha, occurrence.visualColor(dark = false).lightBg.alpha, .001f)
+        assertEquals(preset.darkBg.alpha, occurrence.visualColor(dark = true).darkBg.alpha, .001f)
     }
 }

@@ -1,8 +1,8 @@
 # 校园地图资源
 
-`campus-map.json` 是本地矢量资源，仅用于在 APP 内绘制校园底图。道路、步行路径和校园边界来自 OpenStreetMap；建筑平面轮廓来自 Overture Maps 的开放建筑数据。路线不根据这些道路数据本地计算。
+`campus-map.json` 是本地矢量资源，用于在 APP 内绘制校园底图。道路、步行路径和校园边界来自 OpenStreetMap；建筑平面轮廓来自 Overture Maps 的开放建筑数据。App 沿这些道路与步行路径规划校内步行，不请求在线地图瓦片。
 
-`places.json` 是与网页协作地图同步的校内地点目录，包含建筑、学院、34 个已核验的 A/B/C 区独立宿舍楼、餐厅、场馆、出入口和常用别称。APP 使用该目录解析目的地坐标，再把坐标交给服务器请求高德路线；目录中没有坐标时不会生成本地替代路线。
+`places.json` 是与网页协作地图同步的校内地点目录。改标记请在本机网页 `http://127.0.0.1:19120/` 完成，再说一声后导入；不要在 App 里改建筑位置。
 
 来源范围：`118.660,24.862,118.678,24.878`
 
@@ -30,8 +30,8 @@ node scripts/Merge-OvertureCampusBuildings.mjs `
 
 完成后将该文件同步到 `web/campus-map/data/campus-map.json`。数据包保留 OpenStreetMap 与 Overture Maps Foundation 的署名。
 
-同步地点目录：
+同步地点目录（只导入已发布地点，不要直接 Copy-Item 整份网页数据）：
 
 ```powershell
-Copy-Item web/campus-map/data/places.json android/feature/timetable/src/main/assets/campus/places.json
+node scripts/Import-CampusPlaces.mjs
 ```

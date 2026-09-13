@@ -1,7 +1,13 @@
 package cn.qztc.timetable.feature.settings
 
+import android.Manifest
+import android.app.DatePickerDialog
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,15 +17,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,13 +37,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import cn.qztc.timetable.core.domain.calendar.AcademicDay
+import cn.qztc.timetable.core.domain.calendar.AcademicDayKind
+import cn.qztc.timetable.core.domain.calendar.OfficialPublicHolidays
+import cn.qztc.timetable.core.domain.calendar.SemesterCalendar
+import cn.qztc.timetable.core.domain.calendar.WEEKDAY_SHORT_NAMES
+import cn.qztc.timetable.core.domain.calendar.weekdayLabel
 import cn.qztc.timetable.core.domain.model.PeriodScheme
 import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
-import cn.qztc.timetable.core.ui.theme.QztcCorners
+import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
+import cn.qztc.timetable.core.ui.theme.QztcTopIconButton
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 import java.time.LocalDate
 
@@ -44,13 +60,36 @@ import java.time.LocalDate
 fun SemesterScheduleSettingsScreen(
     semester: Semester,
     periodScheme: PeriodScheme,
-    onSave: (Semester, PeriodScheme) -> Unit,
+    academicDays: List<AcademicDay> = emptyList(),
+    onSave: (Semester, PeriodScheme, List<AcademicDay>) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
+    val context = LocalContext.current
     var startDate by remember(semester) { mutableStateOf(semester.startDate.toString()) }
-    var validationMessage by remember(semester, periodScheme) { mutableStateOf<String?>(null) }
+    var days by remember(academicDays, semester.id) { mutableStateOf(academicDays.sortedBy { it.date }) }
+    var validationMessage by remember { mutableStateOf<String?>(null) }
+    var syncMessage by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<AcademicDay?>(null) }
+    val parsedStart = runCatching { LocalDate.parse(startDate.trim()) }.getOrNull()
+    val workingSemester = parsedStart?.let { semester.copy(startDate = it) } ?: semester
+
+    val permissionLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (granted) {
+            syncMessage = importDeviceHolidays(context, workingSemester, days) { days = it }
+        } else {
+            syncMessage = "需要读取日历权限，才能从系统节假日日历获取放假和调休"
+        }
+    }
+
+    fun requestDeviceHolidays() {
+        if (DeviceAcademicCalendar.hasPermission(context)) {
+            syncMessage = importDeviceHolidays(context, workingSemester, days) { days = it }
+        } else {
+            permissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+        }
+    }
 
     fun save() {
         val parsedDate = runCatching { LocalDate.parse(startDate.trim()) }.getOrNull()
@@ -58,28 +97,41 @@ fun SemesterScheduleSettingsScreen(
             validationMessage = "开学日期格式应为 yyyy-MM-dd"
         } else {
             validationMessage = null
-            onSave(semester.copy(startDate = parsedDate), periodScheme)
+            onSave(semester.copy(startDate = parsedDate), periodScheme, days)
         }
     }
 
+    val draft = editing
+    if (draft != null) {
+        AcademicDayEditor(
+            semester = workingSemester,
+            draft = draft,
+            onChange = { editing = it },
+            onConfirm = { next ->
+                days = (days.filterNot { it.date == next.date || it.id == next.id } + next.copy(
+                    id = AcademicDay.idFor(semester.id, next.date),
+                    semesterId = semester.id,
+                )).sortedBy { it.date }
+                editing = null
+            },
+            onCancel = { editing = null },
+        )
+        return
+    }
+
     Column(modifier.fillMaxSize().background(colors.solid2)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.sm, vertical = QztcSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("开学日期", style = QztcTypography.pageTitle, color = colors.ink)
-                Text(semester.name, style = QztcTypography.meta, color = colors.mut)
-            }
-            IconButton(onClick = {
-                save()
-            }) {
-                Icon(Icons.Outlined.Save, contentDescription = "保存", tint = colors.accentDeep)
-            }
-        }
+        QztcPageTopBar(
+            title = "学期与校历",
+            subtitle = semester.name,
+            onBack = onBack,
+            actions = {
+                QztcTopIconButton(
+                    icon = Icons.Outlined.Save,
+                    contentDescription = "保存",
+                    onClick = { save() },
+                )
+            },
+        )
 
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -93,26 +145,299 @@ fun SemesterScheduleSettingsScreen(
                     label = "第 1 周开始日期",
                     onValueChange = { startDate = it; validationMessage = null },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                    supportingText = "用于计算当前周次，例如 2026-08-17",
+                    supportingText = "用于计算当前周次，例如 2026-08-31",
                     modifier = Modifier.fillMaxWidth().padding(top = QztcSpacing.sm),
                 )
             }
             item {
-                validationMessage?.let {
-                    Text(it, style = QztcTypography.meta, color = colors.danger)
+                Text("放假与调休", style = QztcTypography.section, color = colors.mut)
+                Text(
+                    "放假当天按无课显示节假日名称。调休日可指定要用哪一周、周几的课；当周、当天会标成「本周」「本日」。可从系统节假日日历或国务院已公布安排填入，不会把校历写进系统日历。",
+                    style = QztcTypography.meta,
+                    color = colors.mut,
+                    modifier = Modifier.padding(top = QztcSpacing.sm),
+                )
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+                    OutlinedButton(
+                        onClick = {
+                            editing = AcademicDay(
+                                id = "",
+                                semesterId = semester.id,
+                                date = parsedStart ?: LocalDate.now(),
+                                kind = AcademicDayKind.HOLIDAY,
+                                name = "",
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("添加放假") }
+                    OutlinedButton(
+                        onClick = {
+                            editing = AcademicDay(
+                                id = "",
+                                semesterId = semester.id,
+                                date = parsedStart ?: LocalDate.now(),
+                                kind = AcademicDayKind.MAKEUP,
+                                name = "调休",
+                                useCurrentWeek = true,
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("添加调休") }
                 }
-                Button(
+            }
+            item {
+                OutlinedButton(
                     onClick = {
-                        save()
+                        val official = OfficialPublicHolidays.forSemester(workingSemester)
+                        val existing = days.associateBy { it.date }
+                        days = (days + official.filter { it.date !in existing }).sortedBy { it.date }
+                        syncMessage = "已填入本学期范围内尚未设置的法定节假日与调休日"
                     },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("填入国务院放假调休") }
+            }
+            items(days, key = { it.id.ifBlank { it.date.toString() } }) { day ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.solid)
+                        .clickable { editing = day }
+                        .padding(QztcSpacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${day.date.monthValue}月${day.date.dayOfMonth}日 · ${day.name.ifBlank { if (day.kind == AcademicDayKind.HOLIDAY) "放假" else "调休" }}",
+                            style = QztcTypography.body,
+                            color = colors.ink,
+                        )
+                        Text(daySummary(workingSemester, day), style = QztcTypography.meta, color = colors.mut)
+                    }
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = "删除",
+                        tint = colors.danger,
+                        modifier = Modifier
+                            .clickable { days = days.filterNot { it.id == day.id && it.date == day.date } }
+                            .padding(QztcSpacing.sm),
+                    )
+                }
+            }
+            item {
+                OutlinedButton(onClick = { requestDeviceHolidays() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("从系统日历获取放假调休")
+                }
+            }
+            item {
+                validationMessage?.let { Text(it, style = QztcTypography.meta, color = colors.danger) }
+                syncMessage?.let { Text(it, style = QztcTypography.meta, color = colors.mut) }
+                Button(
+                    onClick = { save() },
                     modifier = Modifier.fillMaxWidth().padding(top = QztcSpacing.sm),
                 ) {
                     Icon(Icons.Outlined.Save, contentDescription = null)
-                    Text("保存开学日期", modifier = Modifier.padding(start = QztcSpacing.sm))
+                    Text("保存学期与校历", modifier = Modifier.padding(start = QztcSpacing.sm))
                 }
             }
         }
     }
+}
+
+private fun importDeviceHolidays(
+    context: android.content.Context,
+    semester: Semester,
+    current: List<AcademicDay>,
+    onDays: (List<AcademicDay>) -> Unit,
+): String {
+    val first = SemesterCalendar.dateOf(semester, 1, 1)
+    val last = SemesterCalendar.dateOf(semester, semester.totalWeeks, 7)
+    return DeviceAcademicCalendar.read(context, semester.id, first, last).fold(
+        onSuccess = { imported ->
+            val existing = current.associateBy { it.date }
+            val added = imported.filter { it.date !in existing }
+            onDays((current + added).sortedBy { it.date })
+            when {
+                imported.isEmpty() -> "系统日历里没有识别到节假日或调休，可改用国务院安排"
+                added.isEmpty() -> "系统日历中的放假调休已在列表里"
+                else -> "已从系统日历填入 ${added.size} 天"
+            }
+        },
+        onFailure = { it.message ?: "读取系统日历失败" },
+    )
+}
+
+private fun daySummary(semester: Semester, day: AcademicDay): String = when (day.kind) {
+    AcademicDayKind.HOLIDAY -> "放假"
+    AcademicDayKind.MAKEUP -> {
+        val weekPart = if (day.useCurrentWeek) {
+            val week = SemesterCalendar.weekOf(semester, day.date)
+            if (week != null) "本周（第${week}周）" else "本周"
+        } else {
+            day.sourceWeek?.let { "第${it}周" } ?: "未选周次"
+        }
+        val dayPart = if (day.useCurrentWeekday) {
+            "本日（${weekdayLabel(SemesterCalendar.weekdayOf(day.date))}）"
+        } else {
+            day.sourceWeekday?.let { weekdayLabel(it) } ?: "未选星期"
+        }
+        "调休 · 上${weekPart}${dayPart}的课"
+    }
+}
+
+@Composable
+private fun AcademicDayEditor(
+    semester: Semester,
+    draft: AcademicDay,
+    onChange: (AcademicDay) -> Unit,
+    onConfirm: (AcademicDay) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    val context = LocalContext.current
+    val currentWeek = SemesterCalendar.weekOf(semester, draft.date)
+    val currentWeekday = SemesterCalendar.weekdayOf(draft.date)
+    val makeupReady = draft.kind == AcademicDayKind.HOLIDAY ||
+        draft.useCurrentWeek || draft.sourceWeek != null
+    val makeupDayReady = draft.kind == AcademicDayKind.HOLIDAY ||
+        draft.useCurrentWeekday || draft.sourceWeekday != null
+    BackHandler(onBack = onCancel)
+
+    Column(Modifier.fillMaxSize().background(colors.solid2)) {
+        QztcPageTopBar(
+            title = if (draft.kind == AcademicDayKind.HOLIDAY) "放假日期" else "调休日期",
+            onBack = onCancel,
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(QztcSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(QztcSpacing.md),
+        ) {
+            item {
+                Text("名称", style = QztcTypography.compact, color = colors.mut)
+                ScheduleTextField(
+                    value = draft.name,
+                    label = if (draft.kind == AcademicDayKind.HOLIDAY) "节假日名称，例如国庆节" else "调休名称，例如国庆调休",
+                    onValueChange = { onChange(draft.copy(name = it)) },
+                    keyboardOptions = KeyboardOptions.Default,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
+            }
+            item {
+                Text("日期", style = QztcTypography.compact, color = colors.mut)
+                OutlinedButton(
+                    onClick = {
+                        DatePickerDialog(
+                            context,
+                            { _, year, month, day ->
+                                onChange(draft.copy(date = LocalDate.of(year, month + 1, day)))
+                            },
+                            draft.date.year,
+                            draft.date.monthValue - 1,
+                            draft.date.dayOfMonth,
+                        ).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("${draft.date.year}年${draft.date.monthValue}月${draft.date.dayOfMonth}日")
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+                    ChoiceChip("放假", draft.kind == AcademicDayKind.HOLIDAY, Modifier.weight(1f)) {
+                        onChange(draft.copy(kind = AcademicDayKind.HOLIDAY, sourceWeek = null, sourceWeekday = null, useCurrentWeek = false, useCurrentWeekday = false))
+                    }
+                    ChoiceChip("调休", draft.kind == AcademicDayKind.MAKEUP, Modifier.weight(1f)) {
+                        onChange(draft.copy(kind = AcademicDayKind.MAKEUP, useCurrentWeek = true, name = draft.name.ifBlank { "调休" }))
+                    }
+                }
+            }
+            if (draft.kind == AcademicDayKind.MAKEUP) {
+                item {
+                    Text("用哪一周的课", style = QztcTypography.compact, color = colors.mut)
+                    val weekOptions = buildList {
+                        add(null to if (currentWeek != null) "本周" else "本周（不在学期内）")
+                        (1..semester.totalWeeks).forEach { add(it to "$it") }
+                    }
+                    weekOptions.chunked(6).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { (weekNo, label) ->
+                                val selected = if (weekNo == null) draft.useCurrentWeek else !draft.useCurrentWeek && draft.sourceWeek == weekNo
+                                ChoiceChip(label, selected, Modifier.weight(1f), enabled = weekNo != null || currentWeek != null) {
+                                    onChange(
+                                        if (weekNo == null) draft.copy(useCurrentWeek = true, sourceWeek = null)
+                                        else draft.copy(useCurrentWeek = false, sourceWeek = weekNo),
+                                    )
+                                }
+                            }
+                            repeat(6 - row.size) { androidx.compose.foundation.layout.Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+                item {
+                    Text("用周几的课", style = QztcTypography.compact, color = colors.mut)
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChoiceChip("本日", draft.useCurrentWeekday, Modifier.weight(1f)) {
+                            onChange(draft.copy(useCurrentWeekday = true, sourceWeekday = null))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WEEKDAY_SHORT_NAMES.forEachIndexed { index, label ->
+                            val weekday = index + 1
+                            ChoiceChip(
+                                label,
+                                !draft.useCurrentWeekday && draft.sourceWeekday == weekday,
+                                Modifier.weight(1f),
+                            ) {
+                                onChange(draft.copy(useCurrentWeekday = false, sourceWeekday = weekday))
+                            }
+                        }
+                    }
+                    if (currentWeek != null) {
+                        Text(
+                            "这一天是第${currentWeek}周${weekdayLabel(currentWeekday)}，可直接点本周或本日。",
+                            style = QztcTypography.meta,
+                            color = colors.mut,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            }
+            item {
+                Button(
+                    onClick = { onConfirm(draft) },
+                    enabled = makeupReady && makeupDayReady,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("加入校历") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceChip(
+    text: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+        Text(
+        text,
+        style = QztcTypography.compact,
+        color = if (selected) colors.onAccent else colors.ink,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) colors.accent else colors.solid)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        maxLines = 1,
+    )
 }
 
 @Composable

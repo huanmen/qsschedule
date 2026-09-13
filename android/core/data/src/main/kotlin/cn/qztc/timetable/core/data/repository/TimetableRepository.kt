@@ -9,11 +9,13 @@ import cn.qztc.timetable.core.domain.diff.TimetableDiff
 import cn.qztc.timetable.core.domain.diff.TimetableDiffApplier
 import cn.qztc.timetable.core.domain.diff.TimetableDiffer
 import cn.qztc.timetable.core.domain.imports.ImportDiagnostic
+import cn.qztc.timetable.core.domain.calendar.AcademicDay
 import cn.qztc.timetable.core.domain.imports.ImportedTimetable
 import cn.qztc.timetable.core.domain.model.Course
 import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.domain.model.PeriodScheme
 import cn.qztc.timetable.core.domain.model.PeriodSchemeFactory
+import cn.qztc.timetable.core.domain.model.ScheduleActivity
 import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.domain.model.SourceType
 import cn.qztc.timetable.core.domain.model.UserSettings
@@ -221,6 +223,46 @@ class TimetableRepository(private val db: TimetableDatabase) {
         db.withTransaction {
             timetableDao.deleteMeetingsByCourse(courseId)
             timetableDao.deleteCourse(courseId)
+        }
+    }
+
+    /** 删除指定上课安排；若某门课已无安排则一并删除该课程。 */
+    suspend fun deleteMeetings(semesterId: String, meetingIds: List<String>) {
+        if (meetingIds.isEmpty()) return
+        val idSet = meetingIds.toSet()
+        db.withTransaction {
+            val current = state(semesterId)
+            val removed = current.meetings.filter { it.id in idSet }
+            if (removed.isEmpty()) return@withTransaction
+            removed.forEach { timetableDao.deleteMeeting(it.id) }
+            val remaining = current.meetings.filter { it.id !in idSet }
+            removed.map { it.courseId }.toSet().forEach { courseId ->
+                if (remaining.none { it.courseId == courseId }) {
+                    timetableDao.deleteCourse(courseId)
+                }
+            }
+        }
+    }
+
+    suspend fun activities(semesterId: String): List<ScheduleActivity> =
+        timetableDao.activities(semesterId).map(EntityMappers::toDomain)
+
+    suspend fun upsertActivity(activity: ScheduleActivity) =
+        timetableDao.upsertActivity(EntityMappers.toEntity(activity))
+
+    suspend fun deleteActivity(id: String) = timetableDao.deleteActivity(id)
+
+    suspend fun academicDays(semesterId: String): List<AcademicDay> =
+        timetableDao.academicDays(semesterId).map(EntityMappers::toDomain)
+
+    suspend fun replaceAcademicDays(semesterId: String, days: List<AcademicDay>) {
+        db.withTransaction {
+            timetableDao.deleteAcademicDays(semesterId)
+            if (days.isNotEmpty()) {
+                timetableDao.insertAcademicDays(
+                    days.map { EntityMappers.toEntity(it.copy(semesterId = semesterId)) },
+                )
+            }
         }
     }
 

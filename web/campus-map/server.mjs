@@ -1,14 +1,35 @@
 import { createServer } from "node:http";
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+function loadDotEnv(filePath) {
+  if (!existsSync(filePath)) return;
+  for (const line of readFileSync(filePath, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const separator = trimmed.indexOf("=");
+    if (separator <= 0) continue;
+    const key = trimmed.slice(0, separator).trim();
+    let value = trimmed.slice(separator + 1).trim();
+    if ((value.startsWith("\"") && value.endsWith("\"")) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (key && process.env[key] == null) process.env[key] = value;
+  }
+}
+
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
+loadDotEnv(path.join(ROOT, ".env"));
 const DATA_PATH = process.env.MAP_DATA_PATH || path.join(ROOT, "data", "places.json");
 const USERS_PATH = process.env.MAP_USERS_PATH || path.join(ROOT, "data", "users.json");
+const BIND = process.env.MAP_BIND || "127.0.0.1";
 const PORT = Number(process.env.PORT || 19120);
 const ADMIN_TOKEN = String(process.env.MAP_ADMIN_TOKEN || "");
+const LOCAL_EDITOR = process.env.MAP_LOCAL_EDITOR === "1"
+  || (process.env.MAP_LOCAL_EDITOR !== "0" && !existsSync(USERS_PATH) && !ADMIN_TOKEN);
 const CATEGORIES = new Set(["building", "service", "entrance", "landmark", "other"]);
 const ROLE_LABELS = Object.freeze({ user: "协作用户", admin: "管理员" });
 const ROLE_PERMISSIONS = Object.freeze({
@@ -111,13 +132,26 @@ function getToken(request) {
   return bearer.startsWith("Bearer ") ? bearer.slice(7) : String(request.headers["x-admin-token"] || "");
 }
 
+const LOCAL_ADMIN = Object.freeze({
+  id: "local-editor",
+  username: "本机编辑",
+  role: "admin",
+  roleLabel: ROLE_LABELS.admin,
+  permissions: [...ROLE_PERMISSIONS.admin],
+});
+
 function currentUser(request) {
   const token = getToken(request);
-  if (!token) return null;
-  if (ADMIN_TOKEN && token === ADMIN_TOKEN) return { id: "legacy-admin", username: "管理员", role: "admin", roleLabel: ROLE_LABELS.admin, permissions: [...ROLE_PERMISSIONS.admin] };
-  const session = sessions.get(token);
-  if (!session || session.expiresAt < Date.now()) { sessions.delete(token); return null; }
-  return session.user;
+  if (token) {
+    if (ADMIN_TOKEN && token === ADMIN_TOKEN) {
+      return { id: "legacy-admin", username: "管理员", role: "admin", roleLabel: ROLE_LABELS.admin, permissions: [...ROLE_PERMISSIONS.admin] };
+    }
+    const session = sessions.get(token);
+    if (!session || session.expiresAt < Date.now()) { sessions.delete(token); }
+    else return session.user;
+  }
+  if (LOCAL_EDITOR) return LOCAL_ADMIN;
+  return null;
 }
 
 function hasPermission(user, permission) { return Boolean(user && ROLE_PERMISSIONS[user.role]?.has(permission)); }
@@ -313,6 +347,41 @@ function inCampus(point) {
     point.longitude >= MAP_BOUNDS.minLongitude && point.longitude <= MAP_BOUNDS.maxLongitude;
 }
 
+function localPlaceSearch(database, keywords) {
+  const needle = String(keywords || "").trim().toLowerCase();
+  if (!needle) return [];
+  return database.places
+    .filter((place) => place.status === "published" || !place.status)
+    .map((place) => {
+      const names = [place.name, ...(Array.isArray(place.aliases) ? place.aliases : [])];
+      const matched = names.some((name) => String(name || "").toLowerCase().includes(needle) || needle.includes(String(name || "").toLowerCase()));
+      if (!matched) return null;
+      const position = coordinates(place);
+      if (!position) return null;
+      return {
+        id: String(place.id || ""),
+        name: text(place.name, 80),
+        address: text(names.find((name) => name && name !== place.name) || "", 160),
+        type: text(place.category, 120) || "campus",
+        latitude: position.latitude,
+        longitude: position.longitude,
+      };
+    })
+    .filter(Boolean);
+}
+
+function mergeSearchResults(local, remote, limit = 12) {
+  const seen = new Set();
+  const merged = [];
+  for (const result of [...local, ...remote]) {
+    const key = String(result?.name || "").trim().toLowerCase();
+    if (!key || seen.has(key) || merged.length >= limit) continue;
+    seen.add(key);
+    merged.push(result);
+  }
+  return merged;
+}
+
 async function amapPlaceSearch(keywords) {
   const key = String(process.env.AMAP_WEB_SERVICE_KEY || "").trim();
   if (!key) throw Object.assign(new Error("高德搜索服务尚未配置"), { statusCode: 503 });
@@ -412,7 +481,10 @@ async function handleApi(request, response, url) {
   if (request.method === "OPTIONS") { response.writeHead(204, { "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS", "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Admin-Token" }); response.end(); return true; }
   const database = await readDatabase();
   const segments = url.pathname.split("/").filter(Boolean);
-  if (url.pathname === "/api/health" && request.method === "GET") { send(response, 200, { ok: true, updatedAt: database.updatedAt }); return true; }
+  if (url.pathname === "/api/health" && request.method === "GET") {
+    send(response, 200, { ok: true, updatedAt: database.updatedAt, localEditor: LOCAL_EDITOR });
+    return true;
+  }
   if (url.pathname === "/api/map/static" && request.method === "GET") {
     const center = coordinates({ latitude: url.searchParams.get("latitude"), longitude: url.searchParams.get("longitude") });
     const zoom = Number(url.searchParams.get("zoom"));
@@ -421,7 +493,7 @@ async function handleApi(request, response, url) {
     if (!center || !Number.isInteger(zoom) || zoom < 12 || zoom > 17) { fail(response, 400, "地图中心或缩放级别无效"); return true; }
     try {
       const image = await amapStaticMap(center, width, height, zoom);
-      sendBinary(response, 200, image.body, image.contentType);
+      sendBinary(response, 200, image.body, image.contentType, { "Cache-Control": "no-store" });
     } catch (error) {
       fail(response, error.statusCode || 502, error.message || "地图服务暂不可用");
     }
@@ -430,8 +502,11 @@ async function handleApi(request, response, url) {
   if (url.pathname === "/api/search" && request.method === "GET") {
     const keywords = text(url.searchParams.get("keywords"), 80);
     if (!keywords) { send(response, 200, { results: [] }); return true; }
-    try { send(response, 200, { results: await amapPlaceSearch(keywords) }); }
-    catch (error) { fail(response, error.statusCode || 502, error.message || "搜索服务暂不可用"); }
+    const local = localPlaceSearch(database, keywords);
+    let remote = [];
+    try { remote = await amapPlaceSearch(keywords); }
+    catch { remote = []; }
+    send(response, 200, { results: mergeSearchResults(local, remote) });
     return true;
   }
   if (url.pathname === "/api/route" && request.method === "POST") {
@@ -474,7 +549,7 @@ async function handleApi(request, response, url) {
   }
   if (url.pathname === "/api/auth/me" && request.method === "GET") {
     const user = currentUser(request); if (!user) { fail(response, 401, "未登录"); return true; }
-    send(response, 200, { user }); return true;
+    send(response, 200, { user, localEditor: LOCAL_EDITOR }); return true;
   }
   if (url.pathname === "/api/auth/logout" && request.method === "POST") { sessions.delete(getToken(request)); send(response, 200, { ok: true }); return true; }
   if (url.pathname === "/api/places" && request.method === "GET") { send(response, 200, publicDatabase(database)); return true; }
@@ -485,7 +560,20 @@ async function handleApi(request, response, url) {
     let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
     const name = text(body.name, 80); const position = coordinates(body); const values = aliases(body.aliases); const category = "other";
     if (!name || !position) { fail(response, 400, "请提供地点名称和地图范围内的坐标"); return true; }
-    const place = { id: `community-${randomUUID()}`, name, aliases: values, category, ...position, note: "", status: "pending", source: "community", coordinateSystem: "WGS84", submittedBy: user.username, batchNumber: nextBatchNumber(database), createdAt: now() };
+    const place = {
+      id: `community-${randomUUID()}`,
+      name,
+      aliases: values,
+      category,
+      ...position,
+      note: "",
+      status: hasPermission(user, "manage") ? "published" : "pending",
+      source: hasPermission(user, "manage") ? "local-editor" : "community",
+      coordinateSystem: "WGS84",
+      submittedBy: user.username,
+      batchNumber: nextBatchNumber(database),
+      createdAt: now(),
+    };
     database.places.push(place); await writeDatabase(database); send(response, 201, { place }); return true;
   }
   if (segments[0] !== "api") return false;
@@ -554,6 +642,13 @@ async function handleApi(request, response, url) {
     const place = database.places.find((item) => item.id === segments[2]); if (!place) { fail(response, 404, "地点不存在"); return true; }
     let body; try { body = await readBody(request); } catch (error) { fail(response, 400, error.message || "请求格式错误"); return true; }
     const values = aliases(body.aliases); if (!values.length) { fail(response, 400, "请至少填写一个别称"); return true; }
+    if (hasPermission(user, "manage")) {
+      place.aliases = [...new Set([...(place.aliases || []), ...values])].slice(0, 20);
+      place.updatedAt = now();
+      await writeDatabase(database);
+      send(response, 200, { place });
+      return true;
+    }
     const suggestion = { id: `alias-${randomUUID()}`, placeId: place.id, placeSnapshot: snapshotPlace(place), aliases: values, note: "", status: "pending", submittedBy: user.username, batchNumber: nextBatchNumber(database), createdAt: now() };
     database.aliasSuggestions.push(suggestion); await writeDatabase(database); send(response, 201, { suggestion }); return true;
   }
@@ -593,4 +688,4 @@ createServer(async (request, response) => {
   const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
   try { if (url.pathname.startsWith("/api/")) await handleApi(request, response, url); else await serveStatic(request, response, url); }
   catch (error) { console.error(error); if (!response.headersSent) fail(response, 500, "服务器内部错误"); }
-}).listen(PORT, "127.0.0.1", () => console.log(`QNU campus map listening on http://127.0.0.1:${PORT}`));
+}).listen(PORT, BIND, () => console.log(`QNU campus map listening on http://${BIND}:${PORT}${LOCAL_EDITOR ? " (local editor)" : ""}`));

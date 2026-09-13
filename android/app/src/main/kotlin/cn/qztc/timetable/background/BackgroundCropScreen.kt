@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 import kotlinx.coroutines.Dispatchers
@@ -79,15 +80,7 @@ fun BackgroundCropScreen(
         modifier.fillMaxSize().background(colors.solid2),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(QztcSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onCancel) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink)
-            }
-            Text("裁剪背景", style = QztcTypography.pageTitle, color = colors.ink)
-        }
+        QztcPageTopBar(title = "裁剪背景", onBack = onCancel)
         Text("拖动图片选择保留区域", style = QztcTypography.body, color = colors.mut)
         Box(
             Modifier

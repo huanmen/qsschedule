@@ -32,7 +32,6 @@ object QnuTimetableParser {
     private val periodRange = Regex("""^(\d{1,2})(?:-(\d{1,2}))?$""")
 
     fun parse(bytes: ByteArray): QnuParsedPage {
-        val diagnostics = mutableListOf<ImportDiagnostic>()
         if (bytes.isEmpty()) {
             return QnuParsedPage(diagnostics = listOf(ImportDiagnostic.error("EMPTY_INPUT", "页面内容为空")))
         }
@@ -45,12 +44,63 @@ object QnuTimetableParser {
                 diagnostics = listOf(ImportDiagnostic.error("DECODE_FAILED", "页面解码失败: ${e.message}")),
             )
         }
-        val charset = document.charset().name()
+        return parseDocument(document)
+    }
+
+    /**
+     * WebView 已经把页面解码成 Unicode。不要再按 GBK meta 把 UTF-8 字符串当字节重解。
+     */
+    fun parseHtml(html: String): QnuParsedPage {
+        if (html.isBlank()) {
+            return QnuParsedPage(diagnostics = listOf(ImportDiagnostic.error("EMPTY_INPUT", "页面内容为空")))
+        }
+        val document: Document = try {
+            Jsoup.parse(html)
+        } catch (e: Exception) {
+            return QnuParsedPage(
+                diagnostics = listOf(ImportDiagnostic.error("DECODE_FAILED", "页面解码失败: ${e.message}")),
+            )
+        }
+        return parseDocument(document)
+    }
+
+    fun matchCourseProfile(
+        name: String,
+        sequence: String?,
+        profiles: List<QnuCourseProfile>,
+    ): QnuCourseProfile? {
+        if (profiles.isEmpty()) return null
+        val compact = compactCourseName(name)
+        val matchingName = profiles.filter { compactCourseName(it.courseName) == compact }
+        if (matchingName.isEmpty()) {
+            return profiles.firstOrNull { profile ->
+                val profileName = compactCourseName(profile.courseName)
+                compact.startsWith(profileName) || profileName.startsWith(compact)
+            }
+        }
+        return matchingName.firstOrNull { profile ->
+            sequence.isNullOrBlank() || profile.sequence.isNullOrBlank() || profile.sequence == sequence
+        } ?: matchingName.first()
+    }
+
+    internal fun compactCourseName(name: String): String =
+        name.replace("\\s".toRegex(), "")
+            .replace("　", "")
+            .replace(Regex("[（(][^）)]*[）)]"), "")
+
+    private fun parseDocument(document: Document): QnuParsedPage {
+        val diagnostics = mutableListOf<ImportDiagnostic>()
+        val charset = document.charset()?.name()
 
         val grid = findTimetableGrid(document)
+        val courseProfiles = parseCourseProfiles(document, grid)
         if (grid == null) {
             diagnostics += ImportDiagnostic.error("NO_TIMETABLE", "页面缺少可识别的课表主网格")
-            return QnuParsedPage(charset = charset, diagnostics = diagnostics)
+            return QnuParsedPage(
+                charset = charset,
+                courseProfiles = courseProfiles,
+                diagnostics = diagnostics,
+            )
         }
 
         val (yearText, termText) = parseTitle(document, diagnostics)
@@ -75,6 +125,7 @@ object QnuTimetableParser {
             periods = periods,
             gridEntries = gridEntries,
             changeDetails = changeDetails,
+            courseProfiles = courseProfiles,
             diagnostics = diagnostics,
         )
     }
@@ -268,6 +319,46 @@ object QnuTimetableParser {
         }
         return details
     }
+
+    private fun parseCourseProfiles(document: Document, timetableGrid: Element?): List<QnuCourseProfile> {
+        val profiles = mutableListOf<QnuCourseProfile>()
+        for (table in document.select("table")) {
+            if (timetableGrid != null && table === timetableGrid) continue
+            if (timetableGrid == null && isTimetableLike(table)) continue
+            val headerRow = table.select("tr").firstOrNull { row ->
+                val headers = rowCells(row)
+                headers.size >= 3 && headers.any { it.contains("课程名") } &&
+                    headers.any { it.contains("学分") || it.contains("课程性质") || it.contains("课程属性") || it == "性质" }
+            } ?: continue
+            val headers = rowCells(headerRow)
+            val nameIdx = headers.indexOfFirst { it.contains("课程名") }
+            val natureIdx = headers.indexOfFirst { it.contains("课程性质") || it.contains("课程属性") || it == "性质" }
+            val creditIdx = headers.indexOfFirst { it.contains("学分") }
+            if (nameIdx < 0 || (natureIdx < 0 && creditIdx < 0)) continue
+            val codeIdx = headers.indexOfFirst { it.contains("课程号") || it.contains("课程代码") }
+            val seqIdx = headers.indexOfFirst { it.contains("课序") }
+            for (row in table.select("tr")) {
+                if (row === headerRow) continue
+                val cells = rowCells(row)
+                if (cells.size <= nameIdx) continue
+                val name = cells.getOrNull(nameIdx)?.takeIf { it.isNotBlank() } ?: continue
+                if (name.contains("课程名")) continue
+                profiles += QnuCourseProfile(
+                    courseName = name,
+                    sequence = seqIdx.takeIf { it >= 0 }?.let { cells.getOrNull(it)?.takeIf(String::isNotBlank) },
+                    courseCode = codeIdx.takeIf { it >= 0 }?.let { cells.getOrNull(it)?.takeIf(String::isNotBlank) },
+                    nature = natureIdx.takeIf { it >= 0 }?.let { cells.getOrNull(it)?.takeIf(String::isNotBlank) },
+                    credits = creditIdx.takeIf { it >= 0 }?.let { cells.getOrNull(it)?.takeIf(String::isNotBlank) },
+                )
+            }
+        }
+        return profiles
+    }
+
+    private fun rowCells(row: Element): List<String> =
+        row.children()
+            .filter { it.tagName().equals("th", ignoreCase = true) || it.tagName().equals("td", ignoreCase = true) }
+            .map { cleanText(it.text()).orEmpty() }
 
     private fun isWeekdayHeader(row: Element): Boolean {
         val text = row.text()

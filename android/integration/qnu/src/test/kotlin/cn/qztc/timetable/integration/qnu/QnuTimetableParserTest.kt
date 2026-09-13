@@ -197,4 +197,56 @@ class QnuTimetableParserTest {
             },
         )
     }
+
+    @Test
+    fun `unicode html from webview parses without treating gbk meta as bytes`() {
+        val html = String(fixture("qnu-timetable-standard.gbk.html"), charset("GBK"))
+        val page = QnuTimetableParser.parseHtml(html)
+        val again = QnuTimetableImporter.importHtml(html, "s1")
+
+        assertTrue(page.gridEntries.any { it.courseName == "示例课程01" })
+        assertEquals(standard.gridEntries.size, page.gridEntries.size)
+        assertTrue(again.state.meetings.isNotEmpty())
+        assertEquals("示例课程01", again.state.courses.first().name)
+    }
+
+    @Test
+    fun `course arrangement table supplies nature and credits`() {
+        val html = """
+            <html><body>
+            <table id="timetable">
+              <tr><th>节次</th><th>星期一</th></tr>
+              <tr><td>第1节<br>08:20-09:05</td><td></td></tr>
+            </table>
+            <table>
+              <tr><th>课程名</th><th>课程性质</th><th>学分</th></tr>
+              <tr><td>高等数学</td><td>专业必修</td><td>3.0</td></tr>
+            </table>
+            </body></html>
+        """.trimIndent()
+        val page = QnuTimetableParser.parseHtml(html)
+        val profile = page.courseProfiles.single()
+        assertEquals("高等数学", profile.courseName)
+        assertEquals("专业必修", profile.nature)
+        assertEquals("3.0", profile.credits)
+    }
+
+    @Test
+    fun `course arrangement table with td headers and 课程属性 is parsed without a grid`() {
+        val html = """
+            <html><body>
+            <table>
+              <tr><td>课程号</td><td>课序号</td><td>课程名</td><td>课程属性</td><td>学分</td></tr>
+              <tr><td>1001</td><td>01</td><td>高等数学</td><td>专业必修</td><td>3.0</td></tr>
+            </table>
+            </body></html>
+        """.trimIndent()
+        val page = QnuTimetableParser.parseHtml(html)
+        val profile = page.courseProfiles.single()
+        assertEquals("高等数学", profile.courseName)
+        assertEquals("专业必修", profile.nature)
+        assertEquals("3.0", profile.credits)
+        val matched = QnuTimetableParser.matchCourseProfile("高等数学（一班）", "01", page.courseProfiles)
+        assertEquals("专业必修", matched?.nature)
+    }
 }

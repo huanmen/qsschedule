@@ -35,7 +35,7 @@ data class AppPreferences(
     val themeMode: QztcThemeMode = QztcThemeMode.SYSTEM,
     val syncEnabled: Boolean = false,
     val syncIntervalHours: Int = 2,
-    val remindersEnabled: Boolean = true,
+    val remindersEnabled: Boolean = false,
     val reminderMinutes: Int = 15,
     /** Per-course override in minutes; zero means this course does not notify. */
     val courseReminderOverrides: Map<String, Int> = emptyMap(),
@@ -108,7 +108,7 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
                 themeMode = values[Keys.themeMode].toThemeMode(),
                 syncEnabled = values[Keys.syncEnabled] ?: false,
                 syncIntervalHours = (values[Keys.syncIntervalHours] ?: 2).coerceIn(1, 24),
-                remindersEnabled = values[Keys.remindersEnabled] ?: true,
+                remindersEnabled = values[Keys.remindersEnabled] ?: false,
                 reminderMinutes = (values[Keys.reminderMinutes] ?: 15).coerceIn(0, 60),
                 courseReminderOverrides = values[Keys.courseReminderOverrides].toCourseReminderOverrides(),
                 backgroundSource = values[Keys.backgroundSource].toBackgroundSource(),
@@ -213,9 +213,19 @@ class AppPreferencesStore(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun resetGlassParameters() {
+        resetFunctionalGlassParameters()
+        resetContentGlassParameters()
+    }
+
+    suspend fun resetFunctionalGlassParameters() {
         dataStore.edit {
             it[Keys.functionalAlpha] = .45f
             it[Keys.functionalBlur] = 13f
+        }
+    }
+
+    suspend fun resetContentGlassParameters() {
+        dataStore.edit {
             it[Keys.contentAlpha] = .50f
             it[Keys.contentBlur] = 14f
         }

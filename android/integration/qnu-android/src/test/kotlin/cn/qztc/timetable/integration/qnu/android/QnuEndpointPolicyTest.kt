@@ -21,6 +21,12 @@ class QnuEndpointPolicyTest {
             ),
         )
         assertFalse(QnuEndpointPolicy.isTimetableUrl("https://jw.qztc.edu.cn/academic/index_frame.jsp"))
+        assertTrue(
+            QnuEndpointPolicy.isSnapshotCaptureUrl(
+                "https://jw.qztc.edu.cn/academic/student/currcourse/currcourse.jsdo",
+            ),
+        )
+        assertFalse(QnuEndpointPolicy.isSnapshotCaptureUrl("https://id.qztc.edu.cn/portal/login.html"))
     }
 
     @Test

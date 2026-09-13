@@ -52,4 +52,18 @@ class SemesterCalendarTest {
         assertEquals(1, SemesterCalendar.weekdayOf(LocalDate.of(2024, 9, 2)))
         assertEquals(7, SemesterCalendar.weekdayOf(LocalDate.of(2024, 9, 8)))
     }
+
+    @Test
+    fun `reminder semester stays on the current term even if another is viewed`() {
+        val autumn = semester
+        val spring = semester.copy(
+            id = "s0",
+            name = "2024 春",
+            term = Term.SPRING,
+            startDate = LocalDate.of(2024, 2, 26),
+        )
+        val today = LocalDate.of(2024, 10, 8)
+        assertEquals(autumn.id, Semester.forReminders(listOf(spring, autumn), today)?.id)
+        assertEquals(spring.id, Semester.forReminders(listOf(spring, autumn), LocalDate.of(2024, 4, 1))?.id)
+    }
 }

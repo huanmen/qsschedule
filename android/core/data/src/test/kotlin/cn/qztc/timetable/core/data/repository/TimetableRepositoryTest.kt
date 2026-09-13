@@ -322,4 +322,66 @@ class TimetableRepositoryTest {
             reopened.close()
         }
     }
+
+    @Test
+    fun `manual activities survive qnu reimport`() = runBlocking {
+        repository.importCandidate(semester, candidate(firstImport))
+        val activity = cn.qztc.timetable.core.domain.model.ScheduleActivity(
+            id = "activity-sports",
+            semesterId = "s1",
+            name = "运动会",
+            note = "全校停课",
+            timeText = "9月10日–9月12日",
+            kind = cn.qztc.timetable.core.domain.model.ActivityKind.DAY,
+            startDate = LocalDate.of(2024, 9, 10),
+            endDate = LocalDate.of(2024, 9, 12),
+        )
+        repository.upsertActivity(activity)
+
+        repository.importCandidate(semester, candidate(firstImport.copy(courses = firstImport.courses + course("c9"))))
+
+        val kept = repository.activities("s1").single()
+        assertEquals("运动会", kept.name)
+        assertEquals(LocalDate.of(2024, 9, 10), kept.startDate)
+        repository.deleteActivity(kept.id)
+        assertTrue(repository.activities("s1").isEmpty())
+    }
+
+    @Test
+    fun `deleteMeetings removes those rows and orphan courses`() = runBlocking {
+        repository.importCandidate(semester, candidate(firstImport))
+        val before = repository.state("s1")
+        val keep = before.meetings.single { it.courseId == "qnu:c2" }
+        val drop = before.meetings.single { it.courseId == "qnu:c1" }
+
+        repository.deleteMeetings("s1", listOf(drop.id))
+
+        val after = repository.state("s1")
+        assertEquals(listOf(keep.id), after.meetings.map { it.id })
+        assertTrue(after.courses.none { it.id == "qnu:c1" })
+        assertTrue(after.courses.any { it.id == "qnu:c2" })
+    }
+
+    @Test
+    fun `academic days persist and replace`() = runBlocking {
+        val holiday = cn.qztc.timetable.core.domain.calendar.AcademicDay(
+            id = "academic:s1:2024-10-01",
+            semesterId = "s1",
+            date = LocalDate.of(2024, 10, 1),
+            kind = cn.qztc.timetable.core.domain.calendar.AcademicDayKind.HOLIDAY,
+            name = "国庆节",
+        )
+        val makeup = holiday.copy(
+            id = "academic:s1:2024-10-12",
+            date = LocalDate.of(2024, 10, 12),
+            kind = cn.qztc.timetable.core.domain.calendar.AcademicDayKind.MAKEUP,
+            name = "国庆调休",
+            sourceWeekday = 1,
+            useCurrentWeek = true,
+        )
+        repository.replaceAcademicDays("s1", listOf(holiday, makeup))
+        assertEquals(listOf("国庆节", "国庆调休"), repository.academicDays("s1").map { it.name })
+        repository.replaceAcademicDays("s1", listOf(holiday))
+        assertEquals(listOf("国庆节"), repository.academicDays("s1").map { it.name })
+    }
 }

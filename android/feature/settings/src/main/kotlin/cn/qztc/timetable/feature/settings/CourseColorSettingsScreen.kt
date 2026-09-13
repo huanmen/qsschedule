@@ -54,6 +54,7 @@ import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
 import cn.qztc.timetable.core.ui.theme.CoursePalette
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 
@@ -64,27 +65,13 @@ fun CourseColorSettingsScreen(
     onBack: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
-    var pickerOpen by remember { mutableStateOf(false) }
-    var pickerInitialColor by remember { mutableStateOf(currentSwatchArgb(presetColors.firstOrNull() ?: 0)) }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(colors.solid2),
         contentPadding = PaddingValues(bottom = QztcSpacing.xxl),
         verticalArrangement = Arrangement.spacedBy(QztcSpacing.lg),
     ) {
         item {
-            GlassSurface(
-                role = GlassRole.FUNCTIONAL,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth(),
-                pressGlint = true,
-            ) {
-                Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = colors.ink)
-                    }
-                    Text("课程颜色", style = QztcTypography.pageTitle, color = colors.ink)
-                }
-            }
+            QztcPageTopBar(title = "课程颜色", onBack = onBack)
         }
         item {
             Column(
@@ -100,42 +87,52 @@ fun CourseColorSettingsScreen(
             }
         }
         item {
-            Column(
-                modifier = Modifier.padding(horizontal = QztcSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                presetColors.chunked(3).forEach { rowColors ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rowColors.forEach { value ->
-                            PresetColorTile(
-                                value = value,
-                                modifier = Modifier.weight(1f),
-                                onDelete = {
-                                    onColorsChange(presetColors.filterNot { it == value })
-                                },
-                            )
-                        }
-                        repeat(3 - rowColors.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-                if (presetColors.isEmpty()) {
-                    Text("还没有预选颜色，添加一个开始使用。", style = QztcTypography.meta, color = colors.mut)
-                }
-                OutlinedButton(
-                    onClick = {
-                        pickerInitialColor = currentSwatchArgb(presetColors.firstOrNull() ?: 0)
-                        pickerOpen = true
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text("添加预选颜色")
-                }
-            }
+            CourseColorEditor(
+                presetColors = presetColors,
+                onColorsChange = onColorsChange,
+            )
         }
     }
+}
 
+@Composable
+fun CourseColorEditor(
+    presetColors: List<Int>,
+    onColorsChange: (List<Int>) -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    var pickerOpen by remember { mutableStateOf(false) }
+    var pickerInitialColor by remember { mutableStateOf(currentSwatchArgb(presetColors.firstOrNull() ?: 0)) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        presetColors.chunked(3).forEach { rowColors ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowColors.forEach { value ->
+                    PresetColorTile(
+                        value = value,
+                        modifier = Modifier.weight(1f),
+                        onDelete = {
+                            onColorsChange(presetColors.filterNot { it == value })
+                        },
+                    )
+                }
+                repeat(3 - rowColors.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (presetColors.isEmpty()) {
+            Text("还没有预选颜色，添加一个开始使用。", style = QztcTypography.meta, color = colors.mut)
+        }
+        OutlinedButton(
+            onClick = {
+                pickerInitialColor = currentSwatchArgb(presetColors.firstOrNull() ?: 0)
+                pickerOpen = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(Icons.Outlined.Add, contentDescription = null)
+            Spacer(Modifier.size(8.dp))
+            Text("添加预选颜色")
+        }
+    }
     if (pickerOpen) {
         CourseColorPickerDialog(
             initialColor = pickerInitialColor,

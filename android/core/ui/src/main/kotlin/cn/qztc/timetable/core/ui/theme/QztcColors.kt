@@ -110,6 +110,12 @@ data class CourseColor(
     val darkTx: Color,
 ) {
     fun bg(dark: Boolean): Color = if (dark) darkBg else lightBg
+    fun glassBg(dark: Boolean, contentAlpha: Float): Color {
+        val color = bg(dark)
+        val alpha = contentAlpha.coerceIn(0.20f, 0.95f)
+        return if (dark) color.copy(alpha = (color.alpha * (alpha / 0.50f)).coerceIn(0.14f, 0.78f))
+        else color.copy(alpha = alpha)
+    }
     fun tx(dark: Boolean): Color = if (dark) darkTx else lightTx
 }
 

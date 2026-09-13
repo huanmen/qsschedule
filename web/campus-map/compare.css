@@ -1,0 +1,19 @@
+html, body { margin: 0; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; color: #111827; background: #f6f7f9; }
+.bar { padding: 16px 20px 8px; }
+.bar a { color: #1677ff; text-decoration: none; font-size: 13px; }
+.bar h1 { margin: 8px 0 6px; font-size: 20px; }
+.bar p { margin: 0; max-width: 880px; color: #4b5563; font-size: 13px; line-height: 1.55; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 20px; }
+.toolbar label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.toolbar select, .toolbar button { min-height: 34px; }
+#status { color: #4b5563; font-size: 13px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; padding: 0 20px 24px; }
+#compare-canvas { width: 100%; height: min(78vh, 820px); background: #dbe3ea; border: 1px solid #d9dee7; cursor: grab; }
+#compare-canvas:active { cursor: grabbing; }
+aside { font-size: 13px; line-height: 1.55; color: #374151; }
+aside h2 { margin-top: 0; font-size: 15px; }
+aside ul { padding-left: 18px; }
+#hit { min-height: 2.4em; padding: 8px 10px; border: 1px solid #d9dee7; background: #fff; }
+@media (max-width: 900px) {
+  .stage { grid-template-columns: 1fr; }
+}

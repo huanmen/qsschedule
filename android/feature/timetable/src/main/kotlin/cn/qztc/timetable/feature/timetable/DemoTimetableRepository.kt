@@ -5,15 +5,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
+import cn.qztc.timetable.core.domain.calendar.AcademicCalendar
+import cn.qztc.timetable.core.domain.calendar.AcademicDay
 import cn.qztc.timetable.core.domain.calendar.SemesterCalendar
 import cn.qztc.timetable.core.domain.model.Course
 import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.domain.model.OccurrenceState
 import cn.qztc.timetable.core.domain.model.Period
 import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
+import cn.qztc.timetable.core.domain.model.ScheduleActivity
 import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.domain.model.SourceType
 import cn.qztc.timetable.core.domain.model.WeekRule
+import cn.qztc.timetable.core.domain.schedule.ActivityWeekLayout
 import cn.qztc.timetable.core.domain.schedule.OccurrenceExpander
 import cn.qztc.timetable.core.domain.schedule.TimetableState
 import cn.qztc.timetable.core.ui.theme.CoursePalette
@@ -87,19 +91,23 @@ data class DemoOccurrence(
     val id: String = "${course.id}-$weekday-$periodStart"
 }
 
-/** 预设色仍以索引保存；超出预设范围的值按 ARGB 自定义色处理。 */
+/** 预设色仍以索引保存；超出预设范围的值按 ARGB 自定义色处理，透明度与色板一致。 */
 internal fun DemoOccurrence.visualColor(dark: Boolean): CourseColor {
     val stored = course.color ?: paletteIndex
+    return visualCourseColor(stored)
+}
+
+internal fun visualCourseColor(stored: Int): CourseColor {
     if (stored in CoursePalette.indices) return CoursePalette[stored]
-    val custom = Color(stored)
+    val custom = Color(stored).copy(alpha = 1f)
+    val preset = CoursePalette.first()
     val luminance = custom.red * .2126f + custom.green * .7152f + custom.blue * .0722f
-    val text = if (luminance > .58f) Color(0xFF17352F) else Color.White
     return CourseColor(
         bar = custom,
-        lightBg = custom.copy(alpha = .88f),
-        lightTx = text,
-        darkBg = custom.copy(alpha = .76f),
-        darkTx = text,
+        lightBg = androidx.compose.ui.graphics.lerp(Color.White, custom, 0.22f).copy(alpha = preset.lightBg.alpha),
+        lightTx = Color(0xFF17352F),
+        darkBg = custom.copy(alpha = preset.darkBg.alpha),
+        darkTx = if (luminance > .58f) Color(0xFF17352F) else Color(0xFF9FE3CD),
     )
 }
 
@@ -116,6 +124,8 @@ data class ImportedSchedule(
     val semester: Semester,
     val periods: List<Period>,
     val state: TimetableState,
+    val activities: List<ScheduleActivity> = emptyList(),
+    val academicDays: List<AcademicDay> = emptyList(),
 )
 
 enum class TodayScenario(val label: String, val time: LocalTime, val weekday: Int) {
@@ -138,6 +148,9 @@ class DemoScheduleState {
     var lastSync by mutableStateOf("今天 09:41 · 发现 2 项变化")
     var syncResult by mutableStateOf("上次同步发现 2 项变化")
     var importedSchedule by mutableStateOf<ImportedSchedule?>(null)
+    private var occurrenceLookupsSchedule: ImportedSchedule? = null
+    private var coursePaletteById: Map<String, Int> = emptyMap()
+    private var meetingsById: Map<String, CourseMeeting> = emptyMap()
 
     val currentWeek: Int
         get() = importedSchedule?.let { schedule ->
@@ -172,6 +185,20 @@ class DemoScheduleState {
             today in first..last
         } ?: true
 
+    fun academicCalendar(): AcademicCalendar =
+        AcademicCalendar(importedSchedule?.academicDays.orEmpty())
+
+    fun academicDayOn(week: Int, weekday: Int): AcademicDay? =
+        academicCalendar().dayOn(dateFor(week, weekday))
+
+    fun academicCaption(week: Int, weekday: Int): String? {
+        val schedule = importedSchedule ?: return null
+        return academicCalendar().caption(schedule.semester, dateFor(week, weekday))
+    }
+
+    fun academicHeaderMark(week: Int, weekday: Int): String? =
+        academicCalendar().headerMark(dateFor(week, weekday))
+
     /** 显示层直接使用教务节次，避免午间、下午和晚间发生坐标或时间错位。 */
     fun periodFor(periodNo: Int): Period = actualPeriodFor(periodNo)
 
@@ -190,12 +217,8 @@ class DemoScheduleState {
         includeMovedGhost: Boolean = false,
     ): List<DemoOccurrence> = importedSchedule?.let { schedule ->
         val courses = schedule.state.courses.associateBy { it.id }
-        val importedPalette = courses.values
-            .sortedBy { it.id }
-            .mapIndexed { index, course -> course.id to automaticCourseColorToken(index) }
-            .toMap()
-        OccurrenceExpander.expand(schedule.semester, schedule.state)
-            .filter { it.week == week }
+        val (importedPalette, meetings) = occurrenceLookups(schedule)
+        OccurrenceExpander.expandVisibleWeek(schedule.semester, schedule.state, week, academicCalendar())
             .mapNotNull { occurrence ->
                 val course = courses[occurrence.courseId] ?: return@mapNotNull null
                 DemoOccurrence(
@@ -211,11 +234,30 @@ class DemoScheduleState {
                     layoutPeriodStart = occurrence.periodStart,
                     layoutPeriodEnd = occurrence.periodEnd,
                     meetingId = occurrence.meetingId,
-                    weeks = schedule.state.meetings.firstOrNull { it.id == occurrence.meetingId }?.weekRule?.weeks.orEmpty(),
+                    weeks = occurrence.meetingId?.let { meetings[it]?.weekRule?.weeks }.orEmpty(),
                 )
             }
             .sortedWith(compareBy(DemoOccurrence::weekday, DemoOccurrence::periodStart))
     } ?: DemoTimetableRepository.occurrences(week, appliedChanges, includeMovedGhost)
+
+    fun activities(): List<ScheduleActivity> = importedSchedule?.activities.orEmpty()
+
+    fun activitiesOn(week: Int, weekday: Int): List<ScheduleActivity> {
+        val date = dateFor(week, weekday)
+        return activities().filter { it.appliesOn(week, weekday, date) }
+    }
+
+    fun activityBlocks(
+        week: Int,
+        visibleDays: List<Int>,
+        includeLunchPeriods: Boolean = true,
+    ) = ActivityWeekLayout.blocksForWeek(
+        activities = activities(),
+        week = week,
+        visibleDays = visibleDays,
+        dateOf = { weekday -> dateFor(week, weekday) },
+        includeLunchPeriods = includeLunchPeriods,
+    )
 
     fun loadImported(schedule: ImportedSchedule) {
         importedSchedule = schedule
@@ -225,6 +267,20 @@ class DemoScheduleState {
         ignored.clear()
         syncResult = "已加载本机课表"
         lastSync = "已导入 · ${schedule.state.courses.size} 门课程"
+        occurrenceLookups(schedule)
+    }
+
+    private fun occurrenceLookups(schedule: ImportedSchedule): Pair<Map<String, Int>, Map<String, CourseMeeting>> {
+        if (occurrenceLookupsSchedule === schedule) {
+            return coursePaletteById to meetingsById
+        }
+        coursePaletteById = schedule.state.courses
+            .sortedBy { it.id }
+            .mapIndexed { index, course -> course.id to automaticCourseColorToken(index) }
+            .toMap()
+        meetingsById = schedule.state.meetings.associateBy { it.id }
+        occurrenceLookupsSchedule = schedule
+        return coursePaletteById to meetingsById
     }
 
     fun displayPeriodLabel(actualStart: Int, actualEnd: Int = actualStart): String =

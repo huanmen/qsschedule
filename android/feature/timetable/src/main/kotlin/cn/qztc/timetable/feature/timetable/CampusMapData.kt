@@ -10,7 +10,19 @@ data class CampusMapBounds(
     val minLongitude: Double,
     val maxLatitude: Double,
     val maxLongitude: Double,
-)
+) {
+    fun contains(point: CampusCoordinate, paddingRatio: Double = 0.0): Boolean {
+        val latPad = (maxLatitude - minLatitude) * paddingRatio
+        val lonPad = (maxLongitude - minLongitude) * paddingRatio
+        return point.latitude in (minLatitude - latPad)..(maxLatitude + latPad) &&
+            point.longitude in (minLongitude - lonPad)..(maxLongitude + lonPad)
+    }
+
+    fun clamp(point: CampusCoordinate): CampusCoordinate = CampusCoordinate(
+        latitude = point.latitude.coerceIn(minLatitude, maxLatitude),
+        longitude = point.longitude.coerceIn(minLongitude, maxLongitude),
+    )
+}
 
 @Serializable
 data class CampusMapFeature(
@@ -109,19 +121,67 @@ class CampusPlaceCatalog private constructor(
 
     fun point(id: String): CampusPoint? = places.firstOrNull { it.id == id }
 
+    fun search(query: String, limit: Int = 8): List<CampusPoint> =
+        CampusPlaceSearch.match(query, places, limit)
+
+    fun withAliases(extra: Map<String, Set<String>>): CampusPlaceCatalog {
+        if (extra.isEmpty()) return this
+        return CampusPlaceCatalog(
+            places.map { place ->
+                val added = extra[place.id].orEmpty()
+                if (added.isEmpty()) place else place.copy(aliases = place.aliases + added)
+            },
+        )
+    }
+
+    fun groupedNavigablePlaces(): List<Pair<String, List<CampusPoint>>> {
+        val order = listOf("building", "landmark", "service", "entrance", "other")
+        val labels = mapOf(
+            "entrance" to "出入口",
+            "building" to "楼馆",
+            "landmark" to "场地",
+            "service" to "生活服务",
+            "other" to "其他",
+        )
+        return places
+            .groupBy { place ->
+                CampusDormZones.zoneOf(place) ?: place.category.ifBlank { "other" }
+            }
+            .toList()
+            .sortedBy { (key, _) ->
+                val zones = listOf("A区", "B区", "C区", "D区")
+                val zoneIndex = zones.indexOf(key)
+                if (zoneIndex >= 0) order.size + zoneIndex else {
+                    val index = order.indexOf(key)
+                    if (index >= 0) index else order.lastIndex
+                }
+            }
+            .map { (key, group) ->
+                val label = when (key) {
+                    "A区", "B区", "C区", "D区" -> "宿舍$key"
+                    else -> labels[key] ?: "其他"
+                }
+                label to group.sortedBy(CampusPoint::name)
+            }
+    }
+
     companion object {
-        fun from(database: CampusPlaceDatabase): CampusPlaceCatalog = CampusPlaceCatalog(
+        fun fromPoints(places: List<CampusPoint>) = CampusPlaceCatalog(places)
+
+        fun from(database: CampusPlaceDatabase): CampusPlaceCatalog = fromPoints(
             database.places.map { place ->
                 CampusPoint(
                     id = place.id,
                     name = place.name,
                     coordinate = CampusCoordinate(place.latitude, place.longitude),
                     aliases = place.aliases.toSet(),
+                    category = place.category.ifBlank { "other" },
+                    isDormitory = place.isDormitory,
                 )
             },
         )
 
-        fun empty(): CampusPlaceCatalog = CampusPlaceCatalog(emptyList())
+        fun empty(): CampusPlaceCatalog = fromPoints(emptyList())
     }
 }
 

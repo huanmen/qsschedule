@@ -44,7 +44,7 @@ const state = {
   navigationCandidate: null,
   selectedSuggestionBatches: new Set(),
   view: { zoom: 1, panX: 0, panY: 0 },
-  layers: { building: true, road: true, path: true, landscape: true, publishedMarker: true, label: true },
+  layers: { building: true, road: true, path: true, landscape: true, publishedMarker: true, label: true, basemapLabel: false },
   authToken: sessionStorage.getItem("qnu-campus-map-auth-token") || "",
   user: null
 };
@@ -162,6 +162,7 @@ async function initialise() {
     const buildingCount = state.dataset.features.filter((feature) => feature.kind === "building").length;
     const roadCount = state.dataset.features.filter((feature) => feature.kind === "road" || feature.kind === "path").length;
     setStatus(`本地矢量地图 · ${buildingCount} 栋建筑 · ${roadCount} 条道路与路径`, "success");
+    updateAddMode();
   } catch (error) {
     dom.loading.innerHTML = `<span>地图加载失败：${escapeHtml(error.message)}</span>`;
     setStatus("地图加载失败", "error");
@@ -169,13 +170,13 @@ async function initialise() {
 }
 
 async function restoreSession() {
-  if (!state.authToken) { renderAuthButton(); return; }
   try {
     const payload = await request("/auth/me");
     state.user = payload.user || null;
   } catch {
     state.authToken = "";
     sessionStorage.removeItem("qnu-campus-map-auth-token");
+    state.user = null;
   }
   renderAuthButton();
   renderSuggestions();
@@ -184,10 +185,10 @@ async function restoreSession() {
 function renderAuthButton() {
   const label = state.user ? state.user.username : "登录";
   dom.authButton.innerHTML = `${icons.user}${escapeHtml(label)}`;
-  dom.authButton.title = state.user ? "账户" : "登录协作地图";
+  dom.authButton.title = state.user?.id === "local-editor" ? "本机编辑，无需登录" : state.user ? "账户" : "登录协作地图";
   dom.authButton.classList.toggle("signed-in", Boolean(state.user));
   dom.suggestionsButton.title = canReview() ? "审核地点、别称和位置建议" : "查看待确认建议";
-  dom.addButton.title = canSuggest() ? "在地图上提交地点建议" : "登录后提交地点建议";
+  dom.addButton.title = canManage() ? "在地图上新增正式地点" : canSuggest() ? "在地图上提交地点建议" : "登录后提交地点建议";
 }
 
 function openAmapReference() {
@@ -613,7 +614,7 @@ function draw() {
   if (state.layers.building) {
     drawBuildings();
   }
-  if (state.layers.label) { drawRoadLabels(); drawNamedFeatureLabels(); }
+  if (state.layers.basemapLabel) { drawRoadLabels(); drawNamedFeatureLabels(); }
   drawRoute();
   if (state.layers.publishedMarker) {
     for (const cluster of visiblePlaceClusters(state.places.filter(isPublished))) drawPlaceCluster(cluster, "place");
@@ -621,7 +622,7 @@ function draw() {
   for (const cluster of visiblePlaceClusters(state.places.filter((place) => !isPublished(place) && place.status === "pending" && isSuggestionBatchVisible(place)))) drawPlaceCluster(cluster, "suggestion");
   drawLocationSuggestions();
   drawLocationHistory();
-  if (state.layers.label) {
+  if (state.layers.basemapLabel) {
     drawBuildingLabels();
     for (const poi of (state.dataset.features || []).filter((feature) => feature.kind === "poi" && feature.name).slice(0, 12)) drawLabel(poi, false);
   }
@@ -734,8 +735,8 @@ function renderSelected() {
       <div class="selected-actions">
         <button class="secondary-button small-action" id="route-place" data-icon="route">导航到这里</button>
         ${canManage() ? `<button class="secondary-button small-action" id="edit-place" data-icon="edit">编辑地点</button><button class="secondary-button small-action" id="adjust-place" data-icon="pin">${state.adjustingPlace?.id === place.id ? "取消调整" : "调整位置"}</button><button class="danger-button small-action" id="delete-place" data-icon="trash">删除地点</button>` : ""}
-        ${canSuggestLocation ? `<button class="secondary-button small-action" id="suggest-location" data-icon="pin">${state.suggestingLocation?.id === place.id ? "取消改位" : "建议改位置"}</button>` : ""}
-        <button class="secondary-button small-action" id="suggest-alias" data-icon="edit">补充别称</button>
+        ${canSuggestLocation && !canManage() ? `<button class="secondary-button small-action" id="suggest-location" data-icon="pin">${state.suggestingLocation?.id === place.id ? "取消改位" : "建议改位置"}</button>` : ""}
+        <button class="secondary-button small-action" id="suggest-alias" data-icon="edit">${canManage() ? "补充别称" : "补充别称"}</button>
       </div>
     </article>`;
   hydrateIconsIn(dom.selectedPlace);
@@ -861,9 +862,19 @@ async function confirmDeletePlace(event) {
 
 function updateAddMode() {
   const placementMode = state.addMode || state.originMode || state.adjustingPlace || state.suggestingLocation;
-  dom.frame.classList.toggle("adding", Boolean(placementMode)); dom.mapModeIndicator.hidden = !placementMode;
-  dom.mapModeIndicator.innerHTML = `${icons.pin}${state.adjustingPlace ? `点击地图调整“${escapeHtml(state.adjustingPlace.name)}”的位置` : state.suggestingLocation ? `点击地图建议“${escapeHtml(state.suggestingLocation.name)}”的新位置` : state.originMode ? "点击地图设置个人起点" : "点击地图建议地点"}`;
-  dom.addButton.innerHTML = `${icons.plus}${state.addMode ? "取消放置" : "建议地点"}`;
+  const placementHint = state.adjustingPlace
+    ? `点击地图调整“${escapeHtml(state.adjustingPlace.name)}”的位置`
+    : state.suggestingLocation
+      ? `点击地图建议“${escapeHtml(state.suggestingLocation.name)}”的新位置`
+      : state.originMode
+        ? "点击地图设置个人起点"
+        : canManage()
+          ? "点击地图新增地点"
+          : "点击地图建议地点";
+  dom.frame.classList.toggle("adding", Boolean(placementMode));
+  dom.mapModeIndicator.hidden = !placementMode;
+  dom.mapModeIndicator.innerHTML = `${icons.pin}${placementHint}`;
+  dom.addButton.innerHTML = `${icons.plus}${state.addMode ? "取消放置" : canManage() ? "新增地点" : "建议地点"}`;
   dom.addButton.classList.toggle("secondary-button", state.addMode); dom.addButton.classList.toggle("primary-button", !state.addMode);
   dom.setOriginButton.innerHTML = `${icons.pin}${state.originMode ? "取消设定" : state.customOrigin ? "取消起点" : "设起点"}`;
   dom.setOriginButton.classList.toggle("active-action", state.originMode);
@@ -873,14 +884,21 @@ function openPlaceDialog(context) {
   if (!canSuggest()) { if (!state.user) openAuthDialog(); showToast(state.user ? "当前账号没有提交建议权限" : "请先登录后提交建议"); return; }
   state.dialogContext = context;
   const isAlias = context.mode === "alias";
+  const managing = canManage();
   const point = context.place || context.coordinate;
-  dom.dialogTitle.textContent = isAlias ? `建议“${context.place.name}”的别称` : "建议地点";
+  dom.dialogTitle.textContent = isAlias
+    ? (managing ? `补充“${context.place.name}”的别称` : `建议“${context.place.name}”的别称`)
+    : managing ? "新增地点" : "建议地点";
   dom.dialogCoordinate.textContent = formatCoordinate(point);
-  dom.dialogFootnote.textContent = isAlias ? "别称会进入待采纳列表，管理员采纳后才会用于正式搜索。" : "提交后会显示为待采纳标记，管理员采纳后才会成为正式地点。";
-  dom.placeName.value = isAlias ? context.place.name : ""; dom.placeName.disabled = isAlias;
+  dom.dialogFootnote.textContent = isAlias
+    ? (managing ? "别称会立刻用于正式搜索。" : "别称会进入待采纳列表，管理员采纳后才会用于正式搜索。")
+    : managing ? "保存后会立刻成为正式地点。改完后可以说一声，再导入 App。" : "提交后会显示为待采纳标记，管理员采纳后才会成为正式地点。";
+  dom.placeName.value = isAlias ? context.place.name : "";
+  dom.placeName.disabled = isAlias;
   dom.placeAliases.value = "";
-  dom.submitPlace.innerHTML = `${icons.check}${isAlias ? "提交别称" : "提交地点"}`;
-  dom.dialog.showModal(); dom.placeAliases.focus();
+  dom.submitPlace.innerHTML = `${icons.check}${isAlias ? (managing ? "保存别称" : "提交别称") : (managing ? "保存地点" : "提交地点")}`;
+  dom.dialog.showModal();
+  if (isAlias) dom.placeAliases.focus(); else dom.placeName.focus();
 }
 
 async function submitDialog(event) {
@@ -894,10 +912,10 @@ async function submitDialog(event) {
       showToast("地点信息已保存");
     } else if (context.mode === "alias") {
       await request(`/places/${encodeURIComponent(context.place.id)}/aliases`, { method: "POST", body: JSON.stringify({ aliases: aliasValues }) });
-      showToast("别称已提交，等待确认");
+      showToast(canManage() ? "别称已保存" : "别称已提交，等待确认");
     } else {
       const payload = await request("/places", { method: "POST", body: JSON.stringify({ name: dom.placeName.value, aliases: aliasValues, ...context.coordinate }) });
-      showToast("地点已提交，等待确认"); state.selected = payload.place;
+      showToast(canManage() ? "地点已保存" : "地点已提交，等待确认"); state.selected = payload.place;
     }
     dom.dialog.close(); await loadPlaces({ quiet: true }); renderSelected(); searchPlaces(); draw();
   } catch (error) { showToast(error.message); }

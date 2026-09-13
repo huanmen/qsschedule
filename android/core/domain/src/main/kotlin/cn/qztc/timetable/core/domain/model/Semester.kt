@@ -19,7 +19,18 @@ data class Semester(
     val totalWeeks: Int = DEFAULT_TOTAL_WEEKS,
     val archived: Boolean = false,
 ) {
+    fun containsDate(date: LocalDate): Boolean {
+        val monday = startDate.minusDays((startDate.dayOfWeek.value - 1).toLong())
+        val last = monday.plusWeeks(totalWeeks.toLong()).minusDays(1)
+        return !date.isBefore(monday) && !date.isAfter(last)
+    }
+
     companion object {
         const val DEFAULT_TOTAL_WEEKS = 20
+
+        /** 提醒始终跟“今天所在学期”；查看往期课表时不改提醒来源。 */
+        fun forReminders(semesters: List<Semester>, today: LocalDate): Semester? =
+            semesters.firstOrNull { it.containsDate(today) }
+                ?: semesters.filter { !it.startDate.isAfter(today) }.maxByOrNull { it.startDate }
     }
 }

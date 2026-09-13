@@ -23,6 +23,15 @@ internal object CampusAmapProjection {
         )
     }
 
+    fun gcj02ToWgs84(point: CampusCoordinate): CampusCoordinate {
+        if (outOfChina(point)) return point
+        val converted = wgs84ToGcj02(point)
+        return CampusCoordinate(
+            point.latitude * 2 - converted.latitude,
+            point.longitude * 2 - converted.longitude,
+        )
+    }
+
     fun mercatorY(latitude: Double): Double = ln((1 + sin(Math.toRadians(latitude))) / (1 - sin(Math.toRadians(latitude)))) / (4 * pi)
 
     fun pixelsPerLongitude(zoom: Int): Double = 256.0 * 2.0.pow(zoom) / 360.0

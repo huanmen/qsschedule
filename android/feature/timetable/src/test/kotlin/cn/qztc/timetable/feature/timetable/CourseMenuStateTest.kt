@@ -6,29 +6,20 @@ import org.junit.Test
 
 class CourseMenuStateTest {
     @Test
-    fun `first tap selects and second tap expands`() {
-        val selected = CourseMenuState().tap("os", .04f)
-        assertEquals("os", selected.selectedId)
-        assertNull(selected.expandedId)
-        assertEquals(.12f, selected.anchorFraction)
-
-        val expanded = selected.tap("os", .91f)
-        assertEquals("os", expanded.expandedId)
-        assertEquals(.88f, expanded.anchorFraction)
+    fun `reveal stores the swiped course`() {
+        val revealed = CourseMenuState().reveal("os")
+        assertEquals("os", revealed.revealedId)
     }
 
     @Test
-    fun `tapping another row replaces selection and closes old menu`() {
-        val open = CourseMenuState().open("os")
-        val switched = open.tap("hm", .4f)
-        assertEquals("hm", switched.selectedId)
-        assertNull(switched.expandedId)
+    fun `revealing another course replaces the panel`() {
+        val switched = CourseMenuState().reveal("os").reveal("hm")
+        assertEquals("hm", switched.revealedId)
     }
 
     @Test
-    fun `dismiss keeps the selected edge`() {
-        val dismissed = CourseMenuState().open("os").dismissMenu()
-        assertEquals("os", dismissed.selectedId)
-        assertNull(dismissed.expandedId)
+    fun `dismiss hides the action panel`() {
+        val dismissed = CourseMenuState().reveal("os").dismiss()
+        assertNull(dismissed.revealedId)
     }
 }

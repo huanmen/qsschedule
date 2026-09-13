@@ -50,6 +50,9 @@ object QnuEndpointPolicy {
         isTrustedAcademicUrl(url) && uri.path == TIMETABLE_PATH
     } ?: false
 
+    fun isSnapshotCaptureUrl(url: String): Boolean =
+        isTrustedAcademicUrl(url) && !isAuthenticationUrl(url)
+
     fun isCourseSelectionUrl(url: String): Boolean = parse(url)?.let { uri ->
         isTrustedAcademicUrl(url) && uri.path == COURSE_SELECTION_PATH
     } ?: false

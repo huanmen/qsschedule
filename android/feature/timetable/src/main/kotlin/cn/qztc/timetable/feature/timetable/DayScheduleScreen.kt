@@ -1,6 +1,7 @@
 package cn.qztc.timetable.feature.timetable
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,21 +17,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import cn.qztc.timetable.core.domain.model.ScheduleActivity
+import cn.qztc.timetable.core.domain.schedule.ActivityWeekLayout
 import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
+import cn.qztc.timetable.core.ui.motion.pressable
+import cn.qztc.timetable.core.ui.theme.CoursePalette
 import cn.qztc.timetable.core.ui.theme.LocalQztcColors
+import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
 
@@ -40,6 +44,9 @@ fun DayScheduleScreen(
     week: Int,
     day: Int,
     onBack: () -> Unit,
+    coursePresetColors: List<Int> = CoursePalette.indices.toList(),
+    onSaveActivity: (ActivityEditDraft, List<String>) -> Unit = { _, _ -> },
+    onDeleteActivity: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
@@ -49,22 +56,64 @@ fun DayScheduleScreen(
     val occurrences = remember(week, day, appliedChanges, scheduleState.importedSchedule) {
         scheduleState.occurrences(week, appliedChanges).filter { it.weekday == day && !it.ghost }
     }
-    Column(modifier.fillMaxSize().background(colors.solid2)) {
-        Row(
-            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = QztcSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回周课表", tint = colors.ink)
-            }
-            Column {
-                Text("周${dayName} · ${date.monthValue}月${date.dayOfMonth}日", style = QztcTypography.pageTitle, color = colors.ink)
-                Text("第${week}周当天安排", style = QztcTypography.meta, color = colors.mut)
-            }
+    val dayActivities = remember(week, day, scheduleState.importedSchedule) {
+        scheduleState.activitiesOn(week, day)
+    }
+    var detailActivity by remember { mutableStateOf<ScheduleActivity?>(null) }
+    var pendingActivitySave by remember { mutableStateOf<PendingActivitySave?>(null) }
+    val totalWeeks = scheduleState.importedSchedule?.semester?.totalWeeks ?: 20
+
+    detailActivity?.let { activity ->
+        ActivityDetailPage(
+            activity = activity,
+            presetColors = coursePresetColors,
+            totalWeeks = totalWeeks,
+            fallbackWeekday = day,
+            fallbackDate = date,
+            onBack = { detailActivity = null },
+            onSave = { draft ->
+                val hits = findActivityConflicts(draft, scheduleState)
+                if (hits.isEmpty()) {
+                    onSaveActivity(draft, emptyList())
+                    detailActivity = null
+                } else {
+                    pendingActivitySave = PendingActivitySave(draft, hits) { detailActivity = null }
+                }
+            },
+            onDelete = {
+                onDeleteActivity(activity.id)
+                detailActivity = null
+            },
+        )
+        pendingActivitySave?.let { pending ->
+            ActivityConflictDialog(
+                hits = pending.hits,
+                onRemoveCourses = {
+                    onSaveActivity(pending.draft, pending.hits.map { it.meeting.id })
+                    pending.afterSave()
+                    pendingActivitySave = null
+                },
+                onKeepCourses = {
+                    onSaveActivity(pending.draft, emptyList())
+                    pending.afterSave()
+                    pendingActivitySave = null
+                },
+                onDismiss = { pendingActivitySave = null },
+            )
         }
-        if (occurrences.isEmpty()) {
+        return
+    }
+
+    Column(modifier.fillMaxSize().background(colors.solid2)) {
+        QztcPageTopBar(
+            title = "周${dayName} · ${date.monthValue}月${date.dayOfMonth}日",
+            subtitle = scheduleState.academicCaption(week, day) ?: "第${week}周当天安排",
+            onBack = onBack,
+        )
+        val dayCaption = scheduleState.academicCaption(week, day)
+        if (occurrences.isEmpty() && dayActivities.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("这一天没有课程", style = QztcTypography.body, color = colors.mut)
+                Text(dayCaption ?: "这一天没有课程或活动", style = QztcTypography.body, color = colors.mut)
             }
         } else {
             LazyColumn(
@@ -72,6 +121,20 @@ fun DayScheduleScreen(
                 contentPadding = PaddingValues(QztcSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(QztcSpacing.md),
             ) {
+                items(dayActivities, key = { it.id }) { activity ->
+                    GlassSurface(
+                        role = GlassRole.CONTENT,
+                        modifier = Modifier.fillMaxWidth().clickable { detailActivity = activity }.pressable(),
+                    ) {
+                        Column(Modifier.padding(QztcSpacing.lg), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(activity.name, style = QztcTypography.courseTitle, color = colors.ink)
+                            Text(ActivityWeekLayout.displayTime(activity), style = QztcTypography.meta, color = colors.mut)
+                            if (activity.note.isNotBlank()) {
+                                Text(activity.note, style = QztcTypography.meta, color = colors.mut)
+                            }
+                        }
+                    }
+                }
                 items(occurrences, key = { it.id }) { occurrence ->
                     val periodStart = scheduleState.actualPeriodFor(occurrence.periodStart)
                     val periodEnd = scheduleState.actualPeriodFor(occurrence.periodEnd)

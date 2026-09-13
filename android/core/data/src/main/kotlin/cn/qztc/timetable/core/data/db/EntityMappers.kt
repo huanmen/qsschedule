@@ -1,5 +1,8 @@
 package cn.qztc.timetable.core.data.db
 
+import cn.qztc.timetable.core.domain.calendar.AcademicDay
+import cn.qztc.timetable.core.domain.calendar.AcademicDayKind
+import cn.qztc.timetable.core.domain.model.ActivityKind
 import cn.qztc.timetable.core.domain.model.Course
 import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.domain.model.ExceptionType
@@ -7,6 +10,7 @@ import cn.qztc.timetable.core.domain.model.HomeView
 import cn.qztc.timetable.core.domain.model.MeetingField
 import cn.qztc.timetable.core.domain.model.Period
 import cn.qztc.timetable.core.domain.model.PeriodScheme
+import cn.qztc.timetable.core.domain.model.ScheduleActivity
 import cn.qztc.timetable.core.domain.model.ScheduleException
 import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.domain.model.SlotRef
@@ -52,6 +56,8 @@ internal object EntityMappers {
         sequence = course.sequence,
         color = course.color,
         note = course.note,
+        nature = course.nature,
+        credits = course.credits,
     )
 
     fun toDomain(entity: CourseEntity) = Course(
@@ -64,6 +70,8 @@ internal object EntityMappers {
         sequence = entity.sequence,
         color = entity.color,
         note = entity.note,
+        nature = entity.nature,
+        credits = entity.credits,
     )
 
     fun toEntity(meeting: CourseMeeting, semesterId: String) = MeetingEntity(
@@ -148,5 +156,61 @@ internal object EntityMappers {
         activeSemesterId = entity.activeSemesterId,
         syncEnabled = entity.syncEnabled,
         syncIntervalHours = entity.syncIntervalHours,
+    )
+
+    fun toEntity(activity: ScheduleActivity) = ActivityEntity(
+        id = activity.id,
+        semesterId = activity.semesterId,
+        name = activity.name,
+        note = activity.note,
+        timeText = activity.timeText,
+        kind = activity.kind.name,
+        color = activity.color,
+        weekday = activity.weekday,
+        periodStart = activity.periodStart,
+        periodEnd = activity.periodEnd,
+        weeksCsv = activity.weeks.joinToString(","),
+        startDate = activity.startDate?.toString(),
+        endDate = activity.endDate?.toString(),
+    )
+
+    fun toDomain(entity: ActivityEntity) = ScheduleActivity(
+        id = entity.id,
+        semesterId = entity.semesterId,
+        name = entity.name,
+        note = entity.note,
+        timeText = entity.timeText,
+        kind = ActivityKind.valueOf(entity.kind),
+        color = entity.color,
+        weekday = entity.weekday,
+        periodStart = entity.periodStart,
+        periodEnd = entity.periodEnd,
+        weeks = entity.weeksCsv.split(',').mapNotNull { it.toIntOrNull() },
+        startDate = entity.startDate?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+        endDate = entity.endDate?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+    )
+
+    fun toEntity(day: AcademicDay) = AcademicDayEntity(
+        id = day.id,
+        semesterId = day.semesterId,
+        date = day.date.toString(),
+        kind = day.kind.name,
+        name = day.name,
+        sourceWeek = day.sourceWeek,
+        sourceWeekday = day.sourceWeekday,
+        useCurrentWeek = day.useCurrentWeek,
+        useCurrentWeekday = day.useCurrentWeekday,
+    )
+
+    fun toDomain(entity: AcademicDayEntity) = AcademicDay(
+        id = entity.id,
+        semesterId = entity.semesterId,
+        date = LocalDate.parse(entity.date),
+        kind = AcademicDayKind.valueOf(entity.kind),
+        name = entity.name,
+        sourceWeek = entity.sourceWeek,
+        sourceWeekday = entity.sourceWeekday,
+        useCurrentWeek = entity.useCurrentWeek,
+        useCurrentWeekday = entity.useCurrentWeekday,
     )
 }

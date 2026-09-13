@@ -66,5 +66,15 @@ data class QnuParsedPage(
     val periods: List<QnuPeriodHeader> = emptyList(),
     val gridEntries: List<QnuGridEntry> = emptyList(),
     val changeDetails: List<QnuChangeDetail> = emptyList(),
+    val courseProfiles: List<QnuCourseProfile> = emptyList(),
     val diagnostics: List<ImportDiagnostic> = emptyList(),
+)
+
+/** 课程安排表中的课程性质与学分，按课程名和课序号挂到课程上。 */
+data class QnuCourseProfile(
+    val courseName: String,
+    val sequence: String? = null,
+    val courseCode: String? = null,
+    val nature: String? = null,
+    val credits: String? = null,
 )

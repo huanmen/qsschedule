@@ -6,7 +6,8 @@ plugins {
 }
 
 val campusMapApiBaseUrl = providers.gradleProperty("campusMapApiBaseUrl")
-    .orElse("https://web.huanmen.com.cn/qztc/ditu/api")
+val productionCampusMapApi = "https://web.huanmen.com.cn/qztc/ditu/api"
+val emulatorCampusMapApi = "http://10.0.2.2:19120/api"
 
 android {
     namespace = "cn.qztc.timetable.feature.timetable"
@@ -14,11 +15,23 @@ android {
 
     defaultConfig {
         minSdk = 26
-        buildConfigField(
-            "String",
-            "CAMPUS_MAP_API_BASE_URL",
-            "\"${campusMapApiBaseUrl.get()}\"",
-        )
+    }
+
+    buildTypes {
+        getByName("debug") {
+            buildConfigField(
+                "String",
+                "CAMPUS_MAP_API_BASE_URL",
+                "\"${campusMapApiBaseUrl.orElse(emulatorCampusMapApi).get()}\"",
+            )
+        }
+        getByName("release") {
+            buildConfigField(
+                "String",
+                "CAMPUS_MAP_API_BASE_URL",
+                "\"${campusMapApiBaseUrl.orElse(productionCampusMapApi).get()}\"",
+            )
+        }
     }
 
     buildFeatures {

@@ -1,5 +1,8 @@
 package cn.qztc.timetable.core.domain.schedule
 
+import cn.qztc.timetable.core.domain.calendar.AcademicCalendar
+import cn.qztc.timetable.core.domain.calendar.AcademicDay
+import cn.qztc.timetable.core.domain.calendar.AcademicDayKind
 import cn.qztc.timetable.core.domain.model.Course
 import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.domain.model.ExceptionType
@@ -187,5 +190,102 @@ class OccurrenceExpanderTest {
         )
         val occurrences = OccurrenceExpander.expand(semester, state)
         assertTrue(OccurrenceExpander.findConflicts(occurrences).isEmpty())
+    }
+
+    @Test
+    fun `week scoped expansion matches filtered full expansion`() {
+        val exceptions = listOf(
+            ScheduleException(
+                id = "cancel", courseId = "c1", type = ExceptionType.CANCEL,
+                original = SlotRef(week = 1, weekday = 1, periodStart = 1, periodEnd = 2),
+                sourceType = SourceType.QNU_EDU,
+            ),
+            ScheduleException(
+                id = "move", courseId = "c1", type = ExceptionType.MOVE,
+                original = SlotRef(week = 2, weekday = 1, periodStart = 1, periodEnd = 2),
+                replacement = SlotRef(week = 3, weekday = 4, periodStart = 7, periodEnd = 8, room = "教室B"),
+                sourceType = SourceType.QNU_EDU,
+            ),
+            ScheduleException(
+                id = "makeup", courseId = "c1", type = ExceptionType.MAKEUP,
+                replacement = SlotRef(week = 9, weekday = 5, periodStart = 11, periodEnd = 12, room = "教室C"),
+                sourceType = SourceType.QNU_EDU,
+            ),
+            ScheduleException(
+                id = "sub", courseId = "c1", type = ExceptionType.SUBSTITUTE,
+                original = SlotRef(week = 4, weekday = 1, periodStart = 1, periodEnd = 2),
+                substituteTeacher = "代课老师",
+                sourceType = SourceType.QNU_EDU,
+            ),
+        )
+        val state = TimetableState(
+            listOf(course("c1")),
+            listOf(meeting("c1", weeks = (1..20).toList())),
+            exceptions,
+        )
+        val all = OccurrenceExpander.expand(semester, state)
+        (1..20).forEach { week ->
+            assertEquals(all.filter { it.week == week }, OccurrenceExpander.expand(semester, state, week))
+        }
+    }
+
+    @Test
+    fun `week scoped move keeps original teacher on replacement week`() {
+        val move = ScheduleException(
+            id = "e1", courseId = "c1", type = ExceptionType.MOVE,
+            original = SlotRef(week = 2, weekday = 1, periodStart = 1, periodEnd = 2),
+            replacement = SlotRef(week = 3, weekday = 4, periodStart = 7, periodEnd = 8, room = "教室B"),
+            sourceType = SourceType.QNU_EDU,
+        )
+        val state = TimetableState(listOf(course("c1")), listOf(meeting("c1")), listOf(move))
+        val replacementWeek = OccurrenceExpander.expand(semester, state, week = 3)
+        val movedIn = replacementWeek.single { it.state == OccurrenceState.MOVED_IN }
+        assertEquals("老师A", movedIn.teacher)
+        assertEquals("教室B", movedIn.room)
+        val originalWeek = OccurrenceExpander.expand(semester, state, week = 2)
+        assertEquals(OccurrenceState.CANCELLED, originalWeek.single { it.weekday == 1 }.state)
+        assertTrue(originalWeek.none { it.state == OccurrenceState.MOVED_IN })
+    }
+
+    @Test
+    fun `visible week hides holiday and remaps makeup`() {
+        val autumn = Semester(
+            id = "s1",
+            name = "2026 秋",
+            schoolYear = 2026,
+            term = Term.AUTUMN,
+            startDate = LocalDate.of(2026, 8, 31),
+            totalWeeks = 20,
+        )
+        val monday = LocalDate.of(2026, 10, 5)
+        val saturday = LocalDate.of(2026, 10, 10)
+        val week = checkNotNull(cn.qztc.timetable.core.domain.calendar.SemesterCalendar.weekOf(autumn, saturday))
+        val state = TimetableState(listOf(course("c1")), listOf(meeting("c1", weeks = listOf(week))), emptyList())
+        val calendar = AcademicCalendar(
+            listOf(
+                AcademicDay(
+                    id = "h",
+                    semesterId = "s1",
+                    date = monday,
+                    kind = AcademicDayKind.HOLIDAY,
+                    name = "国庆节",
+                ),
+                AcademicDay(
+                    id = "m",
+                    semesterId = "s1",
+                    date = saturday,
+                    kind = AcademicDayKind.MAKEUP,
+                    name = "国庆调休",
+                    sourceWeek = week,
+                    sourceWeekday = 1,
+                ),
+            ),
+        )
+        val visible = OccurrenceExpander.expandVisibleWeek(autumn, state, week, calendar)
+        assertTrue(visible.none { it.weekday == 1 && it.isActive })
+        val remapped = visible.single { it.weekday == 6 }
+        assertEquals(saturday, remapped.date)
+        assertEquals(1, remapped.periodStart)
+        assertEquals("c1", remapped.courseId)
     }
 }
