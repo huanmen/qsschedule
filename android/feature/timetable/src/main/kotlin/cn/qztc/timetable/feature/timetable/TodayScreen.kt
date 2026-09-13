@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -411,7 +412,7 @@ fun TodayScreen(
                             .padding(horizontal = QztcSpacing.md, vertical = QztcSpacing.sm),
                     )
                 }
-                items(visibleOccurrences, key = { it.id }) { occurrence ->
+                itemsIndexed(visibleOccurrences, key = { index, occurrence -> "${occurrence.id}-$index" }) { _, occurrence ->
                     SwipeRevealCourseRow(
                         occurrence = occurrence,
                         status = occurrence.statusAt(if (isToday) now else LocalTime.MIN, scheduleState::actualPeriodFor),

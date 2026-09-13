@@ -503,7 +503,7 @@ async function handleApi(request, response, url) {
     if (!records) { fail(response, 404, "该年份尚未发布校历安排"); return true; }
     const etag = `W/\"holidays-${year}-v1\"`;
     if (request.headers["if-none-match"] === etag) { response.writeHead(304, { ETag: etag, "Cache-Control": "public, max-age=86400" }); response.end(); return true; }
-    send(response, 200, { year, version: 1, source: "国务院年度节假日安排（经服务端核验）", publishedAt: "2026-01-01", days: records.map(([date,name,kind]) => ({ date, name, kind })) }, { ETag: etag, "Cache-Control": "public, max-age=86400" });
+    send(response, 200, { year, version: 1, source: "国务院年度节假日安排（经服务端核验）", publishedAt: "2026-01-01", days: records.map(([date,name,kind]) => ({ date, name: date === "2025-10-06" ? "中秋节" : name === "国庆中秋" ? "国庆节" : name, kind })) }, { ETag: etag, "Cache-Control": "public, max-age=86400" });
     return true;
   }
   if (url.pathname === "/api/calendar/school" && request.method === "GET") {

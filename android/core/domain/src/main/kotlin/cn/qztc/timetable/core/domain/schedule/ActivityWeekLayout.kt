@@ -38,12 +38,23 @@ object ActivityWeekLayout {
         val result = mutableListOf<ActivityWeekBlock>()
         activities.forEach { activity ->
             if (activity.sessions.isNotEmpty()) {
-                activity.sessions.forEach { session ->
-                    val range = session.periodRange(periods)
-                    visibleDays.filter { session.appliesOn(week, it, dateOf(it)) }.forEach { day ->
-                        splitAroundBreaks(range.first, range.last, includeLunchPeriods).forEach { part ->
-                            result += ActivityWeekBlock(activity.id, activity.name, activity.note, sessionTime(session), activity.color,
-                                day, day, part.first, part.last, session.id, session.location)
+                for (sameGroup in activity.sessions.groupBy { it.kind to it.location }.values.sortedBy { it.minOf { session -> session.date ?: LocalDate.MAX } }) {
+                    val sessions = sameGroup.sortedBy { it.date ?: LocalDate.MAX }
+                    if (sessions.firstOrNull()?.kind == ActivityKind.DAY) {
+                        val activeDays = sessions.mapNotNull { session -> visibleDays.firstOrNull { session.appliesOn(week, it, dateOf(it)) } }.distinct()
+                        for ((from, to) in contiguousRanges(visibleDays, activeDays)) {
+                            val session = sessions.first { it.appliesOn(week, from, dateOf(from)) }
+                            result += ActivityWeekBlock(activity.id, activity.name, activity.note, "", activity.color, from, to, 1, 13, session.id, session.location)
+                        }
+                        continue
+                    }
+                    for (session in sessions) {
+                        val range = session.periodRange(periods)
+                        for (day in visibleDays.filter { session.appliesOn(week, it, dateOf(it)) }) {
+                            for (part in splitAroundBreaks(range.first, range.last, includeLunchPeriods)) {
+                                result += ActivityWeekBlock(activity.id, activity.name, activity.note, sessionTime(session), activity.color,
+                                    day, day, part.first, part.last, session.id, session.location)
+                            }
                         }
                     }
                 }

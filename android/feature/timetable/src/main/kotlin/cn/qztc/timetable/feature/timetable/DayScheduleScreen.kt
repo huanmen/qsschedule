@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -135,7 +136,7 @@ fun DayScheduleScreen(
                         }
                     }
                 }
-                items(occurrences, key = { it.id }) { occurrence ->
+                itemsIndexed(occurrences, key = { index, occurrence -> "${occurrence.id}-$index" }) { _, occurrence ->
                     val periodStart = scheduleState.actualPeriodFor(occurrence.periodStart)
                     val periodEnd = scheduleState.actualPeriodFor(occurrence.periodEnd)
                     GlassSurface(role = GlassRole.CONTENT, modifier = Modifier.fillMaxWidth()) {

@@ -89,7 +89,7 @@ data class DemoOccurrence(
     val weeks: List<Int> = emptyList(),
     val location: cn.qztc.timetable.core.domain.model.ScheduleLocation = cn.qztc.timetable.core.domain.model.ScheduleLocation(name = room),
 ) {
-    val id: String = "${course.id}-$weekday-$periodStart"
+    val id: String = "${course.id}-${meetingId ?: "exception"}-$weekday-$periodStart-$periodEnd"
 }
 
 /** 预设色仍以索引保存；超出预设范围的值按 ARGB 自定义色处理，透明度与色板一致。 */

@@ -177,6 +177,7 @@ fun QztcApp() {
         var suspendVisualEffects by remember { mutableStateOf(false) }
         var visualTransitionToken by remember { mutableIntStateOf(0) }
         var weekResetRequest by rememberSaveable { mutableIntStateOf(0) }
+        var lastViewedWeek by rememberSaveable { mutableIntStateOf(0) }
         var secondaryPage by rememberSaveable { mutableStateOf(SecondaryPage.NONE) }
         var importReturnPage by rememberSaveable { mutableStateOf(ImportReturnPage.NONE) }
         var credentialRevision by rememberSaveable { mutableIntStateOf(0) }
@@ -528,9 +529,6 @@ fun QztcApp() {
                             transientParentDestination = null
                             if (dest == TopDestination.Today) {
                                 demoScheduleState.selectedDay = demoScheduleState.todayWeekday
-                            }
-                            if (dest == TopDestination.Week) {
-                                weekResetRequest += 1
                             }
                             current = dest
                             secondaryPage = SecondaryPage.NONE
@@ -933,6 +931,8 @@ fun QztcApp() {
                                 onSaveActivity = saveActivity,
                                 onDeleteActivity = deleteActivity,
                                 resetToCurrentWeekRequest = weekResetRequest,
+                                initialWeek = lastViewedWeek.takeIf { it > 0 } ?: demoScheduleState.currentWeek,
+                                onWeekChanged = { lastViewedWeek = it },
                                 weekendDisplayMode = preferences.weekendDisplayMode,
                                 onVisualTransition = pauseVisualEffects,
                                 onCoverBottomBar = { coverBottomBar = it },

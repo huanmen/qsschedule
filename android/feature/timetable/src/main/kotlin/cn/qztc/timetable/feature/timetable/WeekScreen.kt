@@ -53,6 +53,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,10 +132,12 @@ fun WeekScreen(
     weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.HIDE_EMPTY,
     onVisualTransition: () -> Unit = {},
     onCoverBottomBar: (Boolean) -> Unit = {},
+    initialWeek: Int? = null,
+    onWeekChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val currentWeek = scheduleState.currentWeek
-    var week by remember { mutableStateOf(currentWeek) }
+    var week by rememberSaveable { mutableStateOf(initialWeek ?: currentWeek) }
     var weekSheetOpen by remember { mutableStateOf(false) }
     var previewControlsVisible by remember { mutableStateOf(false) }
     var previewPressed by remember { mutableStateOf(false) }
@@ -156,14 +159,15 @@ fun WeekScreen(
         }
     }
 
-    LaunchedEffect(scheduleState.importedSchedule) {
-        week = scheduleState.currentWeek
+    LaunchedEffect(scheduleState.importedSchedule?.semester?.id, totalWeeks) {
+        week = week.coerceIn(1, totalWeeks.coerceAtLeast(1))
     }
 
     fun changeWeek(next: Int) {
         val target = next.coerceIn(1, totalWeeks.coerceAtLeast(1))
         if (target != week) {
             week = target
+            onWeekChanged(target)
         }
     }
 
@@ -303,7 +307,7 @@ fun WeekScreen(
             onBack = { editingActivity = null },
             onSave = { draft -> trySaveActivity(draft, ::closeActivityPages) },
             onDelete = {
-                onDeleteActivity(activity.id, it)
+                                onDeleteActivity(activity.id, it)
                 closeActivityPages()
             },
         )
@@ -678,12 +682,6 @@ private fun WeekAddSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(Modifier.padding(bottom = QztcSpacing.xxl)) {
-            Text(
-                "编辑周课表",
-                style = QztcTypography.pageTitle,
-                color = colors.ink,
-                modifier = Modifier.padding(horizontal = QztcSpacing.xl, vertical = QztcSpacing.md),
-            )
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -856,8 +854,8 @@ private fun WeekGrid(
             EveningBreakRow(snappedMetrics)
             (11..13).forEach { PeriodGridRow(it, visibleDays, compactWeekend, periodFor, occupiedCells, snappedMetrics) }
         }
-        occurrences.forEach { occurrence ->
-            key(occurrence.id, occurrence.weekday, occurrence.periodStart, occurrence.periodEnd) {
+        occurrences.forEachIndexed { index, occurrence ->
+            key(occurrence.id, index, occurrence.weekday, occurrence.periodStart, occurrence.periodEnd) {
                 MergedCourseCell(
                     occurrence = occurrence,
                     unitWidth = unitWidth,
@@ -873,8 +871,8 @@ private fun WeekGrid(
                 )
             }
         }
-        activityBlocks.forEach { block ->
-            key(block.activityId, block.startWeekday, block.endWeekday, block.periodStart, block.periodEnd) {
+        activityBlocks.forEachIndexed { index, block ->
+            key(block.activityId, block.sessionId, index, block.startWeekday, block.endWeekday, block.periodStart, block.periodEnd) {
                 MergedActivityCell(
                     block = block,
                     unitWidth = unitWidth,

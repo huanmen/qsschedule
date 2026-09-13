@@ -103,7 +103,7 @@ class OfflineMapCalendarAcceptanceTest {
                 SemesterScheduleSettingsScreen(semester, PeriodSchemeFactory.forSemester(semester.id), listOf(manual), { _, _, days -> saved.set(days) }, {})
             }
         }
-        compose.onNodeWithText("填入国务院放假调休").performScrollTo().performClick()
+        compose.onNodeWithText("更新年度校历").performScrollTo().performClick()
         compose.onNodeWithContentDescription("保存").performClick()
         screenshot("calendar-import-acceptance.png")
         compose.runOnIdle {

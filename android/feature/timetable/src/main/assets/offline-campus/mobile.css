@@ -4,3 +4,11 @@
 @media(max-height:480px){.map-actions{top:75px;flex-direction:row}.map-actions button{font-size:12px;padding:5px 8px;min-height:34px}.bottom-panel .panel-title{min-height:30px}.bottom-panel{padding:4px 8px}.bottom-panel p{display:none}.actions button{min-height:36px}.search-results{max-height:40vh}}
 
 body.mobile-map{min-height:320px}#map{min-height:240px;height:calc(100dvh - 120px)}
+.pin-host{width:18px!important;height:18px!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
+.map-actions{left:54px!important;top:10px!important;flex-direction:row!important;gap:6px!important}
+.map-actions button{min-height:36px!important;padding:6px 10px!important;border-radius:18px!important;box-shadow:0 2px 6px #0003}
+.campus-compass{border-radius:18px;box-shadow:0 2px 6px #0003}
+body.mobile-map footer{display:none!important}
+.pin-host{background:transparent!important;border:0!important;box-shadow:none!important}.pin-host .map-pin{display:block}
+.map-actions{top:68px;left:58px;flex-direction:row}.map-actions button{min-height:36px;padding:6px 10px}
+body.mobile-map footer{display:none}

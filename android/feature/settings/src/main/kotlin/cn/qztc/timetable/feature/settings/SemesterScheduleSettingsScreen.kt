@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.domain.calendar.AcademicDay
 import cn.qztc.timetable.core.domain.calendar.AcademicDayKind
-import cn.qztc.timetable.core.domain.calendar.OfficialPublicHolidays
 import cn.qztc.timetable.core.domain.calendar.SemesterCalendar
 import cn.qztc.timetable.core.domain.calendar.WEEKDAY_SHORT_NAMES
 import cn.qztc.timetable.core.domain.calendar.weekdayLabel
@@ -79,6 +78,8 @@ fun SemesterScheduleSettingsScreen(
     val latestSemester by rememberUpdatedState(workingSemester)
     val scope = rememberCoroutineScope()
     var importing by remember { mutableStateOf(false) }
+    val holidayRanges = remember(days, workingSemester) { groupAcademicDays(days.filter { it.kind == AcademicDayKind.HOLIDAY }) }
+    val makeupRanges = remember(days, workingSemester) { groupAcademicDays(days.filter { it.kind == AcademicDayKind.MAKEUP }) }
 
     fun loadOfficialHolidays() {
         if (importing) return
@@ -214,25 +215,6 @@ fun SemesterScheduleSettingsScreen(
                 OutlinedButton(onClick = { loadOfficialHolidays() }, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
                     Text("更新年度校历")
                 }
-                OutlinedButton(
-                    onClick = {
-                        if (parsedStart == null) { validationMessage = "请先填写有效的开学日期"; return@OutlinedButton }
-                        val official = OfficialPublicHolidays.forSemester(workingSemester)
-                        val merged = days + official.filter { candidate -> days.none { it.date == candidate.date } }
-                        val added = merged.size - days.size
-                        days = merged
-                        val first = SemesterCalendar.dateOf(workingSemester, 1, 1)
-                        val last = SemesterCalendar.dateOf(workingSemester, workingSemester.totalWeeks, 7)
-                        val unsupported = (first.year..last.year).filter { it !in OfficialPublicHolidays.supportedYears }
-                        syncMessage = when {
-                            official.isEmpty() -> "本学期没有可填入的年度安排，请手动添加"
-                            added == 0 -> "这些日期已在校历中，保留原有设置"
-                            else -> "已加入 $added 天；调休日请指定补课星期，点击保存后生效"
-                        } + if (unsupported.isNotEmpty()) "。${unsupported.joinToString()} 年尚未内置" else ""
-                    },
-                    enabled = !importing,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("填入国务院放假调休") }
                 validationMessage?.let { Text(it, style = QztcTypography.meta, color = colors.danger) }
                 syncMessage?.let { Text(it, style = QztcTypography.meta, color = colors.mut) }
                 Button(onClick = { save() }, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
@@ -240,35 +222,52 @@ fun SemesterScheduleSettingsScreen(
                     Text("保存学期与校历", modifier = Modifier.padding(start = QztcSpacing.sm))
                 }
             }
-            items(days, key = { it.id.ifBlank { it.date.toString() } }) { day ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.solid)
-                        .clickable { editing = day }
-                        .padding(QztcSpacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${day.date.monthValue}月${day.date.dayOfMonth}日 · ${day.name.ifBlank { if (day.kind == AcademicDayKind.HOLIDAY) "放假" else "调休" }}",
-                            style = QztcTypography.body,
-                            color = colors.ink,
-                        )
-                        Text(daySummary(workingSemester, day), style = QztcTypography.meta, color = colors.mut)
-                    }
-                    Icon(
-                        Icons.Outlined.Delete,
-                        contentDescription = "删除",
-                        tint = colors.danger,
-                        modifier = Modifier
-                            .clickable { days = days.filterNot { it.id == day.id && it.date == day.date } }
-                            .padding(QztcSpacing.sm),
-                    )
-                }
+            item { Text("放假", style = QztcTypography.section, color = colors.mut) }
+            items(holidayRanges, key = { "holiday-${it.start}" }) { range ->
+                AcademicDayRangeRow(range, colors, onDelete = { days = days.filterNot { it.date in range.start..range.end && it.kind == AcademicDayKind.HOLIDAY } }, onEdit = { editing = range.days.first() })
+            }
+            item { Text("调休", style = QztcTypography.section, color = colors.mut) }
+            items(makeupRanges, key = { "makeup-${it.start}" }) { range ->
+                AcademicDayRangeRow(range, colors, onDelete = { days = days.filterNot { it.date in range.start..range.end && it.kind == AcademicDayKind.MAKEUP } }, onEdit = { editing = range.days.first() })
             }
         }
+    }
+}
+
+private data class AcademicDayRange(val start: LocalDate, val end: LocalDate, val name: String, val days: List<AcademicDay>)
+
+private fun displayHolidayName(name: String): String {
+    val value = name.trim()
+    return if (value.contains("中秋") && value.contains("国庆")) "中秋节" else value.ifBlank { "放假" }
+}
+
+private fun groupAcademicDays(days: List<AcademicDay>): List<AcademicDayRange> {
+    val sorted = days.sortedBy { it.date }
+    if (sorted.isEmpty()) return emptyList()
+    val result = mutableListOf<AcademicDayRange>()
+    var current = mutableListOf(sorted.first())
+    for (day in sorted.drop(1)) {
+        val previous = current.last()
+        if (day.date == previous.date.plusDays(1) && displayHolidayName(day.name) == displayHolidayName(previous.name)) current += day
+        else { result += AcademicDayRange(current.first().date, current.last().date, displayHolidayName(current.first().name), current.toList()); current = mutableListOf(day) }
+    }
+    result += AcademicDayRange(current.first().date, current.last().date, displayHolidayName(current.first().name), current.toList())
+    return result
+}
+
+@Composable
+private fun AcademicDayRangeRow(range: AcademicDayRange, colors: cn.qztc.timetable.core.ui.theme.QztcColors, onDelete: () -> Unit, onEdit: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.solid).clickable(onClick = onEdit).padding(QztcSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            val dateText = if (range.start == range.end) "${range.start.monthValue}月${range.start.dayOfMonth}日" else
+                "${range.start.monthValue}月${range.start.dayOfMonth}日–${range.end.monthValue}月${range.end.dayOfMonth}日"
+            Text("$dateText · ${range.name}", style = QztcTypography.body, color = colors.ink)
+            Text("共 ${range.days.size} 天", style = QztcTypography.meta, color = colors.mut)
+        }
+        Icon(Icons.Outlined.Delete, contentDescription = "删除", tint = colors.danger, modifier = Modifier.clickable { onDelete() }.padding(QztcSpacing.sm))
     }
 }
 

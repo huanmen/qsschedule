@@ -78,7 +78,7 @@
     const svg=document.createElementNS(ns,'svg');svg.classList.add('campus-crop-mask');svg.setAttribute('aria-hidden','true');
     const path=document.createElementNS(ns,'path');path.setAttribute('fill','#fff');path.setAttribute('fill-rule','evenodd');svg.append(path);map.getContainer().append(svg);
     const compass=L.control({position:'topright'});
-    compass.onAdd=()=>{const el=L.DomUtil.create('button','campus-compass');el.type='button';el.title='恢复默认方向';el.setAttribute('aria-label','恢复默认方向');const arrow=document.createElement('span');arrow.textContent='↑';const update=()=>arrow.style.transform='rotate('+map.getBearing()+'deg)';update();map.on('rotate',update);el.append(arrow,document.createTextNode('北'));L.DomEvent.disableClickPropagation(el);el.addEventListener('click',()=>map.setBearing(bearing*180/Math.PI));return el;};
+    compass.onAdd=()=>{const el=L.DomUtil.create('button','campus-compass');el.type='button';el.title='恢复默认方向';el.setAttribute('aria-label','恢复默认方向');const arrow=document.createElement('span');arrow.textContent='↑';const update=()=>arrow.style.transform='rotate('+map.getBearing()+'deg)';update();map.on('rotate',update);el.append(arrow,document.createTextNode('北'));L.DomEvent.disableClickPropagation(el);el.addEventListener('click',()=>{map.setBearing(bearing*180/Math.PI);map.fire('viewreset');});return el;};
     compass.addTo(map);
     function updateMask() {
       const size=map.getSize();svg.setAttribute('viewBox','0 0 '+size.x+' '+size.y);

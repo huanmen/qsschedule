@@ -205,7 +205,7 @@
   $('fit-route').onclick=()=>{if(routeResult)map.fitBounds(routeResult.points,{padding:[30,30],maxZoom:18,animate:false});};$('campus-clear-route').onclick=clearRoute;
   $('app-external').onclick=()=>{const p=byId.get(routeEnd||selected);if(p)native?.openNavigation(p.name,p.coordinate.lat,p.coordinate.lng);};
   $('import-edits').onclick=()=>native?.importEdits();$('export-edits').onclick=()=>native?.exportEdits(store.exportText());
-  map.on('dragstart',()=>following=false);map.on('moveend zoomend',()=>{render();if(positioning)previewPosition();});map.on('rotate',rotateArrow);map.on('resize',()=>{if(positioning)previewPosition();});
+  map.on('dragstart',()=>following=false);map.on('moveend zoomend',()=>{render();if(positioning)previewPosition();});map.on('rotate',()=>{rotateArrow();render();routeLayer.eachLayer(layer=>{layer._reset?.();layer.redraw?.();});});map.on('resize',()=>{if(positioning)previewPosition();});
   window.CampusApp={status,setLocation,setHeading(value){heading=Number.isFinite(value)?value:null;rotateArrow();},setDestination,setScheduleMarkers,
     setMode(value){mode=value;$('new-place').hidden=mode==='view';if(mode==='pick'){$('new-place').textContent='选取临时位置';$('settings-open').hidden=true;}},
     importText(text){attempt(()=>{store.importText(text);router=null;routerPromise=null;refresh();close('settings');status('编辑数据已导入');if(routeEnd)route();});},
