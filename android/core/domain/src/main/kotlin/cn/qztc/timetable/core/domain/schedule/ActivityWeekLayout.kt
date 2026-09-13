@@ -2,6 +2,9 @@ package cn.qztc.timetable.core.domain.schedule
 
 import cn.qztc.timetable.core.domain.model.ActivityKind
 import cn.qztc.timetable.core.domain.model.ScheduleActivity
+import cn.qztc.timetable.core.domain.model.ActivitySession
+import cn.qztc.timetable.core.domain.model.Period
+import cn.qztc.timetable.core.domain.model.ScheduleLocation
 import java.time.LocalDate
 
 data class ActivityWeekBlock(
@@ -14,6 +17,8 @@ data class ActivityWeekBlock(
     val endWeekday: Int,
     val periodStart: Int,
     val periodEnd: Int,
+    val sessionId: String = "",
+    val location: ScheduleLocation = ScheduleLocation(),
 )
 
 object ActivityWeekLayout {
@@ -27,10 +32,23 @@ object ActivityWeekLayout {
         visibleDays: List<Int>,
         dateOf: (Int) -> LocalDate,
         includeLunchPeriods: Boolean = true,
+        periods: List<Period> = emptyList(),
     ): List<ActivityWeekBlock> {
         if (visibleDays.isEmpty()) return emptyList()
         val result = mutableListOf<ActivityWeekBlock>()
         activities.forEach { activity ->
+            if (activity.sessions.isNotEmpty()) {
+                activity.sessions.forEach { session ->
+                    val range = session.periodRange(periods)
+                    visibleDays.filter { session.appliesOn(week, it, dateOf(it)) }.forEach { day ->
+                        splitAroundBreaks(range.first, range.last, includeLunchPeriods).forEach { part ->
+                            result += ActivityWeekBlock(activity.id, activity.name, activity.note, sessionTime(session), activity.color,
+                                day, day, part.first, part.last, session.id, session.location)
+                        }
+                    }
+                }
+                return@forEach
+            }
             when (activity.kind) {
                 ActivityKind.PERIOD -> {
                     val weekday = activity.weekday ?: return@forEach
@@ -88,6 +106,9 @@ object ActivityWeekLayout {
     }
 
     fun occupiesLunch(activity: ScheduleActivity, week: Int): Boolean {
+        if (activity.sessions.isNotEmpty()) return activity.sessions.any {
+            it.kind == ActivityKind.PERIOD && week in it.weeks && requireNotNull(it.periodStart) <= 6 && requireNotNull(it.periodEnd) >= 5
+        }
         if (activity.kind != ActivityKind.PERIOD || week !in activity.weeks) return false
         val start = activity.periodStart ?: return false
         val end = activity.periodEnd ?: start
@@ -120,6 +141,7 @@ object ActivityWeekLayout {
     }
 
     fun displayTime(activity: ScheduleActivity): String {
+        if (activity.sessions.isNotEmpty()) return activity.sessions.joinToString("\n", transform = ::sessionTime)
         if (activity.timeText.isNotBlank()) return activity.timeText
         return when (activity.kind) {
             ActivityKind.PERIOD -> {
@@ -140,6 +162,13 @@ object ActivityWeekLayout {
             }
         }
     }
+
+    fun sessionTime(session: ActivitySession): String = when (session.kind) {
+        ActivityKind.PERIOD -> "周${weekdayNames[requireNotNull(session.weekday) - 1]} 第${session.periodStart}-${session.periodEnd}节 · ${session.weeks.joinToString("、")}周"
+        ActivityKind.DAY -> "${session.date}" + if (session.startMinute == null) " 全天" else " ${clock(session.startMinute)}-${clock(requireNotNull(session.endMinute))}"
+    }
+
+    private fun clock(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
 
     internal fun contiguousRanges(visibleDays: List<Int>, selected: List<Int>): List<Pair<Int, Int>> {
         if (selected.isEmpty()) return emptyList()

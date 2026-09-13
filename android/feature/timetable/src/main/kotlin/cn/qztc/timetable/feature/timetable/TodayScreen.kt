@@ -122,6 +122,7 @@ data class CourseEditDraft(
     val periodEnd: Int,
     val weeks: List<Int>,
     val color: Int,
+    val location: cn.qztc.timetable.core.domain.model.ScheduleLocation = cn.qztc.timetable.core.domain.model.ScheduleLocation(name = room),
 )
 
 internal data class PendingCourseSave(
@@ -161,6 +162,8 @@ data class ActivityEditDraft(
     val startDate: LocalDate,
     val endDate: LocalDate,
     val color: Int,
+    val sessions: List<cn.qztc.timetable.core.domain.model.ActivitySession> = emptyList(),
+    val restoreCoursesOnDelete: Boolean = true,
 )
 
 @Composable
@@ -173,7 +176,7 @@ fun TodayScreen(
     onSaveCourseEdit: (DemoOccurrence, CourseEditDraft) -> Unit = { _, _ -> },
     onDeleteCourse: (DemoOccurrence) -> Unit = {},
     onSaveActivity: (ActivityEditDraft, removeMeetingIds: List<String>) -> Unit = { _, _ -> },
-    onDeleteActivity: (String) -> Unit = {},
+    onDeleteActivity: (String, Boolean) -> Unit = { _, _ -> },
     onCoverBottomBar: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -305,7 +308,7 @@ fun TodayScreen(
                 }
             },
             onDelete = {
-                onDeleteActivity(activity.id)
+                onDeleteActivity(activity.id, it)
                 detailActivity = null
             },
         )
@@ -332,6 +335,7 @@ fun TodayScreen(
         BackHandler { mapNavigationOccurrence = null }
         CampusRouteScreen(
             rawDestination = occurrence.room,
+            destinationLocation = occurrence.location,
             onBack = { mapNavigationOccurrence = null },
             onCoverBottomBar = onCoverBottomBar,
         )
@@ -986,7 +990,7 @@ internal fun CourseEditPage(
     }
     var name by remember(editorKey) { mutableStateOf(initial.name) }
     var teacher by remember(editorKey) { mutableStateOf(initial.teacher) }
-    var room by remember(editorKey) { mutableStateOf(initial.room) }
+    var location by remember(editorKey) { mutableStateOf(initial.location) }
     var weekday by remember(editorKey) { mutableStateOf(initial.weekday) }
     var startSlotIndex by remember(editorKey) { mutableStateOf(displaySlotIndexForActual(initial.periodStart)) }
     var endSlotIndex by remember(editorKey) { mutableStateOf(displaySlotIndexForActual(initial.periodEnd)) }
@@ -1010,12 +1014,13 @@ internal fun CourseEditPage(
             CourseEditDraft(
                 name = name.trim(),
                 teacher = teacher.trim(),
-                room = room.trim(),
+                room = location.name.trim(),
                 weekday = weekday,
                 periodStart = startSlot.actualStart,
                 periodEnd = endSlot.actualEnd,
                 weeks = selectedWeeks.sorted(),
                 color = colorValue,
+                location = location,
             ),
         )
     }
@@ -1048,7 +1053,7 @@ internal fun CourseEditPage(
                 if (!warning.isNullOrBlank()) {
                     Text(warning, style = QztcTypography.meta, color = colors.danger)
                 }
-                EditCourseField("教室", room, { room = it })
+                ScheduleLocationField(location) { location = it }
                 EditCourseField("教师", teacher, { teacher = it })
                 FormLabel("上课日期")
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1202,6 +1207,7 @@ internal fun DemoOccurrence.toEditDraft(): CourseEditDraft = CourseEditDraft(
     periodEnd = periodEnd,
     weeks = weeks,
     color = course.color ?: paletteIndex,
+    location = location,
 )
 
 @Composable

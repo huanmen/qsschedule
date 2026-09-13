@@ -367,6 +367,7 @@ fun QztcApp() {
                         course = course.copy(name = draft.name.trim(), color = draft.color),
                         previousMeeting = previousMeeting,
                         meeting = updatedMeeting,
+                        location = draft.location,
                     )
                     refreshSchedule(semesterId)
                     snackbarHostState.showSnackbar("课程已保存")
@@ -417,7 +418,7 @@ fun QztcApp() {
                         sourceType = SourceType.MANUAL,
                         overrideMask = setOf(MeetingField.TEACHER, MeetingField.ROOM, MeetingField.WEEKS),
                     )
-                    timetableRepository.updateCourseAndMeeting(course, null, meeting)
+                    timetableRepository.updateCourseAndMeeting(course, null, meeting, draft.location)
                     refreshSchedule(semesterId)
                     snackbarHostState.showSnackbar("课程已添加")
                 }.onFailure { error ->
@@ -430,9 +431,6 @@ fun QztcApp() {
             scope.launch {
                 runCatching {
                     val semesterId = activeSemesterId ?: error("请先导入课表后再添加活动")
-                    if (removeMeetingIds.isNotEmpty()) {
-                        timetableRepository.deleteMeetings(semesterId, removeMeetingIds)
-                    }
                     val activity = ScheduleActivity(
                         id = draft.id?.takeIf { it.isNotBlank() } ?: "activity:$semesterId:${UUID.randomUUID()}",
                         semesterId = semesterId,
@@ -447,11 +445,12 @@ fun QztcApp() {
                         weeks = if (draft.kind == ActivityKind.PERIOD) draft.weeks else emptyList(),
                         startDate = draft.startDate.takeIf { draft.kind == ActivityKind.DAY },
                         endDate = draft.endDate.takeIf { draft.kind == ActivityKind.DAY },
+                        sessions = draft.sessions,
                     )
-                    timetableRepository.upsertActivity(activity)
+                    timetableRepository.saveActivityWithCoverage(activity, removeMeetingIds)
                     refreshSchedule(semesterId)
                     snackbarHostState.showSnackbar(
-                        if (removeMeetingIds.isEmpty()) "活动已保存" else "活动已保存，冲突课程已去掉",
+                        if (removeMeetingIds.isEmpty()) "活动已保存" else "活动已保存，冲突课次已暂时隐藏",
                     )
                 }.onFailure { error ->
                     snackbarHostState.showSnackbar(error.message ?: "活动保存失败")
@@ -459,10 +458,10 @@ fun QztcApp() {
             }
         }
 
-        val deleteActivity: (String) -> Unit = { activityId ->
+        val deleteActivity: (String, Boolean) -> Unit = { activityId, restore ->
             scope.launch {
                 runCatching {
-                    timetableRepository.deleteActivity(activityId)
+                    timetableRepository.deleteActivity(activityId, restore)
                     activeSemesterId?.let { refreshSchedule(it) }
                     snackbarHostState.showSnackbar("活动已删除")
                 }.onFailure { error ->
@@ -503,14 +502,17 @@ fun QztcApp() {
 
         GlassBackdropHost(
             background = {
-                if (secondaryPage != SecondaryPage.NONE || destination != TopDestination.Mine) {
-                    PageBackground(
+                AnimatedContent(
+                    targetState = secondaryPage != SecondaryPage.NONE || destination != TopDestination.Mine,
+                    transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(120)) },
+                    label = "page-background-transition",
+                    modifier = Modifier.fillMaxSize(),
+                ) { showPageBackground ->
+                    if (showPageBackground) PageBackground(
                         preferences = preferences,
                         darkTheme = darkTheme,
                         reduceMotion = glassSettings.reduceMotion || suspendVisualEffects,
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize().background(colors.solid2))
+                    ) else Box(Modifier.fillMaxSize().background(colors.solid2))
                 }
             },
             suspendEffects = suspendVisualEffects || (destination == TopDestination.Mine && secondaryPage == SecondaryPage.NONE),
@@ -522,6 +524,7 @@ fun QztcApp() {
                 bottomBar = {
                     if (!showingSecondaryPage && !coverBottomBar && !imeVisible) {
                         GlassDock(destination) { dest ->
+                            if (dest == destination && secondaryPage == SecondaryPage.NONE) return@GlassDock
                             transientParentDestination = null
                             if (dest == TopDestination.Today) {
                                 demoScheduleState.selectedDay = demoScheduleState.todayWeekday
@@ -538,7 +541,7 @@ fun QztcApp() {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(if (destination == TopDestination.Mine) colors.solid2 else Color.Transparent)
+                        .background(Color.Transparent)
                         .padding(padding),
                 ) {
                     AnimatedContent(
@@ -891,8 +894,11 @@ fun QztcApp() {
                                 },
                             )
 
-                            SecondaryPage.CAMPUS_ALIASES -> CampusAliasSettingsScreen(
+                            SecondaryPage.CAMPUS_ALIASES -> CampusRouteScreen(
+                                rawDestination = "",
+                                initialMode = "edit",
                                 onBack = { secondaryPage = SecondaryPage.NONE },
+                                onCoverBottomBar = { coverBottomBar = it },
                             )
                             SecondaryPage.CAMPUS_MAP -> CampusRouteScreen(
                                 rawDestination = "",
@@ -1087,6 +1093,7 @@ private suspend fun TimetableRepository.importedSchedule(semester: Semester): Im
         state = state(semester.id),
         activities = activities(semester.id),
         academicDays = academicDays(semester.id),
+        placeBindings = placeBindings(semester.id),
     )
 
 private suspend fun TimetableRepository.semestersWithinImportWindow(): List<Semester> {

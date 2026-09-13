@@ -23,6 +23,19 @@ data class OccurrenceConflict(
  */
 object OccurrenceExpander {
 
+    fun key(occurrence: ClassOccurrence): String = listOf(occurrence.courseId,
+        occurrence.meetingId ?: occurrence.exceptionId.orEmpty(), occurrence.date.toString(),
+        occurrence.periodStart.toString(), occurrence.periodEnd.toString()).joinToString("|")
+
+    fun effective(semester: Semester, state: TimetableState, calendar: AcademicCalendar = AcademicCalendar.EMPTY): List<ClassOccurrence> =
+        (1..semester.totalWeeks).flatMap { expandVisibleWeek(semester, state, it, calendar) }
+
+    private fun visible(occurrences: List<ClassOccurrence>, state: TimetableState): List<ClassOccurrence> {
+        if (state.suppressedOccurrences.isEmpty()) return occurrences
+        val hidden = state.suppressedOccurrences.toHashSet()
+        return occurrences.filterNot { key(it) in hidden }
+    }
+
     fun expand(semester: Semester, state: TimetableState, week: Int? = null): List<ClassOccurrence> {
         val occurrences = mutableListOf<ClassOccurrence>()
 
@@ -99,7 +112,7 @@ object OccurrenceExpander {
         week: Int,
         calendar: AcademicCalendar = AcademicCalendar.EMPTY,
     ): List<ClassOccurrence> {
-        if (calendar.isEmpty) return expand(semester, state, week)
+        if (calendar.isEmpty) return visible(expand(semester, state, week), state)
         val teaching = expand(semester, state)
         val bySlot = teaching.groupBy { it.week to it.weekday }
         val result = mutableListOf<ClassOccurrence>()
@@ -115,7 +128,7 @@ object OccurrenceExpander {
                 }
             }
         }
-        return result.sortedWith(compareBy({ it.date }, { it.periodStart }, { it.courseId }))
+        return visible(result.sortedWith(compareBy({ it.date }, { it.periodStart }, { it.courseId })), state)
     }
 
     fun findConflicts(occurrences: List<ClassOccurrence>): List<OccurrenceConflict> {

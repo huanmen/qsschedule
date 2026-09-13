@@ -35,6 +35,8 @@ node scripts/Import-CampusPlaces.mjs
 
 ## 本地运行
 
+年度校历接口为 `GET /api/calendar/holidays?year=YYYY`，只返回服务端已核验的国务院年度安排，并用 ETag 缓存。未发布年份返回 404；APP 会先使用缓存或随包数据，不推测缺失日期。
+
 ```powershell
 node server.mjs
 ```

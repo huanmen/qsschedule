@@ -70,7 +70,9 @@
     if (!Array.isArray(incomingRegions) || incomingRegions.length > MAX_REGIONS) throw Error('修改区域最多 100 个');
     const regions = incomingRegions.map(regionRecord), regionIds = new Set();
     for (const region of regions) { if (regionIds.has(region.id)) throw Error('区域编号重复'); regionIds.add(region.id); }
-    return {format:FORMAT, version:1, places, deleted, tagCatalog:normalizedCatalog, roads, regions};
+    const display = value.displayPreferences || {defaultTags:['学院','教学楼'],includeUntagged:true,overrides:{}};
+    if(!Array.isArray(display.defaultTags)||display.defaultTags.length>200||display.defaultTags.some(t=>typeof t!=='string'||t.length>40)||typeof display.includeUntagged!=='boolean'||!display.overrides||typeof display.overrides!=='object'||Array.isArray(display.overrides)||Object.entries(display.overrides).some(([id,v])=>!(/^[\w-]{1,100}$/.test(id))||!['show','hide'].includes(v)))throw Error('默认显示设置无效');
+    return {format:FORMAT, version:1, places, deleted, tagCatalog:normalizedCatalog, roads, regions,displayPreferences:clone(display)};
   }
   function create(base, storage) {
     const originals = new Map(base.map(p => [p.id, clone(p)]));
@@ -97,6 +99,16 @@
     }
     return {
       list, get loadError(){return loadError;}, get canUndo(){return !!undo;},
+      preferences(){return clone(state.displayPreferences||{defaultTags:['学院','教学楼'],includeUntagged:true,overrides:{}});},
+      setPreferences(displayPreferences){commit({...state,displayPreferences});},
+      renameTag(tag,replacement){
+        const name=String(replacement||'').trim();
+        if(name.length>MAX_TAG_LENGTH)throw Error('标签最多 40 个字');
+        const updated=list().filter(p=>(p.tags||[]).includes(tag)).map(p=>record({...p,aliases:p.aliases||[],color:p.color||'#1675db',tags:[...new Set(p.tags.flatMap(t=>t===tag?(name?[name]:[]):[t]))]}));
+        const changes=new Map(state.places.map(p=>[p.id,p]));updated.forEach(p=>changes.set(p.id,p));
+        const preferences=this.preferences();preferences.defaultTags=[...new Set(preferences.defaultTags.flatMap(t=>t===tag?(name?[name]:[]):[t]))];
+        commit({...state,places:[...changes.values()],tagCatalog:[...new Set(this.listTags().flatMap(t=>t===tag?(name?[name]:[]):[t]))],displayPreferences:preferences});
+      },
       listRoads(){return clone(state.roads);},
       listRegions(){return clone(state.regions);},
       saveRegion(region){
@@ -131,6 +143,10 @@
         const item = record(p);
         commit({...state, places:[...state.places.filter(x=>x.id!==item.id),item],deleted:state.deleted.filter(id=>id!==item.id),tagCatalog:[...new Set([...state.tagCatalog,...item.tags])]}, true);
       },
+      saveWithPreferences(p,displayPreferences){
+        const item=record(p);
+        commit({...state,places:[...state.places.filter(x=>x.id!==item.id),item],deleted:state.deleted.filter(id=>id!==item.id),tagCatalog:[...new Set([...state.tagCatalog,...item.tags])],displayPreferences},true);
+      },
       remove(id) {
         if (!list().some(p=>p.id===id)) throw Error('地点已不存在');
         const previous = clone(state);
@@ -146,7 +162,7 @@
       exportText(){ return JSON.stringify(state,null,2); },
       importText(text) {
         if (text.length > 5*1024*1024) throw Error('文件大于 5 MB');
-        const incoming = validate(JSON.parse(text));
+        const raw=JSON.parse(text),incoming = validate(raw);
         const places = new Map(state.places.map(p=>[p.id,p])), deleted = new Set(state.deleted);
         for (const id of incoming.deleted){places.delete(id);deleted.add(id);}
         for (const p of incoming.places){places.set(p.id,p);deleted.delete(p.id);}
@@ -154,7 +170,7 @@
         for(const road of incoming.roads) roads.set(road.id,road);
         const regions = new Map(state.regions.map(r=>[r.id,r]));
         for(const region of incoming.regions) regions.set(region.id,region);
-        commit({...state,places:[...places.values()],deleted:[...deleted],tagCatalog:[...new Set([...state.tagCatalog,...incoming.tagCatalog])],roads:[...roads.values()],regions:[...regions.values()]},true);undo = null;
+        commit({...state,places:[...places.values()],deleted:[...deleted],tagCatalog:[...new Set([...state.tagCatalog,...incoming.tagCatalog])],roads:[...roads.values()],regions:[...regions.values()],displayPreferences:raw.displayPreferences?incoming.displayPreferences:this.preferences()},true);undo = null;
       }
     };
   }

@@ -142,12 +142,15 @@
       }
       let path;
       try{path=window.dijkstra.find_path(graph,source,destination);}catch{return {error:'这两个地点的道路尚未连通'};}
-      const pixels=[];let meters=0;
+      const pixels=[],displayPixels=[];let meters=0;
       for(let i=1;i<path.length;i++){
         const key=path[i-1]+'|'+path[i],piece=geometry.has(key)?geometry.get(key):baseGeometry.get(key);
         const points=pointsFor(piece);pixels.push(...(pixels.length?points.slice(1):points));meters+=piece.meters;
+        // Keep every graph junction; remove sub-metre raster jitter only within a road piece.
+        const simplified=window.L?L.LineUtil.simplify(points.map(p=>L.point(p)),.6/mpp).map(p=>[p.x,p.y]):points;
+        displayPixels.push(...(displayPixels.length?simplified.slice(1):simplified));
       }
-      return {meters:Math.round(meters),points:pixels.map(latlng),pixels,method:'edited-road-network',
+      return {meters:Math.round(meters),points:pixels.map(latlng),displayPoints:displayPixels.map(latlng),pixels,method:'edited-road-network',
         startDistance:+a.distanceMeters.toFixed(1),endDistance:+b.distanceMeters.toFixed(1)};
     }
     return {plan,snap,metersPerPixel:mpp};

@@ -4,7 +4,7 @@ import java.net.URI
 
 internal object OfflineMapPolicy {
     const val ROOT = "https://appassets.androidplatform.net/assets/offline-campus/"
-    const val START = ROOT + "app.html"
+    const val START = ROOT + "mobile.html"
 
     fun allows(url: String): Boolean = runCatching {
         val uri = URI(url)

@@ -3,6 +3,7 @@ package cn.qztc.timetable.core.data.db
 import cn.qztc.timetable.core.domain.calendar.AcademicDay
 import cn.qztc.timetable.core.domain.calendar.AcademicDayKind
 import cn.qztc.timetable.core.domain.model.ActivityKind
+import cn.qztc.timetable.core.domain.model.ActivitySession
 import cn.qztc.timetable.core.domain.model.Course
 import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.domain.model.ExceptionType
@@ -172,6 +173,7 @@ internal object EntityMappers {
         weeksCsv = activity.weeks.joinToString(","),
         startDate = activity.startDate?.toString(),
         endDate = activity.endDate?.toString(),
+        sessionsJson = json.encodeToString(ListSerializer(ActivitySession.serializer()), activity.effectiveSessions()),
     )
 
     fun toDomain(entity: ActivityEntity) = ScheduleActivity(
@@ -188,6 +190,7 @@ internal object EntityMappers {
         weeks = entity.weeksCsv.split(',').mapNotNull { it.toIntOrNull() },
         startDate = entity.startDate?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
         endDate = entity.endDate?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+        sessions = json.decodeFromString(ListSerializer(ActivitySession.serializer()), entity.sessionsJson),
     )
 
     fun toEntity(day: AcademicDay) = AcademicDayEntity(

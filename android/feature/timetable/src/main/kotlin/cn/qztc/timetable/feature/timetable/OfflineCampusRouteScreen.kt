@@ -46,7 +46,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 @Keep
-internal class OfflineMapBridge(
+internal class LegacyOfflineMapBridge(
     private val locate: () -> Unit,
     private val importAction: () -> Unit,
     private val export: (String) -> Unit,
@@ -69,7 +69,7 @@ internal class OfflineMapBridge(
 
 @SuppressLint("SetJavaScriptEnabled", "MissingPermission")
 @Composable
-fun CampusRouteScreen(
+internal fun LegacyEmbeddedCampusRouteScreen(
     rawDestination: String,
     onBack: () -> Unit,
     onCoverBottomBar: (Boolean) -> Unit = {},
@@ -181,7 +181,7 @@ fun CampusRouteScreen(
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false
                     settings.blockNetworkLoads = true
-                    addJavascriptInterface(OfflineMapBridge(
+                    addJavascriptInterface(LegacyOfflineMapBridge(
                         locate = {
                             if (hasLocation) { locationTick++; lastLocation?.let(::sendLocation) }
                             else permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))

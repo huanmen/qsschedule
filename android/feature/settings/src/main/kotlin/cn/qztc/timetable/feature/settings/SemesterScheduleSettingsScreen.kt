@@ -1,10 +1,7 @@
 package cn.qztc.timetable.feature.settings
 
-import android.Manifest
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.domain.calendar.AcademicDay
 import cn.qztc.timetable.core.domain.calendar.AcademicDayKind
 import cn.qztc.timetable.core.domain.calendar.OfficialPublicHolidays
-import cn.qztc.timetable.core.domain.calendar.PublicHolidayCalendar
 import cn.qztc.timetable.core.domain.calendar.SemesterCalendar
 import cn.qztc.timetable.core.domain.calendar.WEEKDAY_SHORT_NAMES
 import cn.qztc.timetable.core.domain.calendar.weekdayLabel
@@ -84,49 +80,27 @@ fun SemesterScheduleSettingsScreen(
     val scope = rememberCoroutineScope()
     var importing by remember { mutableStateOf(false) }
 
-    fun loadDeviceHolidays() {
+    fun loadOfficialHolidays() {
         if (importing) return
         if (parsedStart == null) { validationMessage = "请先填写有效的开学日期"; return }
         val requestSemester = workingSemester
         importing = true
-        syncMessage = "正在读取系统节假日日历"
+        syncMessage = "正在获取年度校历安排"
         scope.launch {
             try {
-                val first = SemesterCalendar.dateOf(requestSemester, 1, 1)
-                val last = SemesterCalendar.dateOf(requestSemester, requestSemester.totalWeeks, 7)
-                val result = withContext(Dispatchers.IO) { DeviceAcademicCalendar.read(context, requestSemester.id, first, last) }
+                val years = (SemesterCalendar.dateOf(requestSemester, 1, 1).year..SemesterCalendar.dateOf(requestSemester, requestSemester.totalWeeks, 7).year).toList()
+                val result = withContext(Dispatchers.IO) { OfficialHolidayApi.load(context, years, requestSemester.id) }
                 if (latestSemester != requestSemester) {
                     syncMessage = "学期日期已变化，请重新导入"
-                } else result.fold(
-                    onSuccess = { imported ->
-                        val merged = PublicHolidayCalendar.merge(days, imported)
-                        val added = merged.size - days.size
-                        days = merged
-                        syncMessage = when {
-                            imported.isEmpty() -> "系统日历没有可识别的节假日，可使用国务院安排或手动添加"
-                            added == 0 -> "这些日期已在校历中，保留原有设置"
-                            else -> "已加入 $added 天；调休日请指定补课星期，点击保存后生效"
-                        }
-                    },
-                    onFailure = { syncMessage = "读取日历失败，请检查读取日历权限后重试" },
-                )
+                } else {
+                    val merged = days + result.filter { candidate -> days.none { it.date == candidate.date } }
+                    val added = merged.size - days.size
+                    days = merged.sortedBy { it.date }
+                    syncMessage = if (added == 0) "这些日期已在校历中，保留原有设置" else "已加入 $added 天；调休日请指定补课星期，点击保存后生效"
+                }
+            } catch (error: Exception) {
+                syncMessage = error.message ?: "校历服务暂不可用，已保留本地设置"
             } finally { importing = false }
-        }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(RequestPermission()) { granted ->
-        if (granted) {
-            loadDeviceHolidays()
-        } else {
-            syncMessage = "需要读取日历权限，才能从系统节假日日历获取放假和调休"
-        }
-    }
-
-    fun requestDeviceHolidays() {
-        if (DeviceAcademicCalendar.hasPermission(context)) {
-            loadDeviceHolidays()
-        } else {
-            permissionLauncher.launch(Manifest.permission.READ_CALENDAR)
         }
     }
 
@@ -192,7 +166,7 @@ fun SemesterScheduleSettingsScreen(
             item {
                 Text("放假与调休", style = QztcTypography.section, color = colors.mut)
                 Text(
-                    "放假当天按无课显示节假日名称。调休日可指定要用哪一周、周几的课；当周、当天会标成「本周」「本日」。可从系统节假日日历或国务院已公布安排填入，不会把校历写进系统日历。",
+                    "放假当天按无课显示节假日名称。调休日可指定要用哪一周、周几的课；当周、当天会标成「本周」「本日」。可从年度校历服务或手动填入。",
                     style = QztcTypography.meta,
                     color = colors.mut,
                     modifier = Modifier.padding(top = QztcSpacing.sm),
@@ -228,21 +202,21 @@ fun SemesterScheduleSettingsScreen(
                 }
             }
             item {
-                OutlinedButton(onClick = { requestDeviceHolidays() }, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
-                    Text("从系统日历获取放假调休")
+                OutlinedButton(onClick = { loadOfficialHolidays() }, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
+                    Text("更新年度校历")
                 }
                 OutlinedButton(
                     onClick = {
                         if (parsedStart == null) { validationMessage = "请先填写有效的开学日期"; return@OutlinedButton }
                         val official = OfficialPublicHolidays.forSemester(workingSemester)
-                        val merged = PublicHolidayCalendar.merge(days, official)
+                        val merged = days + official.filter { candidate -> days.none { it.date == candidate.date } }
                         val added = merged.size - days.size
                         days = merged
                         val first = SemesterCalendar.dateOf(workingSemester, 1, 1)
                         val last = SemesterCalendar.dateOf(workingSemester, workingSemester.totalWeeks, 7)
                         val unsupported = (first.year..last.year).filter { it !in OfficialPublicHolidays.supportedYears }
                         syncMessage = when {
-                            official.isEmpty() -> "本学期没有可填入的已内置安排，请使用系统日历或手动添加"
+                            official.isEmpty() -> "本学期没有可填入的年度安排，请手动添加"
                             added == 0 -> "这些日期已在校历中，保留原有设置"
                             else -> "已加入 $added 天；调休日请指定补课星期，点击保存后生效"
                         } + if (unsupported.isNotEmpty()) "。${unsupported.joinToString()} 年尚未内置" else ""

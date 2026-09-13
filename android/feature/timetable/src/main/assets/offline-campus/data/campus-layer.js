@@ -6,11 +6,12 @@
   const layout=window.CampusLayout;
   const map=L.map('map',{
     center:layout.crop.center,zoom:16,minZoom:14,maxZoom:19,zoomSnap:.25,
-    rotate:true,bearing:layout.bearing,rotateControl:false,touchRotate:false,shiftKeyRotate:false,
+    rotate:true,bearing:layout.bearing,rotateControl:false,touchRotate:document.body.classList.contains('mobile-map'),shiftKeyRotate:false,
     zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false
   });
   window.campusMap=map;
   layout.attach(map);
+  setTimeout(()=>map.invalidateSize({pan:false}),0);
   const tileConfig=window.CAMPUS_TILE_CONFIG||{clean:'amap-no-label-cropped/{z}/{x}/{y}.png',original:'amap-cropped/{z}/{x}/{y}.png'};
   const Tiles=L.TileLayer.extend({
     _isValidTile(coords){
@@ -45,17 +46,17 @@
     if(road)L.polyline(road.points,{pane:'surfaces',color:'#fff',weight:4,opacity:.95,interactive:false}).addTo(map);
   }
   for(const field of layout.fields)new layout.AthleticsLayer(field).addTo(map);
-  $('original').addEventListener('change',()=>{
+  $('original')?.addEventListener('change',()=>{
     // Reattach so fractional view zooms still request integer XYZ tile levels.
     map.removeLayer(tiles);
     tiles.setUrl($('original').checked?tileConfig.original:tileConfig.clean);
     tiles.addTo(map);
   });
-  $('fit-campus').addEventListener('click',()=>layout.fit(map));
-  function updateLevel(){$('level-status').textContent=map.getZoom()+' 级';}
+  $('fit-campus')?.addEventListener('click',()=>layout.fit(map));
+  function updateLevel(){if($('level-status'))$('level-status').textContent=map.getZoom()+' 级';}
   map.on('zoomend',updateLevel);
   new ResizeObserver(()=>map.invalidateSize({animate:false})).observe($('map'));
   updateLevel();
-  $('data-count').textContent=data.places.filter(p=>p.status==='verified').length+' 个地点已对照原图，'+data.places.filter(p=>p.status==='area').length+' 个区域地点，'+data.places.filter(p=>p.status==='regional').length+' 个扩展区域地点，'+data.pendingPlaces.length+' 条旧记录待核对。';
+  if($('data-count'))$('data-count').textContent=data.places.filter(p=>p.status==='verified').length+' 个地点已对照原图，'+data.places.filter(p=>p.status==='area').length+' 个区域地点，'+data.places.filter(p=>p.status==='regional').length+' 个扩展区域地点，'+data.pendingPlaces.length+' 条旧记录待核对。';
   window.__campusDebug={data,map,roads,layout,bounds:L.latLngBounds(layout.crop.corners),tiles,latlng};
 })();

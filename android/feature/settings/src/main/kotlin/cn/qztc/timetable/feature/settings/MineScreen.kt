@@ -163,7 +163,7 @@ fun MineScreen(
             ),
             SettingItem(
                 "学期与校历",
-                "开学日期、放假、调休，可从系统日历或国务院安排填入",
+                "开学日期、放假、调休，可从年度校历服务或手动填入",
                 Icons.Outlined.Schedule,
                 value = state.activeSemesterStartDateLabel,
                 onClick = onStartDateClick,
@@ -193,7 +193,7 @@ fun MineScreen(
                 onClick = onCampusMapClick,
             ),
             SettingItem(
-                "地点名称映射",
+                "地图编辑设置",
                 "同一地点可有多个名称，搜索和拼音都会匹配",
                 Icons.Outlined.Place,
                 onClick = onCampusAliasClick,

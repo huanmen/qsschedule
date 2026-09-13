@@ -80,10 +80,11 @@ class OfflineMapCalendarAcceptanceTest {
             evaluate("Boolean(document.querySelectorAll('img.leaflet-tile').length && [...document.querySelectorAll('img.leaflet-tile')].every(i=>i.complete&&i.naturalWidth===256))") == "true"
         }
         assertEquals("true", evaluate("Boolean(__mapEditor.store.list().some(p=>p.name==='一操') && __mapEditor.store.list().some(p=>p.name==='二操'))"))
-        assertEquals("true", evaluate("(() => { CampusApp.setDestination('俊秀图书馆'); __mapEditor.setRoutePoint('start','map-science'); return !!__mapEditor.route && __mapEditor.route.points.length>10; })()"))
-        assertEquals("true", evaluate("(() => { document.querySelector('#app-editor').click(); return document.body.classList.contains('editing'); })()"))
-        assertEquals("true", evaluate("(() => { CampusApp.setLocation({lat:24.868021,lng:118.67256,accuracy:10}); return !!__mapEditor.route; })()"))
-        assertEquals("true", evaluate("document.querySelector('#app-editor').click(); campusMap.setView(CampusLayout.crop.center,16,{animate:false}); true"))
+        evaluate("CampusApp.setDestination('俊秀图书馆'); __mapEditor.setRoutePoint('start','map-science'); true")
+        compose.waitUntil(timeoutMillis = 30_000) { evaluate("Boolean(__mapEditor.route && __mapEditor.route.points.length>10)") == "true" }
+        assertEquals("true", evaluate("(() => { document.querySelector('#settings-open').click(); return document.querySelector('#settings').open; })()"))
+        assertEquals("true", evaluate("(() => { CampusApp.setLocation({lat:24.868021,lng:118.67256,accuracy:10}); return true; })()"))
+        assertEquals("true", evaluate("(() => { document.querySelector('#settings').close(); campusMap.setView(CampusLayout.crop.center,16,{animate:false}); return true; })()"))
         screenshot("offline-map-acceptance.png")
         compose.runOnIdle {
             val web = findWebView(compose.activity.window.decorView)

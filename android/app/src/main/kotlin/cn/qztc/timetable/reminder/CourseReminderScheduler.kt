@@ -10,6 +10,7 @@ import androidx.work.workDataOf
 import cn.qztc.timetable.feature.timetable.ImportedSchedule
 import cn.qztc.timetable.core.domain.model.OccurrenceState
 import cn.qztc.timetable.core.domain.schedule.OccurrenceExpander
+import cn.qztc.timetable.core.domain.calendar.AcademicCalendar
 import cn.qztc.timetable.notifications.QztcNotifications
 import java.time.Duration
 import java.time.LocalDateTime
@@ -85,7 +86,7 @@ object CourseReminderScheduler {
         val courses = schedule.state.courses.associateBy { it.id }
         val periods = schedule.periods.associateBy { it.no }
         val horizon = now.toLocalDate().plusDays(7)
-        return OccurrenceExpander.expand(schedule.semester, schedule.state)
+        return OccurrenceExpander.effective(schedule.semester, schedule.state, AcademicCalendar(schedule.academicDays))
             .asSequence()
             .filter { it.state != OccurrenceState.CANCELLED && !it.date.isAfter(horizon) }
             .mapNotNull { occurrence ->

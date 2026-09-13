@@ -21,7 +21,9 @@ android {
     buildTypes {
         release {
             // Release verification is intentionally unsigned; signing stays outside the repository.
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 

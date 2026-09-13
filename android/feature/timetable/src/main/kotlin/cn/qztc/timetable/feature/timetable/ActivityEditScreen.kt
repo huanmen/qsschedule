@@ -73,6 +73,7 @@ internal fun ScheduleActivity.toEditDraft(
     startDate = startDate ?: fallbackDate,
     endDate = endDate ?: startDate ?: fallbackDate,
     color = color ?: 0,
+    sessions = effectiveSessions(),
 )
 
 internal fun ActivityEditDraft.toScheduleActivity(semesterId: String): ScheduleActivity = ScheduleActivity(
@@ -83,6 +84,7 @@ internal fun ActivityEditDraft.toScheduleActivity(semesterId: String): ScheduleA
     timeText = "",
     kind = kind,
     color = color,
+    sessions = sessions,
     weekday = weekday.takeIf { kind == ActivityKind.PERIOD },
     periodStart = periodStart.takeIf { kind == ActivityKind.PERIOD },
     periodEnd = periodEnd.takeIf { kind == ActivityKind.PERIOD },
@@ -118,7 +120,7 @@ internal fun ActivityDetailPage(
     fallbackDate: LocalDate,
     onBack: () -> Unit,
     onSave: (ActivityEditDraft) -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (Boolean) -> Unit,
 ) {
     val colors = LocalQztcColors.current
     val palette = visualCourseColor(activity.color ?: 0)
@@ -214,7 +216,7 @@ private fun ActivityDetailLine(label: String, value: String) {
 }
 
 @Composable
-internal fun ActivityEditPage(
+internal fun ActivitySessionTimingPage(
     title: String,
     editorKey: String,
     initial: ActivityEditDraft,
@@ -304,10 +306,7 @@ internal fun ActivityEditPage(
                 Modifier.padding(horizontal = QztcSpacing.xl),
                 verticalArrangement = Arrangement.spacedBy(QztcSpacing.md),
             ) {
-                EditCourseField("活动名", name, { name = it })
-                EditCourseField("备注", note, { note = it })
-                FormLabel("活动类型")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showDelete) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EditChoice("按课程时间", kind == ActivityKind.PERIOD, Modifier.weight(1f)) {
                         kind = ActivityKind.PERIOD
                     }

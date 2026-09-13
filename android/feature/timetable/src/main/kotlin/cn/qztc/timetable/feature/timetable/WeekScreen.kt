@@ -126,7 +126,7 @@ fun WeekScreen(
     onDeleteCourse: (DemoOccurrence) -> Unit = {},
     onAddCourse: (CourseEditDraft) -> Unit = {},
     onSaveActivity: (ActivityEditDraft, removeMeetingIds: List<String>) -> Unit = { _, _ -> },
-    onDeleteActivity: (String) -> Unit = {},
+    onDeleteActivity: (String, Boolean) -> Unit = { _, _ -> },
     resetToCurrentWeekRequest: Int = 0,
     weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.HIDE_EMPTY,
     onVisualTransition: () -> Unit = {},
@@ -303,7 +303,7 @@ fun WeekScreen(
             onBack = { editingActivity = null },
             onSave = { draft -> trySaveActivity(draft, ::closeActivityPages) },
             onDelete = {
-                onDeleteActivity(activity.id)
+                onDeleteActivity(activity.id, it)
                 closeActivityPages()
             },
         )
@@ -336,7 +336,7 @@ fun WeekScreen(
             onBack = { detailActivity = null },
             onSave = { draft -> trySaveActivity(draft, ::closeActivityPages) },
             onDelete = {
-                onDeleteActivity(activity.id)
+                onDeleteActivity(activity.id, it)
                 closeActivityPages()
             },
         )
@@ -1195,22 +1195,12 @@ private fun MergedActivityCell(
                 overflow = TextOverflow.Clip,
                 textAlign = TextAlign.Center,
             )
-            if (!compact && block.timeText.isNotBlank()) {
-                Text(
-                    block.timeText,
-                    style = QztcTypography.compact,
-                    color = palette.tx(colors.isDark).copy(alpha = .84f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Clip,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            if (!compact && block.note.isNotBlank()) {
+            if (block.note.isNotBlank()) {
                 Text(
                     block.note,
                     style = QztcTypography.compact,
                     color = palette.tx(colors.isDark).copy(alpha = .72f),
-                    maxLines = 3,
+                    maxLines = if (compact) 1 else 3,
                     overflow = TextOverflow.Clip,
                     textAlign = TextAlign.Center,
                 )

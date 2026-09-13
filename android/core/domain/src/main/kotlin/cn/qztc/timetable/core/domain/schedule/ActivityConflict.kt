@@ -31,7 +31,16 @@ object ActivityConflict {
         activity: ScheduleActivity,
         meeting: CourseMeeting,
         dateOf: (week: Int, weekday: Int) -> LocalDate,
-    ): Boolean = when (activity.kind) {
+    ): Boolean = if (activity.sessions.isNotEmpty()) {
+        activity.sessions.any { session ->
+            when (session.kind) {
+                ActivityKind.PERIOD -> session.weekday == meeting.weekday &&
+                    periodsOverlap(requireNotNull(session.periodStart), requireNotNull(session.periodEnd), meeting.periodStart, meeting.periodEnd) &&
+                    meeting.weekRule.weeks.any { it in session.weeks }
+                ActivityKind.DAY -> meeting.weekRule.weeks.any { dateOf(it, meeting.weekday) == session.date }
+            }
+        }
+    } else when (activity.kind) {
         ActivityKind.PERIOD -> {
             val weekday = activity.weekday ?: return false
             val start = activity.periodStart ?: return false

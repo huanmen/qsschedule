@@ -13,6 +13,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.RenderProcessGoneDetail
+import android.view.ViewGroup
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -135,8 +142,18 @@ fun QnuImportScreen(
     var mergeReview by remember { mutableStateOf<PersonalClassMerger.Result?>(null) }
     var accountUser by remember(savedCredentials) { mutableStateOf(savedCredentials?.username.orEmpty()) }
     var accountPassword by remember(savedCredentials) { mutableStateOf(savedCredentials?.password.orEmpty()) }
+    val diagnostics = remember(context) { QnuImportDiagnostics(context) }
+    var importJob by remember { mutableStateOf<Job?>(null) }
+    var rendererFailed by remember { mutableStateOf(false) }
+    val exportDiagnostics = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if(uri != null) scope.launch {
+            runCatching { val report=diagnostics.exportText();withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(report.toByteArray()) } } }
+                .onSuccess { status="诊断已导出，不包含账号和课程内容" }.onFailure { status="诊断导出失败" }
+        }
+    }
 
     LaunchedEffect(Unit) {
+        diagnostics.record("open_import")
         intranetGate = if (withContext(Dispatchers.IO) { QnuIntranetProbe.isReachable() }) {
             IntranetGate.Ready
         } else {
@@ -161,6 +178,7 @@ fun QnuImportScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            importJob?.cancel()
             webView?.apply {
                 stopLoading()
                 clearHistory()
@@ -168,6 +186,7 @@ fun QnuImportScreen(
                 removeAllViews()
                 destroy()
             }
+            webView = null
         }
     }
 
@@ -217,6 +236,7 @@ fun QnuImportScreen(
     }
 
     fun startOneClickImport() {
+        if(importStarted || pageLoading || rendererFailed) return
         val view = webView ?: return
         val semester = selectedSemester
         if (semester == null) {
@@ -232,48 +252,53 @@ fun QnuImportScreen(
             return
         }
         importStarted = true
+        diagnostics.record("begin_import")
         personalBuffer = null
         classBuffer = null
         status = "正在自动读取个人课表和班级课表…"
-        scope.launch {
+        importJob?.cancel()
+        importJob = scope.launch {
             try {
                 if (!QnuEndpointPolicy.isCourseSelectionUrl(currentUrl)) {
                     view.loadUrl(selectionUrl)
-                    if (!waitUntil { QnuEndpointPolicy.isCourseSelectionUrl(currentUrl) }) {
+                    if (!waitUntil { !pageLoading && QnuEndpointPolicy.isCourseSelectionUrl(currentUrl) }) {
                         failOneClick("无法打开学期课表入口，请确认已登录后再试")
                         return@launch
                     }
                     delay(400)
                 }
                 status = "正在读取课程安排表…"
+                diagnostics.record("read_arrangements")
                 val arrangementProfiles = readTimetableHtml(view)
-                    ?.let { QnuTimetableParser.parseHtml(it).courseProfiles }
+                    ?.let { withContext(Dispatchers.Default) { QnuTimetableParser.parseHtml(it).courseProfiles } }
                     .orEmpty()
                 status = "正在打开个人课表…"
                 if (!clickSchoolTimetable(view, QnuTimetableKind.PERSONAL)) {
                     failOneClick("页面上没有找到个人课表入口")
                     return@launch
                 }
-                waitUntil { QnuEndpointPolicy.isTimetableUrl(currentUrl) }
+                waitUntil { !pageLoading && QnuEndpointPolicy.isTimetableUrl(currentUrl) }
                 delay(450)
                 rememberSession(currentUrl)
                 status = "正在解析个人课表…"
+                diagnostics.record("parse_personal")
                 val personal = parseTimetableFromWebView(view, semesterId)
                     ?.let { QnuTimetableImporter.applyCourseProfiles(it, arrangementProfiles) }
 
                 status = "正在打开班级课表…"
                 view.loadUrl(selectionUrl)
-                if (!waitUntil { QnuEndpointPolicy.isCourseSelectionUrl(currentUrl) }) {
+                if (!waitUntil { !pageLoading && QnuEndpointPolicy.isCourseSelectionUrl(currentUrl) }) {
                     finishMergedImport(personal, null)
                     return@launch
                 }
                 delay(450)
                 val classOpened = clickSchoolTimetable(view, QnuTimetableKind.CLASS)
                 val classTable = if (classOpened) {
-                    waitUntil { QnuEndpointPolicy.isTimetableUrl(currentUrl) }
+                    waitUntil { !pageLoading && QnuEndpointPolicy.isTimetableUrl(currentUrl) }
                     delay(450)
                     rememberSession(currentUrl)
                     status = "正在解析班级课表…"
+                    diagnostics.record("parse_class")
                     parseTimetableFromWebView(view, semesterId)
                         ?.let { QnuTimetableImporter.applyCourseProfiles(it, arrangementProfiles) }
                 } else {
@@ -286,9 +311,16 @@ fun QnuImportScreen(
                     )
                     return@launch
                 }
+                diagnostics.record("merge_ready")
                 finishMergedImport(personal, classTable)
-            } catch (_: Exception) {
+            } catch (cancelled: CancellationException) {
+                diagnostics.record("cancel_import")
+                throw cancelled
+            } catch (error: Exception) {
+                diagnostics.record("import_error",error)
                 failOneClick("自动导入失败，请确认已登录并连上学校内网后再试")
+            } finally {
+                importStarted = false
             }
         }
     }
@@ -447,6 +479,7 @@ fun QnuImportScreen(
         TextButton(onClick = { showAccount = !showAccount }) {
             Text(if (showAccount) "收起账号" else if (savedCredentials != null) "已保存教务账号" else "登录自动填充")
         }
+        TextButton(onClick = { exportDiagnostics.launch("教务导入-诊断.json") }) { Text("导出导入诊断") }
         if (showAccount) {
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.sm),
@@ -492,7 +525,12 @@ fun QnuImportScreen(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            AndroidView(
+            if(rendererFailed) {
+                Column(Modifier.padding(QztcSpacing.xl)) {
+                    Text("教务网页异常退出，原课表和登录会话已保留。")
+                    Button(onClick = { rendererFailed=false;pageLoading=true;diagnostics.record("retry_renderer") }) { Text("重新打开网页") }
+                }
+            } else AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = {
                     if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
@@ -529,6 +567,14 @@ fun QnuImportScreen(
                             return false
                         }
                         view.webViewClient = object : WebViewClient() {
+                            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                diagnostics.record("renderer_gone",rendererCrashed=detail.didCrash())
+                                importJob?.cancel();importStarted=false;pageLoading=false;rendererFailed=true
+                                if(webView===view)webView=null
+                                (view.parent as? ViewGroup)?.removeView(view)
+                                view.destroy()
+                                return true
+                            }
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                                 handleNavigation(request.url.toString(), request.isForMainFrame)
 
@@ -537,6 +583,8 @@ fun QnuImportScreen(
                                 handleNavigation(url, true)
 
                             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                                if(view!==webView)return
+                                diagnostics.record("page_started")
                                 currentUrl = url
                                 pageLoading = true
                                 if (importStarted) return
@@ -554,6 +602,8 @@ fun QnuImportScreen(
                             }
 
                             override fun onPageFinished(view: WebView, url: String) {
+                                if(view!==webView)return
+                                diagnostics.record("page_finished")
                                 currentUrl = url
                                 pageLoading = false
                                 when {
@@ -575,6 +625,7 @@ fun QnuImportScreen(
                                     }
                                     QnuEndpointPolicy.isCourseSelectionUrl(url) -> {
                                         readSemesterCatalog(view) { catalog ->
+                                            if(view!==webView)return@readSemesterCatalog
                                             semesterCatalog = catalog
                                             val pageSemester = catalog.selectedSemester()
                                             val requested = pendingSemester
@@ -613,6 +664,7 @@ fun QnuImportScreen(
 
                             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                                 if (request.isForMainFrame) {
+                                    diagnostics.record("page_network_error")
                                     pageLoading = false
                                     intranetGate = IntranetGate.NeedVpn
                                     status = "无法打开教务页面，请先连接校园 VPN"
@@ -1041,9 +1093,12 @@ private suspend fun waitUntil(timeoutMs: Long = 12_000, predicate: () -> Boolean
 }
 
 private suspend fun parseTimetableFromWebView(view: WebView, semesterId: String): ImportedTimetable? {
+    var previous: String? = null
     repeat(8) { attempt ->
         delay(if (attempt == 0) 400 else 350)
         val html = readTimetableHtml(view) ?: return@repeat
+        if(html == previous)return@repeat
+        previous=html
         val imported = withContext(Dispatchers.Default) {
             QnuTimetableImporter.importHtml(html, semesterId)
         }
@@ -1055,21 +1110,23 @@ private suspend fun parseTimetableFromWebView(view: WebView, semesterId: String)
     return null
 }
 
-private suspend fun readTimetableHtml(view: WebView): String? =
-    suspendCancellableCoroutine { continuation ->
+private suspend fun readTimetableHtml(view: WebView): String? = withTimeout(6_000) {
+    val encoded = suspendCancellableCoroutine<String?> { continuation ->
         view.post {
-            view.evaluateJavascript(READ_TIMETABLE_HTML_SCRIPT) { encoded ->
-                if (!continuation.isActive) return@evaluateJavascript
-                val html = runCatching {
-                    when {
-                        encoded.isNullOrBlank() || encoded == "null" -> null
-                        else -> JSONTokener(encoded).nextValue() as? String
-                    }
-                }.getOrNull()?.takeIf { it.isNotBlank() }
-                continuation.resume(html)
+            if(!continuation.isActive)return@post
+            view.evaluateJavascript(READ_TIMETABLE_HTML_SCRIPT) { result ->
+                if (continuation.isActive) continuation.resume(result)
             }
         }
     }
+    withContext(Dispatchers.Default) {
+        if(encoded.isNullOrBlank()||encoded=="null")null else {
+            val html=JSONTokener(encoded).nextValue() as? String
+            require(html!="__QZTC_TOO_LARGE__") { "课表页面过大，请重新打开学期后重试" }
+            html?.takeIf { it.isNotBlank() }
+        }
+    }
+}
 
 private enum class QnuTimetableKind(val label: String, val pageButton: String) {
     PERSONAL("个人课表", "个人课表"),
@@ -1080,7 +1137,7 @@ private const val READ_TIMETABLE_HTML_SCRIPT = """
 (() => {
   const docs = [];
   const collect = (doc) => {
-    if (!doc) return;
+    if (!doc || docs.includes(doc) || docs.length >= 32) return;
     docs.push(doc);
     for (const frame of doc.querySelectorAll('iframe, frame')) {
       try { collect(frame.contentDocument); } catch (e) {}
@@ -1088,7 +1145,8 @@ private const val READ_TIMETABLE_HTML_SCRIPT = """
   };
   collect(document);
   const preferred = docs.find(doc => doc.querySelector('#timetable, table.infolist_hr')) || docs[0];
-  return preferred?.documentElement?.outerHTML || '';
+  const html = preferred?.documentElement?.outerHTML || '';
+  return html.length > 2000000 ? '__QZTC_TOO_LARGE__' : html;
 })();
 """
 

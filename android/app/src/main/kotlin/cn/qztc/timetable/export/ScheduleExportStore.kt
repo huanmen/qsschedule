@@ -7,6 +7,9 @@ import cn.qztc.timetable.core.domain.model.OccurrenceState
 import cn.qztc.timetable.core.domain.model.Period
 import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.domain.schedule.OccurrenceExpander
+import cn.qztc.timetable.core.domain.calendar.AcademicCalendar
+import cn.qztc.timetable.core.domain.calendar.AcademicDay
+import cn.qztc.timetable.core.domain.model.ScheduleActivity
 import cn.qztc.timetable.core.domain.schedule.TimetableState
 import cn.qztc.timetable.feature.timetable.ImportedSchedule
 import java.io.File
@@ -30,6 +33,9 @@ class ScheduleExportStore(private val context: Context) {
                     semester = schedule.semester,
                     periods = schedule.periods,
                     timetable = schedule.state,
+                    activities = schedule.activities,
+                    academicDays = schedule.academicDays,
+                    placeBindings = schedule.placeBindings,
                 ),
             ),
             Charsets.UTF_8,
@@ -45,7 +51,7 @@ class ScheduleExportStore(private val context: Context) {
             add("VERSION:2.0")
             add("PRODID:-//QZTC//Timetable//CN")
             add("CALSCALE:GREGORIAN")
-            OccurrenceExpander.expand(schedule.semester, schedule.state)
+            OccurrenceExpander.effective(schedule.semester, schedule.state, AcademicCalendar(schedule.academicDays))
                 .filter { it.state != OccurrenceState.CANCELLED }
                 .forEach { occurrence ->
                     val course = courses[occurrence.courseId] ?: return@forEach
@@ -98,4 +104,7 @@ private data class ScheduleExport(
     val semester: Semester,
     val periods: List<Period>,
     val timetable: TimetableState,
+    val activities: List<ScheduleActivity> = emptyList(),
+    val academicDays: List<AcademicDay> = emptyList(),
+    val placeBindings: Map<String, cn.qztc.timetable.core.domain.model.ScheduleLocation> = emptyMap(),
 )

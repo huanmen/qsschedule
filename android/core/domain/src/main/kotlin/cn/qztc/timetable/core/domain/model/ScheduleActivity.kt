@@ -25,8 +25,26 @@ data class ScheduleActivity(
     val weeks: List<Int> = emptyList(),
     @Serializable(LocalDateSerializer::class) val startDate: LocalDate? = null,
     @Serializable(LocalDateSerializer::class) val endDate: LocalDate? = null,
+    val sessions: List<ActivitySession> = emptyList(),
 ) {
-    fun appliesOn(week: Int, weekday: Int, date: LocalDate): Boolean = when (kind) {
+    fun effectiveSessions(): List<ActivitySession> {
+        if (sessions.isNotEmpty()) return sessions
+        return when (kind) {
+            ActivityKind.PERIOD -> if (weekday in 1..7 && periodStart in 1..13 && weeks.isNotEmpty()) {
+                listOf(ActivitySession("$id:legacy", kind, weekday, periodStart, periodEnd ?: periodStart, weeks))
+            } else emptyList()
+            ActivityKind.DAY -> {
+                val first = startDate ?: return emptyList()
+                val last = endDate ?: first
+                generateSequence(first) { if (it < last) it.plusDays(1) else null }
+                    .takeWhile { it <= last }.map { ActivitySession("$id:$it", kind, date = it) }.toList()
+            }
+        }
+    }
+
+    fun appliesOn(week: Int, weekday: Int, date: LocalDate): Boolean = if (sessions.isNotEmpty()) {
+        sessions.any { it.appliesOn(week, weekday, date) }
+    } else when (kind) {
         ActivityKind.PERIOD ->
             this.weekday == weekday && week in weeks
         ActivityKind.DAY -> {

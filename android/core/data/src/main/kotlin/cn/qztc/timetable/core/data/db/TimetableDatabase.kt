@@ -19,8 +19,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ActivityEntity::class,
         AcademicDayEntity::class,
         UserSettingsEntity::class,
+        ActivitySuppressionEntity::class,
+        SchedulePlaceBindingEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class TimetableDatabase : RoomDatabase() {
@@ -42,7 +44,7 @@ abstract class TimetableDatabase : RoomDatabase() {
                 TimetableDatabase::class.java,
                 name,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             if (allowMainThreadQueries) builder.allowMainThreadQueries()
             return builder.build()
         }
@@ -112,6 +114,29 @@ abstract class TimetableDatabase : RoomDatabase() {
                     "CREATE UNIQUE INDEX IF NOT EXISTS `index_academic_days_semesterId_date` " +
                         "ON `academic_days` (`semesterId`, `date`)",
                 )
+            }
+        }
+
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE `activities` ADD COLUMN `sessionsJson` TEXT NOT NULL DEFAULT '[]'")
+                database.execSQL("CREATE TABLE IF NOT EXISTS `activity_suppressions` (`id` TEXT NOT NULL, `semesterId` TEXT NOT NULL, `activityId` TEXT, `occurrenceKey` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_suppressions_semesterId` ON `activity_suppressions` (`semesterId`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_suppressions_activityId` ON `activity_suppressions` (`activityId`)")
+                database.execSQL("CREATE TABLE IF NOT EXISTS `schedule_place_bindings` (`ownerId` TEXT NOT NULL, `semesterId` TEXT NOT NULL, `locationJson` TEXT NOT NULL, PRIMARY KEY(`ownerId`))")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_schedule_place_bindings_semesterId` ON `schedule_place_bindings` (`semesterId`)")
+                // Use the same legacy decoder as normal reads, without requiring SQLite JSON extensions.
+                database.query("SELECT * FROM activities").use { cursor ->
+                    fun text(column: String) = cursor.getString(cursor.getColumnIndexOrThrow(column))
+                    fun number(column: String): Int? = cursor.getColumnIndexOrThrow(column).let { if (cursor.isNull(it)) null else cursor.getInt(it) }
+                    while (cursor.moveToNext()) {
+                        val entity = ActivityEntity(text("id"), text("semesterId"), text("name"), text("note"), text("timeText"),
+                            text("kind"), number("color"), number("weekday"), number("periodStart"), number("periodEnd"),
+                            text("weeksCsv"), text("startDate"), text("endDate"))
+                        val migrated = EntityMappers.toEntity(EntityMappers.toDomain(entity))
+                        database.execSQL("UPDATE activities SET sessionsJson = ? WHERE id = ?", arrayOf(migrated.sessionsJson, entity.id))
+                    }
+                }
             }
         }
     }

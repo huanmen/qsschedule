@@ -1,6 +1,7 @@
 package cn.qztc.timetable.core.data.db
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -117,6 +118,22 @@ data class ActivityEntity(
     val weeksCsv: String,
     val startDate: String?,
     val endDate: String?,
+    @ColumnInfo(defaultValue = "'[]'") val sessionsJson: String = "[]",
+)
+
+@Entity(tableName = "activity_suppressions", indices = [Index("semesterId"), Index("activityId")])
+data class ActivitySuppressionEntity(
+    @PrimaryKey val id: String,
+    val semesterId: String,
+    val activityId: String?,
+    val occurrenceKey: String,
+)
+
+@Entity(tableName = "schedule_place_bindings", indices = [Index("semesterId")])
+data class SchedulePlaceBindingEntity(
+    @PrimaryKey val ownerId: String,
+    val semesterId: String,
+    val locationJson: String,
 )
 
 @Entity(

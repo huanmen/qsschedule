@@ -44,6 +44,17 @@ const AMAP_ROUTE_TIMEOUT_MS = Math.max(1000, Number(process.env.AMAP_ROUTE_TIMEO
 const submissions = new Map();
 const routeRequests = new Map();
 const sessions = new Map();
+const OFFICIAL_HOLIDAYS = Object.freeze({
+  2025: [
+    ["2025-01-01","元旦","HOLIDAY"],["2025-01-28","春节","HOLIDAY"],["2025-01-29","春节","HOLIDAY"],["2025-01-30","春节","HOLIDAY"],["2025-01-31","春节","HOLIDAY"],["2025-02-01","春节","HOLIDAY"],["2025-02-02","春节","HOLIDAY"],["2025-02-03","春节","HOLIDAY"],["2025-02-04","春节","HOLIDAY"],
+    ["2025-04-04","清明节","HOLIDAY"],["2025-04-05","清明节","HOLIDAY"],["2025-04-06","清明节","HOLIDAY"],["2025-05-01","劳动节","HOLIDAY"],["2025-05-02","劳动节","HOLIDAY"],["2025-05-03","劳动节","HOLIDAY"],["2025-05-04","劳动节","HOLIDAY"],["2025-05-05","劳动节","HOLIDAY"],["2025-05-31","端午节","HOLIDAY"],["2025-06-01","端午节","HOLIDAY"],["2025-06-02","端午节","HOLIDAY"],["2025-10-01","国庆中秋","HOLIDAY"],["2025-10-02","国庆中秋","HOLIDAY"],["2025-10-03","国庆中秋","HOLIDAY"],["2025-10-04","国庆中秋","HOLIDAY"],["2025-10-05","国庆中秋","HOLIDAY"],["2025-10-06","国庆中秋","HOLIDAY"],["2025-10-07","国庆中秋","HOLIDAY"],["2025-10-08","国庆中秋","HOLIDAY"],
+    ["2025-01-26","春节调休","MAKEUP"],["2025-02-08","春节调休","MAKEUP"],["2025-04-27","劳动节调休","MAKEUP"],["2025-09-28","国庆调休","MAKEUP"],["2025-10-11","国庆调休","MAKEUP"]
+  ],
+  2026: [
+    ["2026-01-01","元旦","HOLIDAY"],["2026-01-02","元旦","HOLIDAY"],["2026-01-03","元旦","HOLIDAY"],["2026-02-15","春节","HOLIDAY"],["2026-02-16","春节","HOLIDAY"],["2026-02-17","春节","HOLIDAY"],["2026-02-18","春节","HOLIDAY"],["2026-02-19","春节","HOLIDAY"],["2026-02-20","春节","HOLIDAY"],["2026-02-21","春节","HOLIDAY"],["2026-02-22","春节","HOLIDAY"],["2026-02-23","春节","HOLIDAY"],["2026-04-04","清明节","HOLIDAY"],["2026-04-05","清明节","HOLIDAY"],["2026-04-06","清明节","HOLIDAY"],["2026-05-01","劳动节","HOLIDAY"],["2026-05-02","劳动节","HOLIDAY"],["2026-05-03","劳动节","HOLIDAY"],["2026-05-04","劳动节","HOLIDAY"],["2026-05-05","劳动节","HOLIDAY"],["2026-06-19","端午节","HOLIDAY"],["2026-06-20","端午节","HOLIDAY"],["2026-06-21","端午节","HOLIDAY"],["2026-09-25","中秋节","HOLIDAY"],["2026-09-26","中秋节","HOLIDAY"],["2026-09-27","中秋节","HOLIDAY"],["2026-10-01","国庆节","HOLIDAY"],["2026-10-02","国庆节","HOLIDAY"],["2026-10-03","国庆节","HOLIDAY"],["2026-10-04","国庆节","HOLIDAY"],["2026-10-05","国庆节","HOLIDAY"],["2026-10-06","国庆节","HOLIDAY"],["2026-10-07","国庆节","HOLIDAY"],
+    ["2026-01-04","元旦调休","MAKEUP"],["2026-02-14","春节调休","MAKEUP"],["2026-02-28","春节调休","MAKEUP"],["2026-05-09","劳动节调休","MAKEUP"],["2026-09-20","国庆调休","MAKEUP"],["2026-10-10","国庆调休","MAKEUP"]
+  ]
+});
 
 const now = () => new Date().toISOString();
 const json = (value) => JSON.stringify(value);
@@ -483,6 +494,15 @@ async function handleApi(request, response, url) {
   const segments = url.pathname.split("/").filter(Boolean);
   if (url.pathname === "/api/health" && request.method === "GET") {
     send(response, 200, { ok: true, updatedAt: database.updatedAt, localEditor: LOCAL_EDITOR });
+    return true;
+  }
+  if (url.pathname === "/api/calendar/holidays" && request.method === "GET") {
+    const year = Number(url.searchParams.get("year"));
+    const records = Number.isInteger(year) ? OFFICIAL_HOLIDAYS[year] : null;
+    if (!records) { fail(response, 404, "该年份尚未发布校历安排"); return true; }
+    const etag = `W/\"holidays-${year}-v1\"`;
+    if (request.headers["if-none-match"] === etag) { response.writeHead(304, { ETag: etag, "Cache-Control": "public, max-age=86400" }); response.end(); return true; }
+    send(response, 200, { year, version: 1, source: "国务院年度节假日安排（经服务端核验）", publishedAt: "2026-01-01", days: records.map(([date,name,kind]) => ({ date, name, kind })) }, { ETag: etag, "Cache-Control": "public, max-age=86400" });
     return true;
   }
   if (url.pathname === "/api/map/static" && request.method === "GET") {

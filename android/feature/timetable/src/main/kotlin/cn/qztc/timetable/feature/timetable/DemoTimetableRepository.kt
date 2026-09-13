@@ -87,6 +87,7 @@ data class DemoOccurrence(
     val layoutPeriodEnd: Int = periodEnd,
     val meetingId: String? = null,
     val weeks: List<Int> = emptyList(),
+    val location: cn.qztc.timetable.core.domain.model.ScheduleLocation = cn.qztc.timetable.core.domain.model.ScheduleLocation(name = room),
 ) {
     val id: String = "${course.id}-$weekday-$periodStart"
 }
@@ -126,6 +127,7 @@ data class ImportedSchedule(
     val state: TimetableState,
     val activities: List<ScheduleActivity> = emptyList(),
     val academicDays: List<AcademicDay> = emptyList(),
+    val placeBindings: Map<String, cn.qztc.timetable.core.domain.model.ScheduleLocation> = emptyMap(),
 )
 
 enum class TodayScenario(val label: String, val time: LocalTime, val weekday: Int) {
@@ -235,6 +237,7 @@ class DemoScheduleState {
                     layoutPeriodEnd = occurrence.periodEnd,
                     meetingId = occurrence.meetingId,
                     weeks = occurrence.meetingId?.let { meetings[it]?.weekRule?.weeks }.orEmpty(),
+                    location = schedule.placeBindings[occurrence.meetingId] ?: cn.qztc.timetable.core.domain.model.ScheduleLocation(name = occurrence.room.orEmpty()),
                 )
             }
             .sortedWith(compareBy(DemoOccurrence::weekday, DemoOccurrence::periodStart))
@@ -257,10 +260,12 @@ class DemoScheduleState {
         visibleDays = visibleDays,
         dateOf = { weekday -> dateFor(week, weekday) },
         includeLunchPeriods = includeLunchPeriods,
+        periods = importedSchedule?.periods ?: DemoTimetableRepository.periods,
     )
 
     fun loadImported(schedule: ImportedSchedule) {
         importedSchedule = schedule
+        CampusScheduleOverlay.current = schedule
         selectedDay = referenceWeekday
         pending.clear()
         applied.clear()

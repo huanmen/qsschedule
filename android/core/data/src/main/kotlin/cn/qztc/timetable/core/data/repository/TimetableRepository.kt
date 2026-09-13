@@ -1,6 +1,10 @@
 package cn.qztc.timetable.core.data.repository
 
 import androidx.room.withTransaction
+import cn.qztc.timetable.core.data.db.ActivitySuppressionEntity
+import cn.qztc.timetable.core.data.db.SchedulePlaceBindingEntity
+import cn.qztc.timetable.core.domain.model.ScheduleLocation
+import cn.qztc.timetable.core.domain.calendar.AcademicCalendar
 import cn.qztc.timetable.core.data.db.ChangeSetEntity
 import cn.qztc.timetable.core.data.db.EntityMappers
 import cn.qztc.timetable.core.data.db.SyncRunEntity
@@ -81,6 +85,7 @@ class TimetableRepository(private val db: TimetableDatabase) {
         courses = timetableDao.courses(semesterId).map(EntityMappers::toDomain),
         meetings = timetableDao.meetings(semesterId).map(EntityMappers::toDomain),
         exceptions = timetableDao.exceptions(semesterId).map(EntityMappers::toDomain),
+        suppressedOccurrences = timetableDao.suppressions(semesterId).map { it.occurrenceKey }.distinct(),
     )
 
     suspend fun periodScheme(semesterId: String): PeriodScheme? =
@@ -206,14 +211,17 @@ class TimetableRepository(private val db: TimetableDatabase) {
         course: Course,
         previousMeeting: CourseMeeting?,
         meeting: CourseMeeting?,
+        location: ScheduleLocation? = null,
     ) {
         db.withTransaction {
             timetableDao.upsertCourse(EntityMappers.toEntity(course))
             if (previousMeeting != null && (meeting == null || previousMeeting.id != meeting.id)) {
                 timetableDao.deleteMeeting(previousMeeting.id)
+                timetableDao.deletePlaceBinding(previousMeeting.id)
             }
             if (meeting != null) {
                 timetableDao.upsertMeeting(EntityMappers.toEntity(meeting, course.semesterId))
+                if (location != null) savePlaceBinding(course.semesterId, meeting.id, location)
             }
         }
     }
@@ -250,7 +258,38 @@ class TimetableRepository(private val db: TimetableDatabase) {
     suspend fun upsertActivity(activity: ScheduleActivity) =
         timetableDao.upsertActivity(EntityMappers.toEntity(activity))
 
-    suspend fun deleteActivity(id: String) = timetableDao.deleteActivity(id)
+    suspend fun saveActivityWithCoverage(activity: ScheduleActivity, replaceMeetingIds: List<String>) = db.withTransaction {
+        val semester = requireNotNull(semester(activity.semesterId))
+        val periods = (periodScheme(semester.id) ?: PeriodSchemeFactory.forSemester(semester.id)).periods
+        val unhidden = state(semester.id).copy(suppressedOccurrences = emptyList())
+        val replacing = replaceMeetingIds.toSet()
+        val occurrences = OccurrenceExpander.effective(semester, unhidden, AcademicCalendar(academicDays(semester.id)))
+        val next = occurrences.filter { occurrence ->
+            occurrence.isActive && occurrence.meetingId in replacing &&
+                activity.effectiveSessions().any { it.overlaps(occurrence, periods) }
+        }.map { occurrence ->
+            val key = OccurrenceExpander.key(occurrence)
+            ActivitySuppressionEntity("${activity.id}:$key", semester.id, activity.id, key)
+        }
+        upsertActivity(activity)
+        timetableDao.clearActivitySuppressions(activity.id)
+        if (next.isNotEmpty()) timetableDao.upsertSuppressions(next)
+    }
+
+    suspend fun deleteActivity(id: String, restoreCourses: Boolean = true) = db.withTransaction {
+        if (restoreCourses) timetableDao.clearActivitySuppressions(id) else timetableDao.detachActivitySuppressions(id)
+        timetableDao.deleteActivity(id)
+    }
+
+    suspend fun hiddenCourses(semesterId: String): List<ActivitySuppressionEntity> = timetableDao.suppressions(semesterId)
+
+    suspend fun restoreHiddenCourse(id: String) = timetableDao.restoreSuppression(id)
+
+    suspend fun placeBindings(semesterId: String): Map<String, ScheduleLocation> = timetableDao.placeBindings(semesterId)
+        .associate { it.ownerId to json.decodeFromString(ScheduleLocation.serializer(), it.locationJson) }
+
+    suspend fun savePlaceBinding(semesterId: String, ownerId: String, location: ScheduleLocation) =
+        timetableDao.upsertPlaceBinding(SchedulePlaceBindingEntity(ownerId, semesterId, json.encodeToString(ScheduleLocation.serializer(), location)))
 
     suspend fun academicDays(semesterId: String): List<AcademicDay> =
         timetableDao.academicDays(semesterId).map(EntityMappers::toDomain)

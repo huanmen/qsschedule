@@ -14,6 +14,7 @@ data class TimetableState(
     val courses: List<Course> = emptyList(),
     val meetings: List<CourseMeeting> = emptyList(),
     val exceptions: List<ScheduleException> = emptyList(),
+    val suppressedOccurrences: List<String> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = courses.isEmpty() && meetings.isEmpty() && exceptions.isEmpty()

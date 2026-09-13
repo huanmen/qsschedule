@@ -75,6 +75,30 @@ interface TimetableDao {
     @Query("DELETE FROM activities WHERE id = :id")
     suspend fun deleteActivity(id: String)
 
+    @Query("SELECT * FROM activity_suppressions WHERE semesterId = :semesterId")
+    suspend fun suppressions(semesterId: String): List<ActivitySuppressionEntity>
+
+    @Upsert
+    suspend fun upsertSuppressions(records: List<ActivitySuppressionEntity>)
+
+    @Query("DELETE FROM activity_suppressions WHERE activityId = :activityId")
+    suspend fun clearActivitySuppressions(activityId: String)
+
+    @Query("UPDATE activity_suppressions SET activityId = NULL WHERE activityId = :activityId")
+    suspend fun detachActivitySuppressions(activityId: String)
+
+    @Query("DELETE FROM activity_suppressions WHERE id = :id")
+    suspend fun restoreSuppression(id: String)
+
+    @Query("SELECT * FROM schedule_place_bindings WHERE semesterId = :semesterId")
+    suspend fun placeBindings(semesterId: String): List<SchedulePlaceBindingEntity>
+
+    @Upsert
+    suspend fun upsertPlaceBinding(binding: SchedulePlaceBindingEntity)
+
+    @Query("DELETE FROM schedule_place_bindings WHERE ownerId = :ownerId")
+    suspend fun deletePlaceBinding(ownerId: String)
+
     @Query("SELECT * FROM academic_days WHERE semesterId = :semesterId ORDER BY date")
     suspend fun academicDays(semesterId: String): List<AcademicDayEntity>
 

@@ -49,7 +49,7 @@ fun PrivacyAboutScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     Text("课表、导入记录和快照默认保存在本机。教务登录信息使用 Android Keystore 保护，不会写入日志或分享内容。", style = QztcTypography.body, color = colors.mut)
                     Text("后台同步只在用户开启后运行，学校页面和网络请求仍受系统权限与学校网络条件影响。", style = QztcTypography.body, color = colors.mut)
                     Text("定位权限仅用于校内路线起点和路线更新，位置不会写入课表、快照或日志，也不会由本项目上传。", style = QztcTypography.body, color = colors.mut)
-                    Text("读取日历权限仅用于从系统节假日日历获取放假和调休日，不会写入系统日历，也不会读取或保存私人日程内容。", style = QztcTypography.body, color = colors.mut)
+                    Text("校历日期来自年度校历服务或用户手动设置。应用不会读取或写入系统日历。", style = QztcTypography.body, color = colors.mut)
                 }
             }
             GlassSurface(

@@ -46,7 +46,7 @@ fun DayScheduleScreen(
     onBack: () -> Unit,
     coursePresetColors: List<Int> = CoursePalette.indices.toList(),
     onSaveActivity: (ActivityEditDraft, List<String>) -> Unit = { _, _ -> },
-    onDeleteActivity: (String) -> Unit = {},
+    onDeleteActivity: (String, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
@@ -81,7 +81,7 @@ fun DayScheduleScreen(
                 }
             },
             onDelete = {
-                onDeleteActivity(activity.id)
+                onDeleteActivity(activity.id, it)
                 detailActivity = null
             },
         )

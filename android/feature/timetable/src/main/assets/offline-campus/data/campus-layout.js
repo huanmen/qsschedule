@@ -78,7 +78,7 @@
     const svg=document.createElementNS(ns,'svg');svg.classList.add('campus-crop-mask');svg.setAttribute('aria-hidden','true');
     const path=document.createElementNS(ns,'path');path.setAttribute('fill','#fff');path.setAttribute('fill-rule','evenodd');svg.append(path);map.getContainer().append(svg);
     const compass=L.control({position:'topright'});
-    compass.onAdd=()=>{const el=L.DomUtil.create('div','campus-compass');const arrow=document.createElement('span');arrow.textContent='↑';arrow.style.transform='rotate('+bearing*180/Math.PI+'deg)';el.append(arrow,document.createTextNode('北'));return el;};
+    compass.onAdd=()=>{const el=L.DomUtil.create('button','campus-compass');el.type='button';el.title='恢复默认方向';el.setAttribute('aria-label','恢复默认方向');const arrow=document.createElement('span');arrow.textContent='↑';const update=()=>arrow.style.transform='rotate('+map.getBearing()+'deg)';update();map.on('rotate',update);el.append(arrow,document.createTextNode('北'));L.DomEvent.disableClickPropagation(el);el.addEventListener('click',()=>map.setBearing(bearing*180/Math.PI));return el;};
     compass.addTo(map);
     function updateMask() {
       const size=map.getSize();svg.setAttribute('viewBox','0 0 '+size.x+' '+size.y);
@@ -88,13 +88,15 @@
     let correcting=false;
     function constrain() {
       if(correcting)return;
-      const point=rotate(toLocal(map.getCenter()),bearing), half=map.getSize().divideBy(2*2**(map.getZoom()-zoom));
+      const point=rotate(toLocal(map.getCenter()),bearing), size=map.getSize().divideBy(2*2**(map.getZoom()-zoom));
+      const delta=map.getBearing()*Math.PI/180-bearing,c=Math.abs(Math.cos(delta)),s=Math.abs(Math.sin(delta));
+      const half=L.point(c*size.x+s*size.y,s*size.x+c*size.y);
       const clamp=(v,min,max,h)=>max-min<=h*2?(min+max)/2:Math.max(min+h,Math.min(max-h,v));
       const next=L.point(clamp(point.x,crop.min.x,crop.max.x,half.x),clamp(point.y,crop.min.y,crop.max.y,half.y));
       if(next.distanceTo(point)*2**(map.getZoom()-zoom)>1){correcting=true;map.setView(toLatLng(rotate(next,-bearing)),map.getZoom(),{animate:false});correcting=false;}
     }
-    map.on('move zoom resize',updateMask);
-    map.on('moveend zoomend resize',constrain);
+    map.on('move zoom resize rotate',updateMask);
+    map.on('moveend zoomend resize rotate',constrain);
     fit(map);updateMask();
   }
   const AthleticsLayer=L.Layer.extend({
