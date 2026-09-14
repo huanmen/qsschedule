@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -226,6 +227,10 @@ fun CampusRouteScreen(
                     override fun onPageFinished(view: WebView,url: String) {
                         if(url != OfflineMapPolicy.START) return
                         pageReady=true;call("CampusApp.setMode(${JSONObject.quote(initialMode)})")
+                        fun hex(color: androidx.compose.ui.graphics.Color) = "#%06x".format(color.toArgb() and 0xffffff)
+                        val theme=JSONObject().put("accent",hex(colors.accent)).put("ink",hex(colors.ink))
+                            .put("muted",hex(colors.mut)).put("surface",hex(colors.solid)).put("on-accent",hex(colors.onAccent))
+                        call("CampusApp.setTheme($theme)")
                         val binding=destinationLocation
                         if(binding != null) {
                             val p=JSONObject().put("name",binding.name).put("placeId",binding.placeId)

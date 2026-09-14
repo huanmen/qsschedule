@@ -77,6 +77,23 @@ class PersonalClassMergerTest {
         assertEquals("王老师、李老师", merged.meetings.single().teacher)
     }
 
+    @Test fun `same title and start period have separate choices and repeated class rows coalesce`() {
+        val p = course("p", "合成语言课")
+        val c = course("c", p.name)
+        val pShort = meeting(p.id, 2, 1, 1, "甲", "A101")
+        val pLong = meeting(p.id, 2, 1, 2, "乙", "A102")
+        val cShort = meeting(c.id, 2, 1, 1, "丙", "A101")
+        val cLong = meeting(c.id, 2, 1, 2, "丁", "A102")
+        val personal = state(p, pShort, pLong)
+        val result = PersonalClassMerger.merge(personal, state(c, cShort, cLong, cLong.copy(id = "repeat", teacher = "戊")))
+        assertEquals(2, result.teacherConflicts.size)
+        assertEquals(2, result.teacherConflicts.map { it.meetingId }.distinct().size)
+        assertEquals(listOf("丁", "戊"), result.teacherConflicts.single { it.meetingId == pLong.id }.extraTeachers)
+        val applied = PersonalClassMerger.apply(personal, emptyList(), mapOf(pLong.id to "己"))
+        assertEquals("甲", applied.meetings.single { it.id == pShort.id }.teacher)
+        assertEquals("己", applied.meetings.single { it.id == pLong.id }.teacher)
+    }
+
     private fun course(id: String, name: String) = Course(
         id = id,
         semesterId = "sem",

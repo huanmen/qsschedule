@@ -10,6 +10,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,6 +67,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.ui.glass.GlassRole
@@ -137,7 +141,7 @@ fun WeekScreen(
     modifier: Modifier = Modifier,
 ) {
     val currentWeek = scheduleState.currentWeek
-    var week by rememberSaveable { mutableStateOf(initialWeek ?: currentWeek) }
+    var week by rememberSaveable(scheduleState.importedSchedule?.semester?.id) { mutableStateOf(initialWeek ?: currentWeek) }
     var weekSheetOpen by remember { mutableStateOf(false) }
     var previewControlsVisible by remember { mutableStateOf(false) }
     var previewPressed by remember { mutableStateOf(false) }
@@ -162,6 +166,7 @@ fun WeekScreen(
     LaunchedEffect(scheduleState.importedSchedule?.semester?.id, totalWeeks) {
         week = week.coerceIn(1, totalWeeks.coerceAtLeast(1))
     }
+    LaunchedEffect(week) { onWeekChanged(week) }
 
     fun changeWeek(next: Int) {
         val target = next.coerceIn(1, totalWeeks.coerceAtLeast(1))
@@ -498,11 +503,14 @@ fun WeekScreen(
                             .weight(1f)
                             .padding(start = 14.dp, end = 14.dp, top = weekHeaderGap, bottom = 2.dp),
                     ) {
+                        val gridWidth = maxWidth
                         val periodHeight = weekFittedPeriodHeightDp(
                             availableHeightDp = maxHeight.value,
                             hasLunchClass = hasLunchClass,
                         ).dp
-                        val metrics = weekGridMetrics(periodHeight)
+                        val fittedHeight = measuredWeekPeriodHeight(occurrences,activityBlocks,visibleDays,compactWeekend,gridWidth,periodHeight)
+                        val metrics = weekGridMetrics(fittedHeight)
+                        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                         WeekGrid(
                             occurrences = occurrences,
                             activityBlocks = activityBlocks,
@@ -513,10 +521,11 @@ fun WeekScreen(
                             visibleDays = visibleDays,
                             onCourseClick = onCourseClick,
                             onActivityClick = onActivityClick,
-                            gridWidth = maxWidth,
+                            gridWidth = gridWidth,
                             metrics = metrics,
                             periodFor = scheduleState::periodFor,
                         )
+                        }
                     }
                 }
             }
@@ -800,6 +809,41 @@ private fun WeekHeader(
 }
 
 @Composable
+private fun measuredWeekPeriodHeight(
+    occurrences: List<DemoOccurrence>, blocks: List<ActivityWeekBlock>, visibleDays: List<Int>,
+    compactWeekend: Boolean, width: Dp, minimum: Dp,
+): Dp {
+    val measurer = rememberTextMeasurer(cacheSize = 128)
+    val density = LocalDensity.current
+    val style = QztcTypography.compact
+    return remember(occurrences,blocks,visibleDays,compactWeekend,width,minimum,density,style) {
+        val weight = visibleDays.sumOf { dayColumnWeight(it,compactWeekend).toDouble() }.toFloat()
+        val unit = (width-timeColumnWidth-gridGap*visibleDays.size)/weight
+        fun height(text: String, available: Dp): Dp {
+            if(text.isBlank())return 0.dp
+            val pixels = with(density) { available.roundToPx().coerceAtLeast(1) }
+            return with(density) { measurer.measure(text,style,constraints=Constraints(maxWidth=pixels)).size.height.toDp() }
+        }
+        var required = minimum.coerceAtMost(44.dp)
+        for (o in occurrences.filter { it.weekday in visibleDays && !it.ghost }) {
+            val available = unit*dayColumnWeight(o.weekday,compactWeekend)-8.dp
+            val titleWidth = available-if(o.cancelled||o.moved) 16.dp else 0.dp
+            val needed = height(o.course.name,titleWidth)+height(o.teacher,available)+height(o.room,available)+12.dp
+            required = maxOf(required,(needed/(o.layoutPeriodEnd-o.layoutPeriodStart+1).coerceAtLeast(1)).coerceIn(40.dp,48.dp))
+        }
+        for (block in blocks) {
+            val span = visibleDays.filter { it in block.startWeekday..block.endWeekday }
+            if(span.isEmpty())continue
+            val columns = span.sumOf { dayColumnWeight(it,compactWeekend).toDouble() }.toFloat()
+            val available = unit*columns+gridGap*(span.size-1)-8.dp
+            val needed = height(block.name,available)+height(block.note,available)+10.dp
+            required = maxOf(required,(needed/(block.periodEnd-block.periodStart+1).coerceAtLeast(1)).coerceIn(40.dp,48.dp))
+        }
+        required
+    }
+}
+
+@Composable
 private fun WeekGrid(
     occurrences: List<DemoOccurrence>,
     activityBlocks: List<ActivityWeekBlock>,
@@ -1072,7 +1116,6 @@ private fun MergedCourseCell(
                     occurrence.course.name,
                     style = QztcTypography.compact.copy(textDecoration = if (occurrence.cancelled) TextDecoration.LineThrough else null),
                     color = palette.tx(colors.isDark),
-                    maxLines = if (periodCount == 1) 4 else 7,
                     overflow = TextOverflow.Clip,
                     modifier = Modifier.weight(1f),
                 )
@@ -1092,7 +1135,6 @@ private fun MergedCourseCell(
                         occurrence.teacher,
                         style = QztcTypography.compact,
                         color = palette.tx(colors.isDark).copy(alpha = .84f),
-                        maxLines = if (periodCount == 1) 3 else 5,
                         overflow = TextOverflow.Clip,
                     )
                 }
@@ -1100,7 +1142,6 @@ private fun MergedCourseCell(
                     occurrence.room,
                     style = QztcTypography.compact,
                     color = palette.tx(colors.isDark).copy(alpha = .72f),
-                    maxLines = if (periodCount == 1) 3 else 5,
                     overflow = TextOverflow.Clip,
                 )
             }
@@ -1189,7 +1230,6 @@ private fun MergedActivityCell(
                 block.name,
                 style = QztcTypography.compact,
                 color = palette.tx(colors.isDark),
-                maxLines = if (compact) 3 else 4,
                 overflow = TextOverflow.Clip,
                 textAlign = TextAlign.Center,
             )
@@ -1198,7 +1238,6 @@ private fun MergedActivityCell(
                     block.note,
                     style = QztcTypography.compact,
                     color = palette.tx(colors.isDark).copy(alpha = .72f),
-                    maxLines = if (compact) 1 else 3,
                     overflow = TextOverflow.Clip,
                     textAlign = TextAlign.Center,
                 )

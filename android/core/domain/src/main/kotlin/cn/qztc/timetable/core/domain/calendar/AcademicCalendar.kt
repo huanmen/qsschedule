@@ -16,7 +16,7 @@ sealed class AcademicDaySchedule {
  * 把放假、调休日映射成「这一天实际上哪一周周几的课」。
  */
 class AcademicCalendar(days: List<AcademicDay> = emptyList()) {
-    private val byDate = days.associateBy { it.date }
+    private val byDate = AcademicDayRanges.normalize(days).associateBy { it.date }
 
     val isEmpty: Boolean get() = byDate.isEmpty()
 

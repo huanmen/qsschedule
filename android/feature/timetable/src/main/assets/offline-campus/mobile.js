@@ -13,6 +13,15 @@
   map.attributionControl?.remove();if(window.__campusDebug?.roads)map.removeLayer(window.__campusDebug.roads);
   const normalize=text=>String(text||'').replace(/泉州师范学院|东海校区|主校区|\s/g,'').toLowerCase();
   const status=text=>{$('app-status').textContent=text;};
+  function tool(element,name,label){
+    element.replaceChildren();element.title=label;element.setAttribute('aria-label',label);
+    const icon=document.createElement('span');icon.className='tool-icon';icon.setAttribute('aria-hidden','true');
+    icon.style.setProperty('--icon',`url('./vendor/lucide/icons/${name}.svg')`);element.append(icon);
+  }
+  for(const [id,name,label] of [['app-locate','locate-fixed','定位'],['fit-campus','maximize','校区全览'],['new-place','plus','新增地点'],['filter-open','sliders-horizontal','筛选地点'],['settings-open','settings-2','地图编辑设置']])tool($(id),name,label);
+  const actions=L.control({position:'topleft'});
+  actions.onAdd=()=>{const el=document.querySelector('.map-actions');L.DomEvent.disableClickPropagation(el);L.DomEvent.disableScrollPropagation(el);return el;};actions.addTo(map);
+  tool(document.querySelector('.leaflet-control-zoom-in'),'plus','放大');tool(document.querySelector('.leaflet-control-zoom-out'),'minus','缩小');
   function attempt(action){try{return action();}catch(error){status(error.message||'操作失败，原数据保留');}}
   function button(label,action){const el=document.createElement('button');el.type='button';el.textContent=label;el.addEventListener('click',()=>attempt(action));return el;}
   function close(id){$(id).close();}
@@ -140,7 +149,7 @@
       const points=result.displayPoints||result.points;
       L.polyline(points,{pane:'routes',color:'#fff',weight:7,interactive:false,smoothFactor:0}).addTo(routeLayer);
       L.polyline(points,{pane:'routes',color:'#1682ea',weight:4,interactive:false,smoothFactor:0}).addTo(routeLayer);
-      $('route-status').textContent=from.name+' → '+to.name+' · '+result.meters+' 米';status('');
+      $('route-status').textContent=from.name+' → '+to.name+' · '+result.meters+' 米';$('selected-panel').hidden=true;status('');
     }catch(error){if(version===requestVersion)$('route-status').textContent=error.message;}
   }
   function clearRoute(){requestVersion++;routeEnd=null;routeResult=null;routeLayer.clearLayers();$('route-panel').hidden=true;render();}
@@ -205,9 +214,13 @@
   $('fit-route').onclick=()=>{if(routeResult)map.fitBounds(routeResult.points,{padding:[30,30],maxZoom:18,animate:false});};$('campus-clear-route').onclick=clearRoute;
   $('app-external').onclick=()=>{const p=byId.get(routeEnd||selected);if(p)native?.openNavigation(p.name,p.coordinate.lat,p.coordinate.lng);};
   $('import-edits').onclick=()=>native?.importEdits();$('export-edits').onclick=()=>native?.exportEdits(store.exportText());
-  map.on('dragstart',()=>following=false);map.on('moveend zoomend',()=>{render();if(positioning)previewPosition();});map.on('rotate',()=>{rotateArrow();render();routeLayer.eachLayer(layer=>{layer._reset?.();layer.redraw?.();});});map.on('resize',()=>{if(positioning)previewPosition();});
+  let redrawFrame=null;
+  function scheduleRender(){if(redrawFrame!==null)return;redrawFrame=requestAnimationFrame(()=>{redrawFrame=null;render();if(positioning)previewPosition();});}
+  map.on('dragstart',()=>following=false);map.on('moveend zoomend',scheduleRender);map.on('rotate',()=>{rotateArrow();scheduleRender();routeLayer.eachLayer(layer=>{layer._reset?.();layer.redraw?.();});});map.on('resize',()=>{if(positioning)previewPosition();});
   window.CampusApp={status,setLocation,setHeading(value){heading=Number.isFinite(value)?value:null;rotateArrow();},setDestination,setScheduleMarkers,
-    setMode(value){mode=value;$('new-place').hidden=mode==='view';if(mode==='pick'){$('new-place').textContent='选取临时位置';$('settings-open').hidden=true;}},
+    setMode(value){mode=value;$('new-place').hidden=mode==='view';if(mode==='pick'){tool($('new-place'),'plus','选取临时位置');$('settings-open').hidden=true;}},
+    setTheme(theme){for(const key of ['accent','ink','muted','surface','on-accent'])if(/^#[a-f0-9]{6}$/i.test(theme[key]||''))document.documentElement.style.setProperty('--'+key,theme[key]);
+      if(theme.surface)document.documentElement.style.setProperty('--panel',theme.surface+'ee');},
     importText(text){attempt(()=>{store.importText(text);router=null;routerPromise=null;refresh();close('settings');status('编辑数据已导入');if(routeEnd)route();});},
     setAliases(records){for(const legacy of records||[]){const place=places.find(p=>p.name===legacy.name);if(place)place.aliases=[...new Set([...(place.aliases||[]),...legacy.aliases])];}},
     inspect(){return {visible:[...markers.keys()],route:routeResult,routerLoaded:!!router,preferences:store.preferences(),mode,positioning};}

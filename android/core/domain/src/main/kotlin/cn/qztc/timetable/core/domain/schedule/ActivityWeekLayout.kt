@@ -38,13 +38,17 @@ object ActivityWeekLayout {
         val result = mutableListOf<ActivityWeekBlock>()
         activities.forEach { activity ->
             if (activity.sessions.isNotEmpty()) {
-                for (sameGroup in activity.sessions.groupBy { it.kind to it.location }.values.sortedBy { it.minOf { session -> session.date ?: LocalDate.MAX } }) {
+                for (sameGroup in activity.sessions.groupBy { listOf(it.kind, it.location, it.startMinute, it.endMinute) }.values) {
                     val sessions = sameGroup.sortedBy { it.date ?: LocalDate.MAX }
                     if (sessions.firstOrNull()?.kind == ActivityKind.DAY) {
                         val activeDays = sessions.mapNotNull { session -> visibleDays.firstOrNull { session.appliesOn(week, it, dateOf(it)) } }.distinct()
                         for ((from, to) in contiguousRanges(visibleDays, activeDays)) {
                             val session = sessions.first { it.appliesOn(week, from, dateOf(from)) }
-                            result += ActivityWeekBlock(activity.id, activity.name, activity.note, "", activity.color, from, to, 1, 13, session.id, session.location)
+                            val range = session.periodRange(periods)
+                            for (part in splitAroundBreaks(range.first, range.last, includeLunchPeriods)) {
+                                result += ActivityWeekBlock(activity.id, activity.name, activity.note, sessionTime(session), activity.color,
+                                    from, to, part.first, part.last, session.id, session.location)
+                            }
                         }
                         continue
                     }
@@ -191,7 +195,7 @@ object ActivityWeekLayout {
         ordered.drop(1).forEach { day ->
             val previousIndex = indexByDay[previous]
             val currentIndex = indexByDay[day]
-            if (previousIndex != null && currentIndex == previousIndex + 1) {
+            if (previousIndex != null && currentIndex == previousIndex + 1 && day == previous + 1) {
                 previous = day
             } else {
                 ranges += rangeStart to previous

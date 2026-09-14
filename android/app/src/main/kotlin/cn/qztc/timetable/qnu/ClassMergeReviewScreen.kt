@@ -50,12 +50,7 @@ fun ClassMergeReviewScreen(
         mutableStateMapOf<String, String>().apply {
             result.teacherConflicts.forEach { conflict ->
                 put(
-                    PersonalClassMerger.teacherChoiceKey(
-                        conflict.courseName,
-                        conflict.weekday,
-                        conflict.periodStart,
-                        conflict.periodEnd,
-                    ),
+                    conflict.meetingId,
                     conflict.personalTeacher.orEmpty(),
                 )
             }
@@ -74,15 +69,11 @@ fun ClassMergeReviewScreen(
         ) {
             if (result.teacherConflicts.isNotEmpty()) {
                 item { Text("教师差异", style = QztcTypography.section, color = colors.mut) }
-                items(result.teacherConflicts, key = { "${it.courseName}-${it.weekday}-${it.periodStart}" }) { conflict ->
-                    val key = PersonalClassMerger.teacherChoiceKey(
-                        conflict.courseName,
-                        conflict.weekday,
-                        conflict.periodStart,
-                        conflict.periodEnd,
-                    )
+                items(result.teacherConflicts, key = { "teacher:${it.meetingId}" }) { conflict ->
+                    val key = conflict.meetingId
                     Column(Modifier.fillMaxWidth().background(colors.solid).padding(QztcSpacing.md)) {
                         Text(conflict.courseName, style = QztcTypography.courseTitle, color = colors.ink)
+                        Text("周${conflict.weekday} 第${conflict.periodStart}-${conflict.periodEnd}节", style = QztcTypography.meta, color = colors.mut)
                         Text(
                             "个人：${conflict.personalTeacher ?: "无"} · 班级还写了 ${conflict.extraTeachers.joinToString("、")}",
                             style = QztcTypography.meta,
@@ -100,7 +91,7 @@ fun ClassMergeReviewScreen(
             }
             if (result.extras.isNotEmpty()) {
                 item { Text("班级多出的课程", style = QztcTypography.section, color = colors.mut) }
-                items(result.extras, key = { it.meeting.id }) { extra ->
+                items(result.extras, key = { "extra:${it.meeting.id}" }) { extra ->
                     val extraKey = extra.meeting.id
                     Column(
                         Modifier.fillMaxWidth().background(colors.solid).padding(QztcSpacing.md),
@@ -160,13 +151,7 @@ fun ClassMergeReviewScreen(
                 }
                 val teacherByMeeting = buildMap {
                     result.preferred.meetings.forEach { meeting ->
-                        val courseName = result.preferred.courses.firstOrNull { it.id == meeting.courseId }?.name.orEmpty()
-                        val key = PersonalClassMerger.teacherChoiceKey(
-                            courseName,
-                            meeting.weekday,
-                            meeting.periodStart,
-                            meeting.periodEnd,
-                        )
+                        val key = meeting.id
                         teachers[key]?.takeIf { it.isNotBlank() }?.let { put(meeting.id, it) }
                     }
                 }

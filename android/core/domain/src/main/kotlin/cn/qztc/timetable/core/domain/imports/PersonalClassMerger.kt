@@ -23,6 +23,7 @@ object PersonalClassMerger {
         val periodEnd: Int,
         val personalTeacher: String?,
         val extraTeachers: List<String>,
+        val meetingId: String,
     )
 
     data class Result(
@@ -34,31 +35,36 @@ object PersonalClassMerger {
     }
 
     fun merge(personal: TimetableState, classTable: TimetableState): Result {
-        val personalByKey = personal.meetings.associateBy { key(personal, it) }
+        val personalByKey = personal.meetings.groupBy { key(personal, it) }
         val extras = mutableListOf<ExtraSlot>()
-        val teacherConflicts = mutableListOf<TeacherConflict>()
+        val teacherConflicts = linkedMapOf<String, TeacherConflict>()
 
         classTable.meetings.forEach { classMeeting ->
             val classCourse = classTable.courses.firstOrNull { it.id == classMeeting.courseId } ?: return@forEach
-            val match = personalByKey[key(classTable, classMeeting)]
+            val candidates = personalByKey[key(classTable, classMeeting)].orEmpty()
+                .filter { p -> p.weekRule.weeks.any { it in classMeeting.weekRule.weeks } }
+            val sequenceMatches = candidates.filter { p -> personal.courses.find { it.id == p.courseId }?.sequence == classCourse.sequence }
+            val match = sequenceMatches.singleOrNull() ?: candidates.singleOrNull()
             if (match == null) {
                 extras += ExtraSlot(classCourse, classMeeting)
                 return@forEach
             }
             val extraTeachers = extraTeacherNames(match.teacher, classMeeting.teacher)
             if (extraTeachers.isNotEmpty()) {
-                teacherConflicts += TeacherConflict(
+                val previous = teacherConflicts[match.id]
+                teacherConflicts[match.id] = TeacherConflict(
                     courseName = classCourse.name,
                     weekday = classMeeting.weekday,
                     periodStart = classMeeting.periodStart,
                     periodEnd = classMeeting.periodEnd,
                     personalTeacher = match.teacher,
-                    extraTeachers = extraTeachers,
+                    extraTeachers = (previous?.extraTeachers.orEmpty() + extraTeachers).distinct(),
+                    meetingId = match.id,
                 )
             }
         }
 
-        return Result(preferred = personal, extras = extras, teacherConflicts = teacherConflicts)
+        return Result(preferred = personal, extras = extras.distinctBy { it.meeting.id }, teacherConflicts = teacherConflicts.values.toList())
     }
 
     fun apply(

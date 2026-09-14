@@ -70,6 +70,7 @@
   }
   function fit(map) {
     const size=map.getSize().subtract([28,28]);
+    if(size.x<=0||size.y<=0)return;
     const level=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),Math.floor((zoom+Math.log2(Math.min(size.x/crop.width,size.y/crop.height)))*4)/4));
     map.setView(crop.center,level,{animate:false});
   }

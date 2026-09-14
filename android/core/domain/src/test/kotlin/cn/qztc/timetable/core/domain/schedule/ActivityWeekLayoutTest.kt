@@ -112,6 +112,29 @@ class ActivityWeekLayoutTest {
 
     private fun dateOf(weekday: Int): LocalDate = monday.plusDays((weekday - 1).toLong())
 
+    @Test fun `migrated consecutive dates retain legacy layout without bridging gaps`() {
+        val old = dayActivity(dateOf(2), dateOf(4))
+        val migrated = old.copy(sessions = old.effectiveSessions())
+        fun layout(activity: ScheduleActivity) = ActivityWeekLayout.blocksForWeek(listOf(activity), 1, (1..7).toList(), ::dateOf, false)
+        val expected = layout(old).map { listOf(it.startWeekday, it.endWeekday, it.periodStart, it.periodEnd) }
+        assertEquals(expected, layout(migrated).map { listOf(it.startWeekday, it.endWeekday, it.periodStart, it.periodEnd) })
+        val gap = migrated.copy(sessions = migrated.sessions.filter { it.date != dateOf(3) })
+        assertEquals(listOf(2 to 2, 4 to 4), layout(gap).map { it.startWeekday to it.endWeekday }.distinct())
+    }
+
+    @Test fun `timed date sessions keep separate morning and afternoon blocks`() {
+        val periods = cn.qztc.timetable.core.domain.model.PeriodSchemeFactory.forSemester("sem").periods
+        val sessions = (2..3).flatMap { day -> listOf(
+            cn.qztc.timetable.core.domain.model.ActivitySession("morning-$day", ActivityKind.DAY, date = dateOf(day), startMinute = 480, endMinute = 570),
+            cn.qztc.timetable.core.domain.model.ActivitySession("afternoon-$day", ActivityKind.DAY, date = dateOf(day), startMinute = 840, endMinute = 930)) }
+        val activity = dayActivity(dateOf(2),dateOf(3)).copy(sessions = sessions)
+        val blocks = ActivityWeekLayout.blocksForWeek(listOf(activity),1,(1..7).toList(),::dateOf,false,periods)
+        assertTrue(blocks.all { it.startWeekday == 2 && it.endWeekday == 3 })
+        assertTrue(blocks.none { it.periodStart == 1 && it.periodEnd == 13 })
+        assertTrue(blocks.any { it.periodEnd < 7 })
+        assertTrue(blocks.any { it.periodStart >= 7 })
+    }
+
     private fun periodActivity(
         weekday: Int,
         periodStart: Int,
