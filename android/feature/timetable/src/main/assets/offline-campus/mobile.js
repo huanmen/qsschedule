@@ -5,13 +5,19 @@
     if(key===CampusPlaceStore.KEY&&native){const error=native.writeEdits(value);if(error)throw Error(error);}else localStorage.setItem(key,value);
   }};
   const data=window.CALIBRATED_MAP,store=CampusPlaceStore.create([...data.places,...data.pendingPlaces],storage);
+  if(!data||!Array.isArray(data.places)){document.body.dataset.mapError='missing-map-data';throw Error('校园地图数据未加载');}
   if(!storage.getItem(CampusPlaceStore.KEY)&&window.CAMPUS_INITIAL_EDITS)store.importText(JSON.stringify(CAMPUS_INITIAL_EDITS));
   const markers=new Map(),routeLayer=L.layerGroup().addTo(map);
   let mode='view',selected=null,draft=null,positioning=false,pickingNew=false,following=true,heading=null,angle=0;
   let temporary=[],places=[],byId=new Map(),filters=null,showSchedule=true,locationMarker=null,currentOrigin=null;
   let routeStart=null,routeEnd=null,routeResult=null,router=null,routerPromise=null,requestVersion=0,lastRouteFix=null,lastRouteTime=0,expiryTimer=null;
+  let aliases=[];
   map.attributionControl?.remove();
   const normalize=text=>String(text||'').replace(/泉州师范学院|东海校区|主校区|\s/g,'').toLowerCase();
+  function buildingKey(text){
+    const value=normalize(text).replace(/(?:楼)?[a-z]?\d{2,4}(?:教室|室)?$/,'');
+    return value.replace(/楼$/,'');
+  }
   const status=text=>{$('app-status').textContent=text;};
   function tool(element,name,label){
     element.replaceChildren();element.title=label;element.setAttribute('aria-label',label);
@@ -77,7 +83,7 @@
   function search(){
     const key=normalize($('campus-search').value);const container=$('campus-results');container.replaceChildren();container.hidden=!key;
     if(!key)return;
-    const matches=places.filter(p=>[p.name,...(p.aliases||[])].some(n=>normalize(n).includes(key))).slice(0,12);
+    const matches=places.filter(p=>[p.name,...(p.aliases||[]),...aliases.filter(a=>a.name===p.name).flatMap(a=>a.aliases||[])].some(n=>normalize(n).includes(key)||buildingKey(n)===buildingKey($('campus-search').value))).slice(0,12);
     for(const p of matches)container.append(button(p.name,()=>{select(p.id);map.setView(p.coordinate,Math.max(17,map.getZoom()),{animate:false});}));
     if(!matches.length){const text=document.createElement('p');text.textContent='没有匹配地点';container.append(text);}
   }
@@ -177,8 +183,8 @@
     if(input.placeId&&!place){status('关联地点已删除，请重新选择');return;}
     if(!place&&input.coordinate){place={id:'requested-location',name:input.name,coordinate:input.coordinate,tags:[],aliases:[],temporary:true,status:'user'};if(CampusLayout.contains(place.coordinate)){places.push(place);byId.set(place.id,place);}else{status('地点不在地图范围内');return;}}
     if(!place){
-      const key=normalize(input.name),building=key.replace(/[a-z]?\d{2,4}(?:教室)?$/,'');
-      const matches=places.filter(p=>[p.name,...(p.aliases||[])].some(n=>normalize(n)===key||normalize(n)===building));
+      const key=normalize(input.name),building=buildingKey(input.name);
+      const matches=places.filter(p=>[p.name,...(p.aliases||[]),...aliases.filter(a=>a.name===p.name).flatMap(a=>a.aliases||[])].some(n=>normalize(n)===key||buildingKey(n)===building||normalize(n)===building+'楼'));
       if(matches.length===1)place=matches[0];
     }
     $('campus-search').value=input.name||place?.name||'';
@@ -222,7 +228,7 @@
     setTheme(theme){for(const key of ['accent','ink','muted','surface','on-accent'])if(/^#[a-f0-9]{6}$/i.test(theme[key]||''))document.documentElement.style.setProperty('--'+key,theme[key]);
       if(theme.surface)document.documentElement.style.setProperty('--panel',theme.surface+'ee');},
     importText(text){attempt(()=>{store.importText(text);router=null;routerPromise=null;refresh();close('settings');status('编辑数据已导入');if(routeEnd)route();});},
-    setAliases(records){for(const legacy of records||[]){const place=places.find(p=>p.name===legacy.name);if(place)place.aliases=[...new Set([...(place.aliases||[]),...legacy.aliases])];}refresh();},
+    setAliases(records){aliases=Array.isArray(records)?records:[];for(const legacy of aliases){const place=places.find(p=>p.name===legacy.name);if(place)place.aliases=[...new Set([...(place.aliases||[]),...legacy.aliases])];}refresh();},
     inspect(){return {visible:[...markers.keys()],route:routeResult,routerLoaded:!!router,preferences:store.preferences(),mode,positioning};}
   };
   window.__mapEditor={store,get route(){return routeResult;},setRoutePoint(kind,id){if(kind==='start')routeStart=id;else routeEnd=id;route();},destination:()=>byId.get(routeEnd||selected)};

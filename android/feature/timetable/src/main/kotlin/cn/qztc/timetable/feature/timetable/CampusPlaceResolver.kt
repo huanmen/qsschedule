@@ -6,11 +6,12 @@ package cn.qztc.timetable.feature.timetable
  */
 object CampusPlaceResolver {
     private val roomPattern = Regex("(朝阳|荣茂|千墅)(?:楼)?\\s*(\\d{3,4})")
+    private val compactRoomPattern = Regex("(朝阳|荣茂|千墅)(\\d{3,4})")
 
     fun normalize(raw: String): String {
         val value = raw.trim().replace(" ", "")
         if (value.isBlank()) return value
-        roomPattern.matchEntire(value)?.let { match ->
+        (roomPattern.matchEntire(value) ?: compactRoomPattern.matchEntire(value))?.let { match ->
             val building = when (match.groupValues[1]) {
                 "荣茂" -> "荣茂楼"
                 "千墅" -> "千墅楼"

@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   const data=window.CALIBRATED_MAP, manifest=window.TILE_MANIFEST;
+  if(!data||!manifest||!window.CampusLayout){window.dispatchEvent(new CustomEvent('campus-map-error',{detail:'地图底图数据缺失'}));return;}
   const $=id=>document.getElementById(id);
   const taskAnnotations=window.CAMPUS_TASK_ANNOTATIONS;
   const layout=window.CampusLayout;

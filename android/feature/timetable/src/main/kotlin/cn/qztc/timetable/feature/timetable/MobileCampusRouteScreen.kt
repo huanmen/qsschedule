@@ -87,7 +87,10 @@ fun CampusRouteScreen(
     val legacyAliases = remember(context) {
         val overrides = CampusAliasStore(context).loadOverrides()
         val catalog = CampusPlaceRepository.load(context)
-        org.json.JSONArray().apply { for ((id, names) in overrides.aliases) catalog.point(id)?.let { put(JSONObject().put("name", it.name).put("aliases", org.json.JSONArray(names.toList()))) } }.toString()
+        org.json.JSONArray().apply {
+            for ((id, names) in overrides.aliases) catalog.point(id)?.let { put(JSONObject().put("name", it.name).put("aliases", org.json.JSONArray(names.toList()))) }
+            for (extra in overrides.extras) put(JSONObject().put("name", extra.name).put("aliases", org.json.JSONArray(extra.aliases.toList())))
+        }.toString()
     }
     val destination by rememberUpdatedState(rawDestination)
     val picked by rememberUpdatedState(onLocationPicked)
