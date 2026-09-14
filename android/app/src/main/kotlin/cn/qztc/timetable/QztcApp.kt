@@ -892,14 +892,9 @@ fun QztcApp() {
                                 },
                             )
 
-                            SecondaryPage.CAMPUS_ALIASES -> CampusRouteScreen(
+                            SecondaryPage.CAMPUS_ALIASES, SecondaryPage.CAMPUS_MAP -> CampusRouteScreen(
                                 rawDestination = "",
                                 initialMode = "edit",
-                                onBack = { secondaryPage = SecondaryPage.NONE },
-                                onCoverBottomBar = { coverBottomBar = it },
-                            )
-                            SecondaryPage.CAMPUS_MAP -> CampusRouteScreen(
-                                rawDestination = "",
                                 onBack = { secondaryPage = SecondaryPage.NONE },
                                 onCoverBottomBar = { coverBottomBar = it },
                             )

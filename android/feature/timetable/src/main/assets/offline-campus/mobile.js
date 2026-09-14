@@ -10,7 +10,7 @@
   let mode='view',selected=null,draft=null,positioning=false,pickingNew=false,following=true,heading=null,angle=0;
   let temporary=[],places=[],byId=new Map(),filters=null,showSchedule=true,locationMarker=null,currentOrigin=null;
   let routeStart=null,routeEnd=null,routeResult=null,router=null,routerPromise=null,requestVersion=0,lastRouteFix=null,lastRouteTime=0,expiryTimer=null;
-  map.attributionControl?.remove();if(window.__campusDebug?.roads)map.removeLayer(window.__campusDebug.roads);
+  map.attributionControl?.remove();
   const normalize=text=>String(text||'').replace(/泉州师范学院|东海校区|主校区|\s/g,'').toLowerCase();
   const status=text=>{$('app-status').textContent=text;};
   function tool(element,name,label){
@@ -222,7 +222,7 @@
     setTheme(theme){for(const key of ['accent','ink','muted','surface','on-accent'])if(/^#[a-f0-9]{6}$/i.test(theme[key]||''))document.documentElement.style.setProperty('--'+key,theme[key]);
       if(theme.surface)document.documentElement.style.setProperty('--panel',theme.surface+'ee');},
     importText(text){attempt(()=>{store.importText(text);router=null;routerPromise=null;refresh();close('settings');status('编辑数据已导入');if(routeEnd)route();});},
-    setAliases(records){for(const legacy of records||[]){const place=places.find(p=>p.name===legacy.name);if(place)place.aliases=[...new Set([...(place.aliases||[]),...legacy.aliases])];}},
+    setAliases(records){for(const legacy of records||[]){const place=places.find(p=>p.name===legacy.name);if(place)place.aliases=[...new Set([...(place.aliases||[]),...legacy.aliases])];}refresh();},
     inspect(){return {visible:[...markers.keys()],route:routeResult,routerLoaded:!!router,preferences:store.preferences(),mode,positioning};}
   };
   window.__mapEditor={store,get route(){return routeResult;},setRoutePoint(kind,id){if(kind==='start')routeStart=id;else routeEnd=id;route();},destination:()=>byId.get(routeEnd||selected)};

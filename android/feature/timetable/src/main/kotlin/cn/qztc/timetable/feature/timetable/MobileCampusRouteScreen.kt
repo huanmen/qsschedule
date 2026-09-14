@@ -84,6 +84,11 @@ fun CampusRouteScreen(
     var lastLocation by remember { mutableStateOf<Location?>(null) }
     var lastHeading by remember { mutableStateOf<Double?>(null) }
     var pendingExport by remember { mutableStateOf("") }
+    val legacyAliases = remember(context) {
+        val overrides = CampusAliasStore(context).loadOverrides()
+        val catalog = CampusPlaceRepository.load(context)
+        org.json.JSONArray().apply { for ((id, names) in overrides.aliases) catalog.point(id)?.let { put(JSONObject().put("name", it.name).put("aliases", org.json.JSONArray(names.toList()))) } }.toString()
+    }
     val destination by rememberUpdatedState(rawDestination)
     val picked by rememberUpdatedState(onLocationPicked)
     val schedule = CampusScheduleOverlay.current
@@ -227,6 +232,7 @@ fun CampusRouteScreen(
                     override fun onPageFinished(view: WebView,url: String) {
                         if(url != OfflineMapPolicy.START) return
                         pageReady=true;call("CampusApp.setMode(${JSONObject.quote(initialMode)})")
+                        call("CampusApp.setAliases($legacyAliases)")
                         fun hex(color: androidx.compose.ui.graphics.Color) = "#%06x".format(color.toArgb() and 0xffffff)
                         val theme=JSONObject().put("accent",hex(colors.accent)).put("ink",hex(colors.ink))
                             .put("muted",hex(colors.mut)).put("surface",hex(colors.solid)).put("on-accent",hex(colors.onAccent))
