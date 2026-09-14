@@ -1023,8 +1023,7 @@ fun QztcApp() {
                                     if (activeSemester != null && activePeriodScheme != null) {
                                         secondaryPage = SecondaryPage.SEMESTER_SCHEDULE
                                     } else {
-                                        importReturnPage = ImportReturnPage.NONE
-                                        secondaryPage = SecondaryPage.QNU_IMPORT
+                                        scope.launch { snackbarHostState.showSnackbar("请先导入或选择当前学期") }
                                     }
                                 },
                                 onSemesterSelect = { semesterId ->

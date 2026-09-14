@@ -18,6 +18,7 @@ class CampusPlaceResolverTest {
     @Test
     fun `map search is anchored to the campus building`() {
         assertEquals("朝阳楼", CampusPlaceResolver.buildingName("朝阳404"))
+        assertEquals("朝阳楼", CampusPlaceResolver.buildingName("黄朝阳教学楼"))
         assertEquals("千墅楼", CampusPlaceResolver.buildingName("千墅201"))
         assertEquals("泉州师范学院 朝阳楼", CampusPlaceResolver.searchQuery("朝阳404"))
     }

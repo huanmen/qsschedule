@@ -240,7 +240,10 @@ fun CampusRouteScreen(
                         val theme=JSONObject().put("accent",hex(colors.accent)).put("ink",hex(colors.ink))
                             .put("muted",hex(colors.mut)).put("surface",hex(colors.solid)).put("on-accent",hex(colors.onAccent))
                         call("CampusApp.setTheme($theme)")
-                        val binding=destinationLocation
+                        // The mobile map owns the calibrated coordinates. For a room such as
+                        // "朝阳409", pass the text through and let its catalog resolve the
+                        // building instead of injecting the older native catalog coordinate.
+                        val binding=destinationLocation?.takeIf { !it.placeId.isNullOrBlank() || it.latitude != null }
                         if(binding != null) {
                             val p=JSONObject().put("name",binding.name).put("placeId",binding.placeId)
                             if(binding.latitude != null) p.put("coordinate",JSONObject().put("lat",binding.latitude).put("lng",binding.longitude))
@@ -250,6 +253,14 @@ fun CampusRouteScreen(
                     }
                     override fun onReceivedError(view: WebView,request: WebResourceRequest,error: WebResourceError) {
                         if(request.isForMainFrame) status("地图加载失败，请返回重试")
+                    }
+                }
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                        if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            status("地图脚本错误：${message.message().take(140)}")
+                        }
+                        return true
                     }
                 }
                 loadUrl(OfflineMapPolicy.START)

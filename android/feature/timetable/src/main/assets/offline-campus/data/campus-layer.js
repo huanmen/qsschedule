@@ -1,7 +1,8 @@
 (function () {
   'use strict';
   const data=window.CALIBRATED_MAP, manifest=window.TILE_MANIFEST;
-  if(!data||!manifest||!window.CampusLayout){window.dispatchEvent(new CustomEvent('campus-map-error',{detail:'地图底图数据缺失'}));return;}
+  if(!window.L||!window.CampusLayout){window.dispatchEvent(new CustomEvent('campus-map-error',{detail:'地图运行库未加载'}));return;}
+  if(!data||!manifest){window.dispatchEvent(new CustomEvent('campus-map-error',{detail:'地图底图数据缺失'}));return;}
   const $=id=>document.getElementById(id);
   const taskAnnotations=window.CAMPUS_TASK_ANNOTATIONS;
   const layout=window.CampusLayout;
@@ -11,8 +12,8 @@
     zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false
   });
   window.campusMap=map;
-  layout.attach(map);
-  setTimeout(()=>map.invalidateSize({pan:false}),0);
+  try{layout.attach(map);}catch(error){window.dispatchEvent(new CustomEvent('campus-map-error',{detail:'地图裁切层加载失败'}));}
+  setTimeout(()=>{map.invalidateSize({pan:false});layout.fit(map);},250);
   const tileConfig=window.CAMPUS_TILE_CONFIG||{clean:'amap-no-label-cropped/{z}/{x}/{y}.png',original:'amap-cropped/{z}/{x}/{y}.png'};
   const Tiles=L.TileLayer.extend({
     _isValidTile(coords){

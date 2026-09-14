@@ -1,11 +1,18 @@
 (function(){
   'use strict';
-  const $=id=>document.getElementById(id),map=window.campusMap,native=window.CampusNative;
+  const $=id=>document.getElementById(id),native=window.CampusNative;
+  const map=window.campusMap;
+  if(!map){
+    const status=document.getElementById('app-status');
+    if(status)status.textContent='校园地图初始化失败，请返回后重试';
+    return;
+  }
   const storage={getItem(key){return key===CampusPlaceStore.KEY&&native?native.readEdits():localStorage.getItem(key);},setItem(key,value){
     if(key===CampusPlaceStore.KEY&&native){const error=native.writeEdits(value);if(error)throw Error(error);}else localStorage.setItem(key,value);
   }};
-  const data=window.CALIBRATED_MAP,store=CampusPlaceStore.create([...data.places,...data.pendingPlaces],storage);
+  const data=window.CALIBRATED_MAP;
   if(!data||!Array.isArray(data.places)){document.body.dataset.mapError='missing-map-data';throw Error('校园地图数据未加载');}
+  const store=CampusPlaceStore.create([...data.places,...(data.pendingPlaces||[])],storage);
   if(!storage.getItem(CampusPlaceStore.KEY)&&window.CAMPUS_INITIAL_EDITS)store.importText(JSON.stringify(CAMPUS_INITIAL_EDITS));
   const markers=new Map(),routeLayer=L.layerGroup().addTo(map);
   let mode='view',selected=null,draft=null,positioning=false,pickingNew=false,following=true,heading=null,angle=0;
@@ -15,8 +22,11 @@
   map.attributionControl?.remove();
   const normalize=text=>String(text||'').replace(/泉州师范学院|东海校区|主校区|\s/g,'').toLowerCase();
   function buildingKey(text){
-    const value=normalize(text).replace(/(?:楼)?[a-z]?\d{2,4}(?:教室|室)?$/,'');
-    return value.replace(/楼$/,'');
+    const value=normalize(text).replace(/(?:楼)?[a-z]?\d{2,4}(?:教室|室)?$/,'').replace(/栋$/,'');
+    if(/^(黄)?朝阳(教学)?楼?$/.test(value))return '朝阳楼';
+    if(/^(荣茂|荣茂综合)楼?$/.test(value))return '荣茂楼';
+    if(/^(苏)?千墅(教学)?楼?$/.test(value))return '千墅楼';
+    return value.endsWith('楼')?value:value+'楼';
   }
   const status=text=>{$('app-status').textContent=text;};
   function tool(element,name,label){
@@ -180,13 +190,18 @@
   function setDestination(value){
     if(!value)return;const input=typeof value==='string'?{name:value}:value;if(!input.name&&!input.placeId)return;
     let place=input.placeId?byId.get(input.placeId):null;
-    if(input.placeId&&!place){status('关联地点已删除，请重新选择');return;}
-    if(!place&&input.coordinate){place={id:'requested-location',name:input.name,coordinate:input.coordinate,tags:[],aliases:[],temporary:true,status:'user'};if(CampusLayout.contains(place.coordinate)){places.push(place);byId.set(place.id,place);}else{status('地点不在地图范围内');return;}}
     if(!place){
       const key=normalize(input.name),building=buildingKey(input.name);
       const matches=places.filter(p=>[p.name,...(p.aliases||[]),...aliases.filter(a=>a.name===p.name).flatMap(a=>a.aliases||[])].some(n=>normalize(n)===key||buildingKey(n)===building||normalize(n)===building+'楼'));
       if(matches.length===1)place=matches[0];
     }
+    // Older native catalogues can use IDs that do not exist in the calibrated map.
+    // Resolve by name first, then use a supplied coordinate as a last resort.
+    if(!place&&input.coordinate){
+      place={id:'requested-location',name:input.name,coordinate:input.coordinate,tags:[],aliases:[],temporary:true,status:'user'};
+      if(CampusLayout.contains(place.coordinate)){places.push(place);byId.set(place.id,place);}else{status('地点不在地图范围内');return;}
+    }
+    if(!place){status(input.placeId?'关联地点已删除，请重新选择':'没有找到对应的校园地点');return;}
     $('campus-search').value=input.name||place?.name||'';
     if(place){select(place.id);map.setView(place.coordinate,Math.max(17,map.getZoom()),{animate:false});if(mode!=='pick'){routeEnd=place.id;if(routeStart)route();}}
     else{search();status('请选择对应地点');}

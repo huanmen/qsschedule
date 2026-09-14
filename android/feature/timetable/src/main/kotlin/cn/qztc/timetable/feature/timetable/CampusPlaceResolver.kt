@@ -34,7 +34,7 @@ object CampusPlaceResolver {
     fun buildingName(raw: String): String {
         val value = normalize(raw)
         return when {
-            value.startsWith("朝阳") -> "朝阳楼"
+            value.startsWith("朝阳") || value.startsWith("黄朝阳") -> "朝阳楼"
             value.startsWith("荣茂") -> "荣茂楼"
             value.startsWith("千墅") || value.startsWith("苏千墅") -> "千墅楼"
             else -> value

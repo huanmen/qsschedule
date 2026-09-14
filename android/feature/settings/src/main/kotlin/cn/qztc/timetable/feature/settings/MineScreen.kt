@@ -190,12 +190,6 @@ fun MineScreen(
                 "校园地图",
                 "本地地图、校内路线和地点编辑",
                 Icons.Outlined.Place,
-                onClick = onCampusMapClick,
-            ),
-            SettingItem(
-                "地图编辑设置",
-                "同一地点可有多个名称，搜索和拼音都会匹配",
-                Icons.Outlined.Place,
                 onClick = onCampusAliasClick,
             ),
         ),

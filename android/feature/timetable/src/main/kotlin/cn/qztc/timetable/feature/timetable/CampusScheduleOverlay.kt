@@ -27,7 +27,12 @@ internal object CampusScheduleOverlay {
             for (location in locations) {
                 val place = location.placeId?.let(byId::get) ?: if (location.placeId == null && location.latitude == null) {
                     val key = location.name.trim()
-                    places.filter { it.name == key || key in it.aliases }.singleOrNull()
+                    val exact = places.filter { it.name == key || key in it.aliases }
+                    val building = CampusPlaceResolver.buildingName(key)
+                    exact.firstOrNull() ?: places.firstOrNull {
+                        CampusPlaceResolver.buildingName(it.name) == building ||
+                            it.aliases.any { alias -> CampusPlaceResolver.buildingName(alias) == building }
+                    }
                 } else null
                 if (location.placeId != null && place == null) continue
                 val lat = place?.latitude ?: location.latitude ?: continue
