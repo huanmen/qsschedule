@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f1f7f9">
+  <title>泉师课表 · 改造预览</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="model.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <aside class="workspace-rail">
+    <div class="brand"><span class="brand-mark">泉</span><div><strong>泉师课表</strong><small>页面改造预览 · 2026-10</small></div></div>
+    <h1>功能不变，<br>换一套更清爽的秩序。</h1>
+    <p>重点改造“我的”与各设置页、课程详情、添加与编辑课程/活动，以及全部弹窗和日期选择。课程与教师均为合成示例，修改仅保存在此浏览器。</p>
+    <div class="rail-title">主题色（可随时切换对比）</div>
+    <div class="rail-themes" id="rail-themes"></div>
+    <div class="rail-modes" id="rail-modes"></div>
+    <div class="rail-title">页面目录</div>
+    <nav aria-label="页面目录" id="page-directory"></nav>
+    <div class="rail-footer">今日与周课表的液态玻璃 / 毛玻璃保持原样<br>窄屏自动切换为全屏手机布局</div>
+  </aside>
+  <div id="app" class="app" data-palette="soda" style="visibility:hidden" aria-busy="true">
+    <div class="scene" id="scene" aria-hidden="true"><div class="sun"></div><div class="cloud"></div><div class="cloud cloud-two"></div><div class="mountain far"></div><div class="mountain near"></div></div>
+    <div class="veil" aria-hidden="true"></div>
+    <div class="statusbar" aria-hidden="true"><span>09:41</span><span>▂▄▆ &nbsp; ◔ &nbsp; ▰</span></div>
+    <header id="header"></header>
+    <main id="content" tabindex="-1"></main>
+    <div id="action-bar"></div>
+    <nav class="dock" id="dock" aria-label="主导航"></nav>
+    <div class="home-indicator" aria-hidden="true"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <dialog id="sheet" aria-labelledby="sheet-title"><div class="sheet-grip"></div><header class="sheet-head"><h2 id="sheet-title"></h2><button data-action="close-sheet" class="icon-btn" aria-label="关闭"><svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header><div id="sheet-body"></div></dialog>
+  </div>
+</body>
+</html>
