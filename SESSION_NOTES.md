@@ -285,3 +285,9 @@
 - 验证：/tmp/s1.py、/tmp/s3.py、$TEMP/s3mid.py（zoom .42）、$TEMP/s3night.py 无报错；site_shot 桌面/手机正常（手机本就不显示标签）；server 单测仅 test_kb_admin 偶发失败，单跑通过。
 - 下一步 P3：替换 `campus-scene.js` 的 `islandRock()` 单块岩为仙境岛底（多块悬浮岩、瀑布入云海、垂藤根须、发光晶簇、薄雾、飞鸟光点，夜间发光），桌面 ≤60 calls。
 - 未提交文件：无（本任务）；无关的 docs/h*.png、docs/night.png、x.year 等不动。
+
+## 断点 2026-11-13 空岛 v2 · P3 完成
+- qsschedule-public `feat/sky-island-20261113` 提交 `f668d45`（`campus-scene.js` 的 `underworld()`）：姊妹悬浮岩+草顶树、池塘溪流→双片瀑布入云海、垂藤根须、夜间发青光晶簇+光晕、薄雾、光点、飞鸟；主岩 980→860。桌面约 40 calls。未推送。
+- 保留了原体素小浮岛（风格与新岩体混搭，待用户定去留）。
+- 验证：/tmp/s1.py、$TEMP/s1night.py、site_shot 桌面/手机无报错。
+- 下一步 P4：页面融合与镜头叙事（`site.js` 滚动驱动镜头沿路线飞、内容卡锚定岛上地点），先读 `qsschedule-public/docs/sky-island-v2-plan.md` P4 与 `portal/site.js:54`。
