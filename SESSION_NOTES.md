@@ -311,3 +311,13 @@
 - 验证：真机 K60 Pro（`?debug` 暴露 window.__scene，Chrome 经 CDP）进场/第一节/课间/第二节均正常，滚动约 60 fps；无头浏览器只有约 6 fps，测作息要手动调用 `__scene.folk().update()`；服务器单测 78 项通过。
 - 已知不足：室内同一路线上的人会重叠；教室图钉压在窗户中间；朝阳楼等补楼的位置按 App 坐标就近贴路，非真实轮廓。
 - 下一步 P7：看板娘周边卡（需生图接口与密钥，先问用户）。
+
+## 断点 2026-11-13 空岛 v2 · P6 返工 + 手机手感 + 动态卡片 + P7 完成
+- qsschedule-public `feat/sky-island-20261113`（未推送、未部署），按顺序：
+  - `e47e9be` 教室搬进理工楼：沿立面窗格开两层三开间玻璃幕墙（三段拉伸、纹理连续），阶梯教室；人物全场统一 1.7 m（用户：不要室外放大、室内缩小）。
+  - `55ec766` 阶梯教室精细内饰由 Antigravity 建模（`scene/lecture_hall.js`）。调用法：Antigravity 开着时，读 language_server 进程命令行里的 `--csrf_token` 设到 `ANTIGRAVITY_CSRF_TOKEN`，`ANTIGRAVITY_LS_ADDRESS=127.0.0.1:<端口>`（本次 12580，端口会变，用 netstat 查该进程监听端口逐个试），`language_server.exe agentapi new-conversation --model=pro "读 spec 文件并照做"`；对话无工作区，回复存在内部库里，所以让它把产物写到指定路径再审查。
+  - `c1ca6b3` 手机手感：手指只横划转岛、竖划交给滚动；卡片上方岛窗可拖；插画缩成卡角小立绘；镜头过渡在手机上几乎不抬升。
+  - `59bbccf` `b902cfc` 卡片换成真 App 录屏（模拟器 QssScreens + 示例库，`$TEMP/erec.py today|week|calendar|zkm`），只在可见时播放；portal.py 支持 Range（Safari 需要）。
+  - `fc642c2` P7 曦桐周边：立牌/吧唧/色纸/镭射票，图由 RollDek gpt-image-2.6-sunburst 生成（`portal/merch/tools/make_merch.py`，密钥只从环境变量 ROLLDEK_IMG_KEY 读，原图在 output/merch/），材质与反光为 CSS/JS。网关会拦截敏感词（如“吐舌”）。
+- 验证：真机 K60 Pro 教室在 08:25 已开课、迟到者走进来，整页滚动约 60 fps；竖划不再转岛、横划可转；录屏逐段播放；周边横滑正常。server 测试 portal 通过，test_plugin_admin 在 Windows 上偶发连接重置（与本次改动无关，改动前同样失败）。
+- 未完成/待确认：用户在对话中明文给过 RollDek 密钥（生图、视频各一），建议用户之后轮换；seedance 视频未使用；手机整页仍约 11 屏；推送与部署等用户确认。
