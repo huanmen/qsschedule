@@ -235,3 +235,53 @@
 - 下一步：重做 `qsschedule-public/server/qsschedule/portal/scene/campus-scene.js:119`（startCampusScene）——浮岛岩体、体积云海、按实景提高建筑精度、体素小人、生图进镜头、WebGL/图片/玻璃融合；`data.names` 目前未渲染。
 - 验证：`PYTHONIOENCODING=utf-8 python /tmp/scene_preview.py`（输出到 `qsschedule-public/output/scene-preview/`）
 - 未提交文件：`qsschedule-public/docs/h68.png`、`docs/h78.png`、`docs/h84.png`、`docs/night.png`（场景预览截图，误放 docs，不应提交，可删）
+
+## 断点 2026-11-13 空岛第 1 步
+- qsschedule-public 新分支 `feat/sky-island-20261113`：浮岛岩体已改为单块收尖岩（`campus-scene.js` 的 `islandRock()`），相机俯角降到 .38；已提交。
+- 下一步：体积云海（岛下方云层，替换 `campus-scene.js` 里 16 个圆周云精灵），然后 `data.names` 标签、建筑精度、体素小人、生图/玻璃融合。
+- 验证：`PYTHONIOENCODING=utf-8 python /tmp/scene_preview.py`（看 output/scene-preview/h60、h84）。
+
+## 断点 2026-11-13 空岛第 2 步
+- 云海已提交（`cloudTile()`/`cloudLayer()`，4 层，随光照变暗）；draw calls 35→31。
+- 已知：preview 脚本同一浏览器连续加载偶发白屏，单独重跑即正常（`/tmp/scene_night.py` 可单帧渲染）。
+- 下一步：`data.names` 地名标签（27 个，渲染为随相机朝向的标签，夜间可读），然后建筑精度、体素小人、生图/玻璃融合。
+
+## 断点 2026-11-13 空岛第 3 步
+- 地名玻璃标签已提交（`nameTags()`，DOM 层，选项 `labels`、方法 `setLabels`）。网站首页是否显示标签未决定（site.js 未改，默认显示）。
+- 下一步：建筑精度（`data.skyline` 508 个外轮廓目前未用；楼高与屋顶细节），然后体素小人、生图/玻璃融合。
+
+## 断点 2026-11-13 空岛第 4 步
+- 建筑精度已提交（女儿墙、红砖/暖白外墙、墙根暗化）；`data.skyline` 是岛外城市，浮岛不用。
+- 下一步：体素小人（InstancedMesh，沿道路走动），然后生图/玻璃融合。
+
+## 断点 2026-11-13 空岛第 5–7 步
+- qsschedule-public `feat/sky-island-20261113`（未推送、未部署），最新 `HEAD`：体素学生+可选缩放（`zoom` 选项，仅预览页开）、路面朝向修复、站点窄屏关标签、体素小浮岛。桌面 36 calls / 112k 三角。
+- 阻塞：生图进镜头需要 `ROLLDEK_KEY`，当前环境（进程和用户级）都没有。
+- 下一步：拿到密钥后生成岩壁/草地可平铺贴图用于 `islandRock()` 与岛面；之后真机看帧率；推送与部署等用户确认。
+- 验证：`/tmp/s1.py`（单帧 h60）、`/tmp/s3.py`（拉近）、`/tmp/site_shot.py 1280 800 site-desk`、`/tmp/site_shot.py 390 844 site-phone`；脚本在 TEMP，丢了按 `/tmp/scene_preview.py` 改。
+
+## 断点 2026-11-13 空岛上线
+- qsschedule-public `feat/sky-island-20261113` 已推 `private`（最新 `d80437a`），已部署到 https://huanmen.com.cn/qsschedule/site/ ；备份 `/opt/qsschedule/backups/site-20261113T114436Z`、`site-20261113T114906Z`、`portal-py-20261113T114651Z`。
+- 本轮新增：生图岩层/草地贴图（rolldek gpt-image-2.6-sunburst，原图在 output/scene-tex/，不入库）、首页缩放（Ctrl/⌘+滚轮或双指，`surface` 选项修好了首页拖动旋转）、portal.py 允许 scene/*.webp、标签样式移到 scene/tags.css（线上 CSP 禁 inline style）。
+- 本地站点测试 `/tmp/site_shot.py` 已带线上 CSP 头。
+- 未验证：真机手机浏览器帧率/发热；首页双指缩放的真机手感。密钥只在命令环境变量里用过，未落盘。
+- 下一步：真机看首页；视情况把岛面贴图细节/夜景再调；手册页换同一套视觉（旧待办）。
+
+## 断点 2026-11-13 空岛 v2 · P1 完成
+- 用户第二轮意见与 7 阶段计划：`qsschedule-public/docs/sky-island-v2-plan.md`（权威，按 P1→P7 做）。
+- P1 已提交并推 private：`portal/scene/terrain.json`（SRTM 30 m，局部米制，原点 lon 118.667711 / lat 24.871249，x 东 z 南）。等高线核对图 `output/terrain/contours.png`：中北部约 55 m 小山，A/B 区在山坡，东南降到 0–10 m。
+- 下一步 P2：`campus-scene.js` 读 terrain.json，岛面按高程起伏（双线性插值，竖向夸张约 3×），建筑/道路/树/小人贴地；岛占屏更大；然后建筑按类型分形体。
+- 用户说明：“小人”=舟可梦干员（复用 App `android/feature/campusbuddy/src/main/assets/zkm/town/residents.js` 的体素模型）；B 站数字周边参考已在用户手机打开（可 adb 截屏），P7 用。
+- 用户给的 rolldek 密钥只在聊天里，未落盘；需要时请用户再给或设 `ROLLDEK_KEY`。
+
+## 断点 2026-11-13 12:05
+- 进行中：空岛 v2（计划 `qsschedule-public/docs/sky-island-v2-plan.md`，P1 地形已提交 27ff872 并推 private；P2–P7 未开始）。
+- 下一步：P2 —— `qsschedule-public/server/qsschedule/portal/scene/campus-scene.js:339` 的平板岛面改为读 `scene/terrain.json` 的起伏网格（双线性插值、竖向约 3×），建筑/道路/树/小人贴地，岛占屏更大。
+- 验证：`cd qsschedule-public && PYTHONIOENCODING=utf-8 python /tmp/s1.py`（单帧 h60）与 `python /tmp/site_shot.py 1280 800 site-desk`（带线上 CSP）。
+- 未提交文件：无（本任务）；无关的 `docs/h68.png`、`docs/h78.png`、`docs/h84.png`、`docs/night.png`、`x.year` 不动。
+
+## 断点 2026-11-13 空岛 v2 · P2 完成
+- qsschedule-public `feat/sky-island-20261113`：P2a `733d709`（岛面按 terrain.json 起伏 2.6×，岩体上沿跟随，道路/场地/建筑/树/灯/小人/标签贴地，取景 .8）、P2b `f6ba91c`（按地名分形体：学院/档案馆/礼堂红砖+坡屋顶+燕尾脊，圆礼堂锥顶，体育馆金属拱顶，编号楼平顶+女儿墙+设备+楼梯间，平行近邻加二层连廊）。未推送。
+- 验证：/tmp/s1.py、/tmp/s3.py、$TEMP/s3mid.py（zoom .42）、$TEMP/s3night.py 无报错；site_shot 桌面/手机正常（手机本就不显示标签）；server 单测仅 test_kb_admin 偶发失败，单跑通过。
+- 下一步 P3：替换 `campus-scene.js` 的 `islandRock()` 单块岩为仙境岛底（多块悬浮岩、瀑布入云海、垂藤根须、发光晶簇、薄雾、飞鸟光点，夜间发光），桌面 ≤60 calls。
+- 未提交文件：无（本任务）；无关的 docs/h*.png、docs/night.png、x.year 等不动。
