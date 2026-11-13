@@ -297,3 +297,10 @@
 - 验证：$TEMP/site_tour.py（1440×900 与 390×844 逐节截图，输出 output/scene-preview/tour-*、ptour-*）无报错；server 单测通过（test_kb_admin 偶发）。
 - 未完成：手机端图钉被卡片/插画挡住（"卡片跟随镜头停靠"未做）；傍晚卡片文字对比度偏低（原有样式）。
 - 下一步 P5：舟可梦体素小人入网页，先读 plan P5 与 `qsschedule-public/android/tools/zkm-assets/README.md`。
+
+## 断点 2026-11-13 空岛 v2 · P4 手机端 + P5 完成
+- qsschedule-public `feat/sky-island-20261113`：`666a182` 手机端每个有地点的章节在卡片上方留出“岛窗”，镜头对准窗内，图钉+引线落在窗里；`2d17678` P5：舟可梦体素小人进网页（`scene/folk.js` + `folk.json`，全员一次绘制，加载失败保留方块学生）。未推送、未部署。
+- 选角：老师 重岳/缪尔赛思/寒芒克洛丝/晓歌/凯尔希（各自档案里的教职依据写在 `android/tools/zkm-assets/scripts/web_cast.py` 的 TEACHERS）；学生 26 名按身高+档案里以孩子相称的次数选，明确成年的在 ADULTS 排除。`picker/profiles.json` 含 PRTS 原文片段，不入库。
+- 真机（K60 Pro，Chrome 经 CDP）：整页滚动 60 fps、无超过 25 ms 的帧（含小人）。服务器单测 78 项通过。
+- 待用户确认：选角名单；folk.json 504 KB（gzip 134 KB），线上 nginx 是否对 json 开 gzip 未核实。
+- 下一步 P6：教室与课堂循环——在早晨章节的 A区8号楼做可剖视教室，按作息时钟让 folk 里的学生/老师进场、上课、下课。
