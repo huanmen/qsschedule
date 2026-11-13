@@ -291,3 +291,9 @@
 - 保留了原体素小浮岛（风格与新岩体混搭，待用户定去留）。
 - 验证：/tmp/s1.py、$TEMP/s1night.py、site_shot 桌面/手机无报错。
 - 下一步 P4：页面融合与镜头叙事（`site.js` 滚动驱动镜头沿路线飞、内容卡锚定岛上地点），先读 `qsschedule-public/docs/sky-island-v2-plan.md` P4 与 `portal/site.js:54`。
+
+## 断点 2026-11-13 空岛 v2 · P4 完成
+- qsschedule-public `feat/sky-island-20261113` 提交 `49edff8`：section 的 data-place/-zoom/-pitch 驱动镜头（早 A区8号楼、午俯瞰 A区10号楼、傍晚档案馆、夜瀑布、数据页全岛），途中抬升；宽屏图+卡片靠一侧、视口偏移让地点落在空出的半屏；卡片到地点有虚线引线+脉冲图钉。场景新增 flyTo/where/project/onFrame，拖动改为 yaw 偏移。未推送。
+- 验证：$TEMP/site_tour.py（1440×900 与 390×844 逐节截图，输出 output/scene-preview/tour-*、ptour-*）无报错；server 单测通过（test_kb_admin 偶发）。
+- 未完成：手机端图钉被卡片/插画挡住（"卡片跟随镜头停靠"未做）；傍晚卡片文字对比度偏低（原有样式）。
+- 下一步 P5：舟可梦体素小人入网页，先读 plan P5 与 `qsschedule-public/android/tools/zkm-assets/README.md`。
