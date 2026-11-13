@@ -229,3 +229,9 @@
 - App 修复（已提交）：日历活动时间、学期名截断、课程详情重复编辑入口、编辑页顶栏固定、地图 GNSS ANR、活动编辑器、插件市场文案。
 - 下一步：空岛重做（规模大，建议新会话 `/pickup` 后开始）；高德 POI 已换算为 WGS-84，在 `portal/scene/campus-poi.json`。
 - 密钥只走环境变量，已 git grep 全历史确认未入库。
+
+## 断点 2026-11-13 10:43
+- 进行中：空岛重做尚未开始；高德 POI 已换算为 WGS-84（`qsschedule-public/server/qsschedule/portal/scene/campus-poi.json`）。
+- 下一步：重做 `qsschedule-public/server/qsschedule/portal/scene/campus-scene.js:119`（startCampusScene）——浮岛岩体、体积云海、按实景提高建筑精度、体素小人、生图进镜头、WebGL/图片/玻璃融合；`data.names` 目前未渲染。
+- 验证：`PYTHONIOENCODING=utf-8 python /tmp/scene_preview.py`（输出到 `qsschedule-public/output/scene-preview/`）
+- 未提交文件：`qsschedule-public/docs/h68.png`、`docs/h78.png`、`docs/h84.png`、`docs/night.png`（场景预览截图，误放 docs，不应提交，可删）
