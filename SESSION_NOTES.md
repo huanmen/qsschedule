@@ -327,3 +327,10 @@
 - 已部署到 https://huanmen.com.cn/qsschedule/site/ ：服务器 root@139.199.191.194，替换 6 个、新增 21 个文件（只部署 git HEAD 的版本，不含 tools/ 生成脚本和测试），重启 qsschedule-portal。备份 `/opt/qsschedule/backups/site-20261114T014046Z`（回滚：把其中文件拷回 /opt/qsschedule/ 对应路径、删掉新增文件、重启服务）。部署前核对过线上文件与上次部署的 d80437a 完全一致；服务器上 `portal/portal.py` 是不在 git 里的旧杂文件，未动。
 - 验证：服务器上经 nginx+TLS 取 24 个文件逐字节与提交一致；视频 Range 206；后台 API 未登录 401；统计 API 200。
 - 未验证：外网真机打开（手机已断开 USB）。本机代理 TUN 把该域名解析到 198.18.0.128 且握手失败，本机无法直连核对，属本机网络问题。
+
+## 断点 2026-11-14 宣传页 v3（重做）
+- 用户要求放弃空岛方案、参考 Awwwards 重做；选定「开场微缩泉师 + 正文手机跟着演」。qsschedule-public 新分支 `feat/site-v3`（已推 private，未合并），文件在 `server/qsschedule/portal/v3/`，预览 https://huanmen.com.cn/qsschedule/site/v3/ （首页未替换，`portal.py` 新增 `/v3/` 路由，tools/ 不对外）。
+- 内容：开场微缩校园（Antigravity/Imagen 3 出图，Seedance 2.5 出 8 秒推镜，随滚动逐帧播放）；`phone.js` 手机里 HTML 复刻 App（示例数据，可点，随滚动演示今日/周课表调课/日历/成绩/插件）；曦桐站在手机旁按章节换表情；`cards.js` 曦桐收藏卡（用户纠正：B 站收藏集「昔时我见」式电子卡，不是实物周边）2 张大隐藏动态场景 + 3 张小隐藏特典。
+- 生成：`v3/tools/gen.py`（密钥只读环境变量 ROLLDEK_IMG_KEY/ROLLDEK_VIDEO_KEY；先 api-cn.rolldek.com 再 rolldek.com；视频走原生 `/api/v3/contents/generations/tasks`，模型 doubao-seedance-2-5-260628），`v3/tools/media.py`（webp、透明抠图、可拖动视频 gop4、卡片循环 xfade）。image 2.6 两个模型一直满载，图改由 Antigravity 出。
+- 部署：`$TEMP/deploy_v3.py`（比对哈希只传变化文件、512KB 分块重试、服务器端备份/检查/回滚）。最近备份 `/opt/qsschedule/backups/site-v3-20261114T090021Z`。上行链路很慢，大文件 scp 会断。
+- 未做/待定：真机手感（手机未连）；把 v3 换成首页等用户确认；服务器上旧占位图 v3/media/ph-*.webp 未删（无引用）。
