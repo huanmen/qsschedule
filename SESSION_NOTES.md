@@ -321,3 +321,9 @@
   - `fc642c2` P7 曦桐周边：立牌/吧唧/色纸/镭射票，图由 RollDek gpt-image-2.6-sunburst 生成（`portal/merch/tools/make_merch.py`，密钥只从环境变量 ROLLDEK_IMG_KEY 读，原图在 output/merch/），材质与反光为 CSS/JS。网关会拦截敏感词（如“吐舌”）。
 - 验证：真机 K60 Pro 教室在 08:25 已开课、迟到者走进来，整页滚动约 60 fps；竖划不再转岛、横划可转；录屏逐段播放；周边横滑正常。server 测试 portal 通过，test_plugin_admin 在 Windows 上偶发连接重置（与本次改动无关，改动前同样失败）。
 - 未完成/待确认：用户在对话中明文给过 RollDek 密钥（生图、视频各一），建议用户之后轮换；seedance 视频未使用；手机整页仍约 11 屏；推送与部署等用户确认。
+
+## 断点 2026-11-14 空岛 v2 推送与部署
+- 已推 `private`（huanmen/qsschedule-privary）`feat/sky-island-20261113`：`27ff872..fc642c2`。公开仓库 origin/gitee 未推（含服务器代码，按惯例只推 private）。提交前扫描新提交无密钥。
+- 已部署到 https://huanmen.com.cn/qsschedule/site/ ：服务器 root@139.199.191.194，替换 6 个、新增 21 个文件（只部署 git HEAD 的版本，不含 tools/ 生成脚本和测试），重启 qsschedule-portal。备份 `/opt/qsschedule/backups/site-20261114T014046Z`（回滚：把其中文件拷回 /opt/qsschedule/ 对应路径、删掉新增文件、重启服务）。部署前核对过线上文件与上次部署的 d80437a 完全一致；服务器上 `portal/portal.py` 是不在 git 里的旧杂文件，未动。
+- 验证：服务器上经 nginx+TLS 取 24 个文件逐字节与提交一致；视频 Range 206；后台 API 未登录 401；统计 API 200。
+- 未验证：外网真机打开（手机已断开 USB）。本机代理 TUN 把该域名解析到 198.18.0.128 且握手失败，本机无法直连核对，属本机网络问题。
