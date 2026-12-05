@@ -57,14 +57,19 @@ import cn.qztc.timetable.core.ui.theme.LocalQztcColors
 import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTypography
+import cn.qztc.timetable.core.domain.model.Course
 
 @Composable
 fun CourseColorSettingsScreen(
     presetColors: List<Int>,
     onColorsChange: (List<Int>) -> Unit,
+    courses: List<Course> = emptyList(),
+    onCourseColorChange: (String, Int) -> Unit = { _, _ -> },
     onBack: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
+    var selectedCourse by remember { mutableStateOf<Course?>(null) }
+    var customColorCourse by remember { mutableStateOf<Course?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(colors.solid2),
         contentPadding = PaddingValues(bottom = QztcSpacing.xxl),
@@ -92,6 +97,46 @@ fun CourseColorSettingsScreen(
                 onColorsChange = onColorsChange,
             )
         }
+        item {
+            Text("调整当前课程颜色", style = QztcTypography.section, color = colors.ink,
+                modifier = Modifier.padding(horizontal = QztcSpacing.lg))
+        }
+        if (courses.isEmpty()) item {
+            Text("当前学期暂无课程", style = QztcTypography.meta, color = colors.mut,
+                modifier = Modifier.padding(horizontal = QztcSpacing.lg))
+        }
+        courses.forEach { course -> item(key = course.id) {
+            Row(Modifier.fillMaxWidth().clickable { selectedCourse = course }
+                .padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.md),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(currentSwatchColor(course.color ?: 0)))
+                Text(course.name, Modifier.weight(1f).padding(start = 12.dp), style = QztcTypography.body, color = colors.ink)
+            }
+        } }
+    }
+    selectedCourse?.let { course ->
+        AlertDialog(onDismissRequest = { selectedCourse = null }, title = { Text(course.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    presetColors.chunked(6).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { value ->
+                                Box(Modifier.size(38.dp).clip(CircleShape).background(currentSwatchColor(value))
+                                    .clickable { onCourseColorChange(course.id, value); selectedCourse = null })
+                            }
+                        }
+                    }
+                    Text("打开调色盘", Modifier.fillMaxWidth().clickable {
+                        customColorCourse = course; selectedCourse = null
+                    }.padding(vertical = 12.dp), color = colors.accentDeep)
+                }
+            }, confirmButton = { TextButton(onClick = { selectedCourse = null }) { Text("取消") } })
+    }
+    customColorCourse?.let { course ->
+        CourseColorPickerDialog(initialColor = currentSwatchArgb(course.color ?: 0),
+            confirmLabel = "应用到课程",
+            onDismiss = { customColorCourse = null },
+            onConfirm = { value -> onCourseColorChange(course.id, value); customColorCourse = null })
     }
 }
 
@@ -175,6 +220,7 @@ private fun PresetColorTile(
 @Composable
 private fun CourseColorPickerDialog(
     initialColor: Int,
+    confirmLabel: String = "加入预选",
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
@@ -213,7 +259,7 @@ private fun CourseColorPickerDialog(
             Button(
                 onClick = { onConfirm(AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value))) },
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-            ) { Text("加入预选") }
+            ) { Text(confirmLabel) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )

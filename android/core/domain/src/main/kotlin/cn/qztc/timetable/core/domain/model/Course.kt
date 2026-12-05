@@ -18,4 +18,8 @@ data class Course(
     val note: String? = null,
     val nature: String? = null,
     val credits: String? = null,
+    /** 教务课程安排表中的选课属性，例如必修、选修或任选。 */
+    val selectionAttribute: String? = null,
+    /** 教务课程安排表中的考核方式，例如考试或考查。 */
+    val assessmentMethod: String? = null,
 )

@@ -55,6 +55,16 @@ class BackgroundImageStore(private val context: Context) {
             file.delete()
         }
     }
+
+    fun deleteImportedImage(path: String) {
+        val directory = File(context.filesDir, "backgrounds").canonicalFile
+        val file = File(path).canonicalFile
+        require(file.parentFile == directory && file.name.startsWith("background-") &&
+            !file.name.startsWith("background-candidate-")) {
+            "背景图片来源无效"
+        }
+        check(file.delete()) { "无法删除背景图片" }
+    }
 }
 
 internal fun decodeBackgroundBitmap(path: String, maxDimension: Int = 2048): Bitmap? {

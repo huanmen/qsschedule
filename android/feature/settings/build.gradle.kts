@@ -10,6 +10,7 @@ android {
 
     defaultConfig {
         minSdk = 26
+        manifestPlaceholders["amapLocationKey"] = "test-placeholder"
     }
 
     buildFeatures {
@@ -35,8 +36,10 @@ kotlin {
 }
 
 dependencies {
+    implementation("cn.6tail:lunar:1.7.7")
     implementation(project(":core:domain"))
     implementation(project(":core:ui"))
+    implementation(project(":feature:timetable"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)

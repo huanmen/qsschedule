@@ -37,16 +37,21 @@ object QnuTimetableImporter {
     }
 
     fun applyCourseProfiles(imported: ImportedTimetable, profiles: List<QnuCourseProfile>): ImportedTimetable {
-        if (profiles.isEmpty()) return imported
         val courses = imported.state.courses.map { course ->
-            val profile = QnuTimetableParser.matchCourseProfile(course.name, course.sequence, profiles)
+            val profile = QnuTimetableParser.matchCourseProfile(course.name, course.sequence, profiles, course.code)
             course.copy(
-                nature = course.nature ?: profile?.nature,
-                credits = course.credits ?: profile?.credits,
+                nature = profile?.nature ?: course.nature,
+                credits = profile?.credits ?: course.credits,
+                selectionAttribute = profile?.selectionAttribute ?: course.selectionAttribute,
+                assessmentMethod = profile?.assessmentMethod ?: course.assessmentMethod,
                 code = course.code ?: profile?.courseCode,
             )
         }
-        return imported.copy(state = imported.state.copy(courses = courses))
+        val incomplete=courses.count { it.credits.isNullOrBlank() || it.selectionAttribute.isNullOrBlank() || it.assessmentMethod.isNullOrBlank() }
+        val diagnostics=imported.diagnostics + if(incomplete>0) listOf(ImportDiagnostic.warning(
+            "COURSE_DETAILS_INCOMPLETE", "有 $incomplete 门课程的详情未完整读取，已有详情会保留",
+        )) else emptyList()
+        return imported.copy(state = imported.state.copy(courses = courses), diagnostics=diagnostics)
     }
 
     fun map(page: QnuParsedPage, semesterId: String = ""): ImportedTimetable {
@@ -57,7 +62,11 @@ object QnuTimetableImporter {
         val exceptions = linkedMapOf<String, ScheduleException>()
 
         for (entry in page.gridEntries) {
-            mapGridEntry(entry, registry, meetings, exceptions, diagnostics)
+            val hasScopedCancellation = page.changeDetails.any { detail ->
+                detail.typeText.contains(STATUS_CANCEL) && detail.original?.week != null &&
+                    detail.courseName == entry.courseName && (detail.sequence == null || detail.sequence == entry.sequence)
+            }
+            mapGridEntry(entry, registry, meetings, exceptions, diagnostics, hasScopedCancellation)
         }
         for (detail in page.changeDetails) {
             mapChangeDetail(detail, registry, exceptions, diagnostics)
@@ -99,6 +108,7 @@ object QnuTimetableImporter {
         meetings: MutableList<CourseMeeting>,
         exceptions: MutableMap<String, ScheduleException>,
         diagnostics: MutableList<ImportDiagnostic>,
+        hasScopedCancellation: Boolean,
     ) {
         val position = "${entry.weekday}-${entry.periodRow}"
         val weekRule = WeekRuleText.parse(entry.weekText)
@@ -123,7 +133,13 @@ object QnuTimetableImporter {
 
         val courseId = registry.courseId(entry.courseName, entry.sequence)
         val isMakeup = STATUS_MAKEUP in tokens
-        val isCancelled = STATUS_CANCEL in tokens
+        // Detailed cancellation dates override a semester cell's status label.
+        val unscopedBadge = STATUS_CANCEL in tokens && weekRule.weeks.size > 1
+        val isCancelled = STATUS_CANCEL in tokens && !hasScopedCancellation && !unscopedBadge
+        if (unscopedBadge && !hasScopedCancellation) diagnostics += ImportDiagnostic.warning(
+            "CANCEL_SCOPE_UNCONFIRMED",
+            "《${entry.courseName}》显示停课，但教务系统未提供具体周次，未按整学期停课处理",
+        )
 
         if (isMakeup) {
             // 补课：按周生成指定日期的新增课次，不形成长期安排。
@@ -221,14 +237,19 @@ object QnuTimetableImporter {
     private fun toSlotRef(place: QnuTimePlace): SlotRef? {
         val week = place.week ?: return null
         val weekday = place.weekday ?: return null
-        val periodStart = place.periodStart ?: return null
-        val periodEnd = place.periodEnd ?: periodStart
+        val sourcePeriodStart = place.periodStart ?: return null
+        val sourcePeriodEnd = place.periodEnd ?: sourcePeriodStart
         return SlotRef(
             week = week, weekday = weekday,
-            periodStart = periodStart, periodEnd = periodEnd,
+            periodStart = detailPeriodToInternal(sourcePeriodStart),
+            periodEnd = detailPeriodToInternal(sourcePeriodEnd),
             room = place.room, dateText = place.dateText,
         )
     }
+
+    /** 变更明细不含课表网格预留的午间两格，下午及晚间节次需后移。 */
+    private fun detailPeriodToInternal(period: Int): Int =
+        if (period in 5..11) period + 2 else period
 
     private fun exception(
         courseId: String,
@@ -339,6 +360,8 @@ object QnuTimetableImporter {
                     sequence = sequence,
                     nature = profile?.nature,
                     credits = profile?.credits,
+                    selectionAttribute = profile?.selectionAttribute,
+                    assessmentMethod = profile?.assessmentMethod,
                 )
             }
             return id

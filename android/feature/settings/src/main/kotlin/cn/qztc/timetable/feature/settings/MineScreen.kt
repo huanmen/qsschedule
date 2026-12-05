@@ -1,8 +1,11 @@
 package cn.qztc.timetable.feature.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,13 +19,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.ViewWeek
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.ImportExport
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
@@ -31,30 +43,49 @@ import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import kotlin.math.atan2
+import kotlin.math.hypot
 import cn.qztc.timetable.core.domain.model.HomePreference
 import cn.qztc.timetable.core.domain.model.PeriodScheme
 import cn.qztc.timetable.core.domain.model.Semester
@@ -71,7 +102,10 @@ import cn.qztc.timetable.core.ui.theme.QztcCorners
 import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcThemeMode
+import cn.qztc.timetable.core.ui.theme.QztcPalette
+import cn.qztc.timetable.core.ui.theme.FontSizeMode
 import cn.qztc.timetable.core.ui.theme.QztcTypography
+import cn.qztc.timetable.core.domain.model.ReminderDisplayMode
 
 data class ImportedBackground(
     val path: String,
@@ -85,6 +119,9 @@ data class MineUiState(
     val syncIntervalHours: Int = 2,
     val remindersEnabled: Boolean = true,
     val reminderMinutes: Int = 15,
+    val reminderDisplayMode: ReminderDisplayMode = ReminderDisplayMode.SCREEN_POPUP,
+    val fontSizeMode: FontSizeMode = FontSizeMode.DEFAULT,
+    val fontScale: Float = 1f,
     val pendingChanges: Int = 0,
     val backgroundLabel: String = "内置场景",
     val weekendDisplayMode: WeekendDisplayMode = WeekendDisplayMode.HIDE_EMPTY,
@@ -95,6 +132,7 @@ data class MineUiState(
     val activeSemester: Semester? = null,
     val periodScheme: PeriodScheme? = null,
     val semesters: List<MineSemesterOption> = emptyList(),
+    val updateLabel: String = "检查最新版本",
 )
 
 data class MineSemesterOption(val id: String, val label: String)
@@ -114,26 +152,34 @@ private data class SettingItem(
 fun MineScreen(
     state: MineUiState,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
     onHomePreferenceChange: (HomePreference) -> Unit,
     onWeekendDisplayModeChange: (WeekendDisplayMode) -> Unit,
     onPersonalizationClick: () -> Unit,
     onSyncCenterClick: () -> Unit,
     onReminderSettingsClick: () -> Unit,
-    onRemindersEnabledChange: (Boolean) -> Unit,
-    onReminderMinutesChange: (Int) -> Unit,
+    onFontSizeModeChange: (FontSizeMode) -> Unit = {},
+    onFontScaleChange: (Float) -> Unit = {},
     onEduImportClick: () -> Unit,
+    onStudyClick: () -> Unit = {},
+    onEvaluationClick: () -> Unit = {},
     onCampusAliasClick: () -> Unit,
     onCampusMapClick: () -> Unit = onCampusAliasClick,
     onStartDateClick: () -> Unit,
     onSemesterSelect: (String) -> Unit,
     onDataClick: () -> Unit,
+    onStorageClick: () -> Unit = {},
+    onAdSkipClick: () -> Unit = {},
+    onPluginMarketClick: () -> Unit = onAdSkipClick,
+    onAnnouncementsClick: () -> Unit = {},
+    unreadAnnouncements: Int = 0,
     onPrivacyAboutClick: () -> Unit,
+    onCheckUpdateClick: () -> Unit = {},
 ) {
     val colors = LocalQztcColors.current
     var homeSheetOpen by remember { mutableStateOf(false) }
     var weekendSheetOpen by remember { mutableStateOf(false) }
     var semesterSheetOpen by remember { mutableStateOf(false) }
-    var reminderSheetOpen by remember { mutableStateOf(false) }
 
     val homeLabel = when (state.homePreference) {
         HomePreference.TODAY -> "今日"
@@ -153,69 +199,47 @@ fun MineScreen(
     val groups = listOf(
         "学期" to listOf(
             SettingItem(
-                "当前学期",
-                "切换已导入的课表",
+                "课程安排",
+                "教务账号、学期、开学日期与校历",
                 Icons.Outlined.CalendarMonth,
                 value = state.activeSemesterLabel,
-                onClick = {
-                    if (state.semesters.isEmpty()) onEduImportClick() else semesterSheetOpen = true
-                },
-            ),
-            SettingItem(
-                "学期与校历",
-                "开学日期、放假、调休，可从年度校历服务或手动填入",
-                Icons.Outlined.Schedule,
-                value = state.activeSemesterStartDateLabel,
                 onClick = onStartDateClick,
-            ),
-            SettingItem(
-                "教务导入",
-                "登录、选学期后一键导入个人与班级课表",
-                Icons.Outlined.ImportExport,
-                value = if (state.eduAccountConfigured) "已保存账号" else "未保存账号",
-                onClick = onEduImportClick,
-            ),
-            SettingItem(
-                "课表同步",
-                "自动同步、检查频率和待处理变化都在这一页",
-                Icons.Outlined.Sync,
-                value = when {
-                    state.pendingChanges > 0 -> "${state.pendingChanges} 项待处理"
-                    state.syncEnabled -> "每 ${state.syncIntervalHours} 小时"
-                    else -> "已关闭"
-                },
-                onClick = onSyncCenterClick,
             ),
             SettingItem(
                 "校园地图",
                 "本地地图、校内路线和地点编辑",
                 Icons.Outlined.Place,
-                onClick = onCampusAliasClick,
+                // Opening the map is a view action. Editing is an explicit
+                // mode behind the pencil in the map header.
+                onClick = onCampusMapClick,
             ),
         ),
         "提醒" to listOf(
             SettingItem(
                 "提醒设置",
-                "只按当前学期课表提醒，查看往期课表不会改提醒来源",
+                "开关、时间、显示方式与单课提醒",
                 Icons.Outlined.Notifications,
                 value = reminderLabel,
-                switchValue = state.remindersEnabled,
-                onClick = {
-                    onReminderSettingsClick()
-                    reminderSheetOpen = true
-                },
-                onSwitch = onRemindersEnabledChange,
+                onClick = onReminderSettingsClick,
             ),
         ),
         "课表显示" to listOf(
-            SettingItem("周末列显示", "周六、周日无课时的显示方式", Icons.Outlined.CalendarMonth, value = weekendLabel, onClick = { weekendSheetOpen = true }),
+            SettingItem("周末列显示", "周六、周日无课时的显示方式", Icons.Outlined.ViewWeek, value = weekendLabel, onClick = { weekendSheetOpen = true }),
+        ),
+        "学习" to listOf(
+            SettingItem("学习情况", "查看成绩与当前学分", Icons.Outlined.Assessment, onClick = onStudyClick),
         ),
         "个性化" to listOf(
-            SettingItem("首页视图", "启动时先打开的页面", Icons.Outlined.CalendarMonth, value = homeLabel, onClick = { homeSheetOpen = true }),
+            SettingItem("首页视图", "启动时先打开的页面", Icons.Outlined.Home, value = homeLabel, onClick = { homeSheetOpen = true }),
             SettingItem("显示与外观", "深色模式、课程颜色、背景与玻璃", Icons.Outlined.Palette, value = state.backgroundLabel, onClick = onPersonalizationClick),
         ),
+        "扩展工具" to listOf(
+            SettingItem("插件市场", "安装与管理扩展工具", Icons.Outlined.AutoAwesome, onClick = onPluginMarketClick),
+            SettingItem("公告", "更新与重要通知", Icons.Outlined.Notifications, value = if (unreadAnnouncements > 0) unreadAnnouncements.toString() + " 条未读" else null, onClick = onAnnouncementsClick),
+        ),
         "数据" to listOf(
-            SettingItem("数据与快照", "查看、分享或保存本地记录", Icons.Outlined.Storage, onClick = onDataClick),
+            SettingItem("数据与存储", "快照、导出文件与可清理缓存", Icons.Outlined.Storage, onClick = onStorageClick),
+            SettingItem("检查更新", "检查并安装新版本", Icons.Outlined.SystemUpdate, value = state.updateLabel, onClick = onCheckUpdateClick),
             SettingItem("隐私与关于", "本地优先与版本信息", Icons.Outlined.Info, onClick = onPrivacyAboutClick),
         ),
     )
@@ -223,6 +247,7 @@ fun MineScreen(
     Column(modifier.fillMaxSize().background(colors.solid2).statusBarsPadding()) {
         LazyColumn(
         modifier = Modifier.weight(1f),
+        state = listState,
         contentPadding = PaddingValues(
             start = QztcSpacing.lg,
             top = QztcSpacing.sm,
@@ -234,6 +259,16 @@ fun MineScreen(
         groups.forEach { (group, items) ->
             item(key = group) {
                 SettingGroup(title = group, items = items)
+            }
+            if (group == "个性化") {
+                item(key = "font-size-setting") {
+                    FontSizeSetting(
+                        mode = state.fontSizeMode,
+                        scale = state.fontScale,
+                        onModeChange = onFontSizeModeChange,
+                        onScaleChange = onFontScaleChange,
+                    )
+                }
             }
         }
     }
@@ -286,20 +321,70 @@ fun MineScreen(
         )
     }
 
-    if (reminderSheetOpen) {
-        ChoiceSheet(
-            title = "上课提醒",
-            options = listOf(5, 10, 15, 30, 60).map { it to "提前 $it 分钟" },
-            selected = state.reminderMinutes.takeIf { it > 0 } ?: 15,
-            onSelect = { minutes ->
-                reminderSheetOpen = false
-                onReminderMinutesChange(minutes)
-                if (!state.remindersEnabled) onRemindersEnabledChange(true)
-            },
-            onDismiss = { reminderSheetOpen = false },
-        )
-    }
 
+}
+
+@Composable
+private fun FontSizeSetting(
+    mode: FontSizeMode,
+    scale: Float,
+    onModeChange: (FontSizeMode) -> Unit,
+    onScaleChange: (Float) -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    var draftScale by remember(scale) { androidx.compose.runtime.mutableFloatStateOf(scale) }
+    Column(verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm)) {
+        Text("字体大小", style = QztcTypography.section, color = colors.mut, modifier = Modifier.padding(start = QztcSpacing.sm))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcCorners.content)).background(colors.solid)
+                .padding(QztcSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(QztcSpacing.sm),
+        ) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcSpacing.md)).background(colors.solid2).padding(3.dp)) {
+                listOf(
+                    FontSizeMode.AUTO_FILL to "自动铺满",
+                    FontSizeMode.DEFAULT to "默认",
+                    FontSizeMode.CUSTOM to "自定义",
+                ).forEach { (option, label) ->
+                    Text(
+                        label,
+                        style = QztcTypography.meta,
+                        color = if (mode == option) colors.onAccent else colors.mut,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(QztcSpacing.sm))
+                            .background(if (mode == option) colors.accent else colors.solid2)
+                            .clickable { onModeChange(option) }
+                            .padding(vertical = QztcSpacing.sm),
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(QztcSpacing.md)) {
+                Text(
+                    "课程示例\n泉师",
+                    style = QztcTypography.body,
+                    fontSize = (14f * scale.coerceIn(.75f, 1.6f)).sp,
+                    lineHeight = (19f * scale.coerceIn(.75f, 1.6f)).sp,
+                    color = colors.ink,
+                    modifier = Modifier.width(78.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Slider(
+                        value = draftScale.coerceIn(.75f, 1.6f),
+                        onValueChange = { draftScale = it },
+                        onValueChangeFinished = { onScaleChange(draftScale) },
+                        valueRange = .75f..1.6f,
+                        steps = 16,
+                        enabled = mode == FontSizeMode.CUSTOM,
+                    )
+                    Text(
+                        if (mode == FontSizeMode.CUSTOM) "${(draftScale * 100).toInt()}%" else "自定义模式可调整",
+                        style = QztcTypography.compact,
+                        color = colors.mut,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -415,12 +500,17 @@ private fun <T> ChoiceSheet(
 fun PersonalizationScreen(
     themeMode: QztcThemeMode,
     onThemeModeChange: (QztcThemeMode) -> Unit,
+    palette: QztcPalette = QztcPalette.ORIGINAL,
+    onPaletteChange: (QztcPalette) -> Unit = {},
     glassQuality: GlassQuality,
     onGlassQualityChange: (GlassQuality) -> Unit,
     functionalAlpha: Float,
     functionalBlur: Float,
     contentAlpha: Float,
     contentBlur: Float,
+    widgetBackgroundAlpha: Float,
+    glassWidgetBackgroundAlpha: Float,
+    onWidgetBackgroundAlphaChange: (Float, Boolean) -> Unit,
     onFunctionalAlphaChange: (Float) -> Unit,
     onFunctionalBlurChange: (Float) -> Unit,
     onContentAlphaChange: (Float) -> Unit,
@@ -429,14 +519,27 @@ fun PersonalizationScreen(
     onResetContentGlassParameters: () -> Unit,
     backgroundSource: BackgroundSource,
     backgroundMotion: BackgroundMotion,
+    backgroundCarouselEnabled: Boolean,
+    backgroundCarouselIntervalSeconds: Int,
+    personalizationScrollState: ScrollState,
     importedBackgrounds: List<ImportedBackground>,
     selectedBackgroundPath: String?,
     onBackgroundSourceChange: (BackgroundSource) -> Unit,
     onBackgroundMotionChange: (BackgroundMotion) -> Unit,
+    onBackgroundCarouselEnabledChange: (Boolean) -> Unit,
+    onBackgroundCarouselIntervalSecondsChange: (Int) -> Unit,
     onBackgroundImageSelect: (String) -> Unit,
+    onBackgroundImageDelete: (String) -> Unit = {},
     onChooseBackgroundImage: () -> Unit,
     presetColors: List<Int> = emptyList(),
     onPresetColorsChange: (List<Int>) -> Unit = {},
+    onEditCurrentCourseColors: () -> Unit = {},
+    textPrimaryColor: Int? = null,
+    textSecondaryColor: Int? = null,
+    textTertiaryColor: Int? = null,
+    onTextPrimaryColorChange: (Int?) -> Unit = {},
+    onTextSecondaryColorChange: (Int?) -> Unit = {},
+    onTextTertiaryColorChange: (Int?) -> Unit = {},
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
 ) {
@@ -447,6 +550,8 @@ fun PersonalizationScreen(
     var draftFunctionalBlur by remember { mutableFloatStateOf(functionalBlur) }
     var draftContentAlpha by remember { mutableFloatStateOf(contentAlpha) }
     var draftContentBlur by remember { mutableFloatStateOf(contentBlur) }
+    var widgetTransparency by remember(widgetBackgroundAlpha) { mutableFloatStateOf(1f - widgetBackgroundAlpha) }
+    var glassWidgetTransparency by remember(glassWidgetBackgroundAlpha) { mutableFloatStateOf(1f - glassWidgetBackgroundAlpha) }
 
     CompositionLocalProvider(
         LocalGlassSettings provides appliedGlass.copy(
@@ -461,10 +566,24 @@ fun PersonalizationScreen(
     ) {
         QztcPageTopBar(title = "显示与外观", onBack = onBack)
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(QztcSpacing.lg),
+            modifier = Modifier.weight(1f).verticalScroll(personalizationScrollState).padding(QztcSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(QztcSpacing.lg),
         ) {
             Text("外观预览", style = QztcTypography.section, color = colors.mut)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(QztcSpacing.xs)) {
+                listOf(QztcPalette.ORIGINAL to "森林青苔", QztcPalette.SODA to "海盐汽水", QztcPalette.CITRUS to "青柠晴空")
+                    .forEach { (option, name) ->
+                        Text(
+                            name,
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                .background(if (palette == option) colors.accentSoft else colors.solid)
+                                .clickable { onPaletteChange(option) }.padding(vertical = 12.dp),
+                            textAlign = TextAlign.Center,
+                            style = QztcTypography.meta,
+                            color = if (palette == option) colors.accentDeep else colors.ink,
+                        )
+                    }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -497,6 +616,45 @@ fun PersonalizationScreen(
                 presetColors = presetColors,
                 onColorsChange = onPresetColorsChange,
             )
+            TextButton(onClick = onEditCurrentCourseColors) { Text("调整当前课程颜色") }
+            Text("小部件文字颜色", style = QztcTypography.section, color = colors.mut)
+            Text("分别调整主要文字、说明文字和辅助信息；恢复默认会跟随主题。", style = QztcTypography.meta, color = colors.mut)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcCorners.content)).background(colors.solid)
+                    .padding(QztcSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(QztcSpacing.md),
+            ) {
+                TextColorChoice("主要文字", "课程名、标题", textPrimaryColor, colors.ink, onTextPrimaryColorChange)
+                TextColorChoice("说明文字", "地点、教师、副标题", textSecondaryColor, colors.mut, onTextSecondaryColorChange)
+                TextColorChoice("辅助信息", "箭头、次要标注", textTertiaryColor, colors.faint, onTextTertiaryColorChange)
+            }
+            Text("小部件透明度", style = QztcTypography.section, color = colors.mut)
+            Text("0% 为不透明，100% 为完全透明。仅调整背景，文字与课程颜色保持清晰；松手即保存并更新桌面。", style = QztcTypography.meta, color = colors.mut)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(QztcCorners.content)).background(colors.solid)
+                    .padding(horizontal = QztcSpacing.lg, vertical = QztcSpacing.sm),
+            ) {
+                GlassParameterSlider(
+                    title = "普通小部件",
+                    valueLabel = "${kotlin.math.round(widgetTransparency * 100).toInt()}%",
+                    value = widgetTransparency, range = 0f..1f,
+                    onValueChange = { widgetTransparency = it },
+                    onValueChangeFinished = { onWidgetBackgroundAlphaChange(1f - widgetTransparency, false) },
+                )
+                GlassParameterSlider(
+                    title = "玻璃小部件",
+                    valueLabel = "${kotlin.math.round(glassWidgetTransparency * 100).toInt()}%",
+                    value = glassWidgetTransparency, range = 0f..1f,
+                    onValueChange = { glassWidgetTransparency = it },
+                    onValueChangeFinished = { onWidgetBackgroundAlphaChange(1f - glassWidgetTransparency, true) },
+                )
+                TextButton(onClick = {
+                    widgetTransparency = .04f
+                    glassWidgetTransparency = .15f
+                    onWidgetBackgroundAlphaChange(.96f, false)
+                    onWidgetBackgroundAlphaChange(.85f, true)
+                }) { Text("恢复小部件默认") }
+            }
             Text("玻璃档位", style = QztcTypography.section, color = colors.mut)
             Row(
                 modifier = Modifier
@@ -692,12 +850,218 @@ fun PersonalizationScreen(
                 backgroundSheetOpen = false
                 onBackgroundImageSelect(path)
             },
+            onDelete = onBackgroundImageDelete,
+            carouselEnabled = backgroundCarouselEnabled,
+            carouselIntervalSeconds = backgroundCarouselIntervalSeconds,
+            onCarouselEnabledChange = onBackgroundCarouselEnabledChange,
+            onCarouselIntervalChange = onBackgroundCarouselIntervalSecondsChange,
             onImport = {
                 backgroundSheetOpen = false
                 onChooseBackgroundImage()
             },
             onDismiss = { backgroundSheetOpen = false },
         )
+    }
+}
+
+@Composable
+private fun TextColorChoice(
+    label: String,
+    description: String,
+    selectedColor: Int?,
+    previewColor: androidx.compose.ui.graphics.Color,
+    onChange: (Int?) -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    val current = selectedColor?.let(::Color) ?: previewColor
+    val currentHex = String.format("#%06X", current.toArgb() and 0xFFFFFF)
+    var colorPickerOpen by remember { mutableStateOf(false) }
+    var optionsOpen by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(QztcSpacing.xs)) {
+        Row(
+            Modifier.fillMaxWidth().clickable { optionsOpen = true }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(QztcSpacing.md),
+        ) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(current)
+                    .border(1.dp, colors.line, RoundedCornerShape(10.dp)),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(label, style = QztcTypography.body, color = colors.ink)
+                Text(
+                    if (selectedColor == null) "跟随主题 · $description" else "$currentHex · $description",
+                    style = QztcTypography.meta,
+                    color = colors.mut,
+                )
+            }
+        }
+    }
+    if (optionsOpen) AlertDialog(
+        onDismissRequest = { optionsOpen = false },
+        title = { Text(label) },
+        text = {
+            Column {
+                Text("当前 $currentHex", style = QztcTypography.meta)
+                Text("跟随主题", Modifier.fillMaxWidth().clickable { onChange(null); optionsOpen = false }.padding(vertical = 14.dp))
+                Text("打开调色盘", Modifier.fillMaxWidth().clickable { optionsOpen = false; colorPickerOpen = true }.padding(vertical = 14.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = { optionsOpen = false }) { Text("取消") } },
+    )
+    if (colorPickerOpen) {
+        ColorWheelDialog(
+            label = label,
+            initialColor = current.toArgb(),
+            onApply = { onChange(it); colorPickerOpen = false },
+            onDismiss = { colorPickerOpen = false },
+        )
+    }
+}
+
+@Composable
+private fun ColorWheelDialog(
+    label: String,
+    initialColor: Int,
+    onApply: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalQztcColors.current
+    var selectedArgb by remember(initialColor) { mutableIntStateOf(initialColor) }
+    val hsv = remember(selectedArgb) { FloatArray(3).also { android.graphics.Color.colorToHSV(selectedArgb, it) } }
+    var hex by remember(initialColor) {
+        mutableStateOf(String.format("#%06X", selectedArgb and 0xFFFFFF))
+    }
+
+    fun selectColor(argb: Int) {
+        selectedArgb = argb
+        hex = String.format("#%06X", argb and 0xFFFFFF)
+    }
+
+    fun selectWheel(position: Offset, width: Float, height: Float) {
+        val radius = minOf(width, height) / 2f
+        val dx = position.x - width / 2f
+        val dy = position.y - height / 2f
+        val hue = ((Math.toDegrees(atan2(dy, dx).toDouble()).toFloat() + 360f) % 360f)
+        val saturation = (hypot(dx, dy) / radius).coerceIn(0f, 1f)
+        val currentHsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(selectedArgb, currentHsv)
+        selectColor(Color.hsv(hue, saturation, currentHsv[2]).toArgb())
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(label) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(QztcSpacing.md),
+            ) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Canvas(
+                        Modifier
+                            .size(216.dp)
+                            .pointerInput(Unit) {
+                                detectTapGestures { selectWheel(it, size.width.toFloat(), size.height.toFloat()) }
+                            }
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart = { selectWheel(it, size.width.toFloat(), size.height.toFloat()) },
+                                    onDrag = { change, _ ->
+                                        selectWheel(change.position, size.width.toFloat(), size.height.toFloat())
+                                        change.consume()
+                                    },
+                                )
+                            },
+                    ) {
+                        val radius = size.minDimension / 2f
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        drawCircle(
+                            brush = Brush.sweepGradient(
+                                listOf(
+                                    Color.Red,
+                                    Color.Yellow,
+                                    Color.Green,
+                                    Color.Cyan,
+                                    Color.Blue,
+                                    Color.Magenta,
+                                    Color.Red,
+                                ),
+                                center = center,
+                            ),
+                            radius = radius,
+                            center = center,
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.White, Color.Transparent),
+                                center = center,
+                                radius = radius,
+                            ),
+                            radius = radius,
+                            center = center,
+                        )
+                        if (hsv[2] < .999f) {
+                            drawCircle(Color.Black.copy(alpha = 1f - hsv[2]), radius, center)
+                        }
+                        val angle = Math.toRadians(hsv[0].toDouble())
+                        val markerRadius = radius * hsv[1]
+                        val marker = Offset(
+                            center.x + kotlin.math.cos(angle).toFloat() * markerRadius,
+                            center.y + kotlin.math.sin(angle).toFloat() * markerRadius,
+                        )
+                        drawCircle(Color.White, 9.dp.toPx(), marker)
+                        drawCircle(Color.Black, 9.dp.toPx(), marker, style = Stroke(2.dp.toPx()))
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(QztcSpacing.md)) {
+                    Box(
+                        Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(Color(selectedArgb))
+                            .border(1.dp, colors.line, RoundedCornerShape(9.dp)),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("亮度", style = QztcTypography.meta, color = colors.mut)
+                        Slider(
+                            value = hsv[2],
+                            onValueChange = { value -> selectColor(Color.hsv(hsv[0], hsv[1], value).toArgb()) },
+                            valueRange = 0f..1f,
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = hex,
+                    onValueChange = { input ->
+                        val cleaned = input.filter { it == '#' || it.isDigit() || it.lowercaseChar() in 'a'..'f' }.take(9)
+                        hex = cleaned
+                        val parsed = parseColorCode(cleaned)
+                        if (parsed != null) selectedArgb = parsed
+                    },
+                    label = { Text("色号") },
+                    placeholder = { Text("#RRGGBB 或 #AARRGGBB") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onApply(selectedArgb) }, enabled = parseColorCode(hex) != null) {
+                Text("应用颜色")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+private fun parseColorCode(value: String): Int? {
+    val digits = value.trim().removePrefix("#")
+    val expanded = if (digits.length == 3) digits.map { "$it$it" }.joinToString("") else digits
+    return when (expanded.length) {
+        6 -> expanded.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
+        8 -> expanded.toLongOrNull(16)?.toInt()
+        else -> null
     }
 }
 
@@ -745,10 +1109,16 @@ private fun BackgroundImageSheet(
     images: List<ImportedBackground>,
     selectedPath: String?,
     onSelect: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    carouselEnabled: Boolean,
+    carouselIntervalSeconds: Int,
+    onCarouselEnabledChange: (Boolean) -> Unit,
+    onCarouselIntervalChange: (Int) -> Unit,
     onImport: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalQztcColors.current
+    var pendingDelete by remember { mutableStateOf<ImportedBackground?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = QztcSpacing.lg),
@@ -760,17 +1130,111 @@ private fun BackgroundImageSheet(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 items(images, key = { it.path }) { image ->
-                    BackgroundChoiceRow(
-                        title = image.label,
-                        selected = image.path == selectedPath,
-                        onClick = { onSelect(image.path) },
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            BackgroundChoiceRow(
+                                title = image.label,
+                                selected = image.path == selectedPath,
+                                onClick = { onSelect(image.path) },
+                            )
+                        }
+                        IconButton(onClick = { pendingDelete = image }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "删除${image.label}", tint = colors.mut)
+                        }
+                    }
                 }
             }
             OutlinedButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
                 Text("导入背景图片")
             }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("背景图片轮播", style = QztcTypography.body, color = colors.ink)
+                    Text(
+                        if (images.size < 2) "再导入一张图片即可轮播" else "在已导入的图片间自动切换",
+                        style = QztcTypography.meta,
+                        color = colors.mut,
+                    )
+                }
+                Switch(
+                    checked = carouselEnabled,
+                    enabled = images.size >= 2,
+                    onCheckedChange = onCarouselEnabledChange,
+                )
+            }
+            if (images.size >= 2 && carouselEnabled) {
+                val safeInterval = carouselIntervalSeconds.coerceIn(1, 86_400)
+                var hoursText by remember(carouselIntervalSeconds) { mutableStateOf((safeInterval / 3600).toString()) }
+                var minutesText by remember(carouselIntervalSeconds) { mutableStateOf(((safeInterval % 3600) / 60).toString()) }
+                var secondsText by remember(carouselIntervalSeconds) { mutableStateOf((safeInterval % 60).toString()) }
+                fun commitInterval() {
+                    val hours = (hoursText.toIntOrNull() ?: 0).coerceIn(0, 24)
+                    val minutes = (minutesText.toIntOrNull() ?: 0).coerceIn(0, 59)
+                    val seconds = (secondsText.toIntOrNull() ?: 0).coerceIn(0, 59)
+                    onCarouselIntervalChange((hours * 3600 + minutes * 60 + seconds).coerceIn(1, 86_400))
+                }
+                Text("切换间隔", style = QztcTypography.meta, color = colors.mut)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(QztcSpacing.sm),
+                ) {
+                    OutlinedTextField(
+                        value = hoursText,
+                        onValueChange = { hoursText = it.filter(Char::isDigit).take(2); commitInterval() },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("时") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    OutlinedTextField(
+                        value = minutesText,
+                        onValueChange = { minutesText = it.filter(Char::isDigit).take(2); commitInterval() },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("分") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    OutlinedTextField(
+                        value = secondsText,
+                        onValueChange = { secondsText = it.filter(Char::isDigit).take(2); commitInterval() },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("秒") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+                Text("请输入 0-24 小时、0-59 分、0-59 秒", style = QztcTypography.meta, color = colors.mut)
+            }
             Spacer(Modifier.height(8.dp))
         }
+    }
+    pendingDelete?.let { image ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除背景图片") },
+            text = { Text("要删除${image.label}吗？") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(image.path)
+                    pendingDelete = null
+                }) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
+        )
+    }
+}
+
+private fun formatCarouselInterval(seconds: Int): String {
+    val safe = seconds.coerceAtLeast(60)
+    val hours = safe / 3600
+    val minutes = (safe % 3600) / 60
+    return when {
+        hours > 0 && minutes > 0 -> "${hours}小时${minutes}分钟"
+        hours > 0 -> "${hours}小时"
+        else -> "${minutes}分钟"
     }
 }

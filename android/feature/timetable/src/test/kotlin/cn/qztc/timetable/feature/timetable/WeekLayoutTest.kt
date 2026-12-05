@@ -30,6 +30,15 @@ class WeekLayoutTest {
     }
 
     @Test
+    fun `week header marks the first date of a new month`() {
+        val septemberWeekStart = LocalDate.of(2026, 9, 28)
+        assertEquals("30", scheduleDayLabel(LocalDate.of(2026, 9, 30), septemberWeekStart))
+        assertEquals("10.1", scheduleDayLabel(LocalDate.of(2026, 10, 1), septemberWeekStart))
+        assertEquals("10.2", scheduleDayLabel(LocalDate.of(2026, 10, 2), septemberWeekStart))
+        assertEquals("1.1", scheduleDayLabel(LocalDate.of(2027, 1, 1), LocalDate.of(2026, 12, 28)))
+    }
+
+    @Test
     fun `period height follows the densest course instead of a fixed stretched row`() {
         val short = course("短", "A", "一")
         val dense = course("信息安全技术与管理实践", "朝阳楼510室", "张老师")

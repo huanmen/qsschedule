@@ -4,17 +4,15 @@ import cn.qztc.timetable.integration.qnu.android.QnuEndpointPolicy
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Probe the school academic host. Failure means campus VPN is not connected. */
+/** Reachability is advisory: a slow response does not prove the VPN is offline. */
 object QnuIntranetProbe {
     fun isReachable(): Boolean = runCatching {
         val connection = URL(QnuEndpointPolicy.INITIAL_WEBVIEW_URL).openConnection() as HttpURLConnection
-        connection.connectTimeout = 2_500
-        connection.readTimeout = 2_500
-        connection.instanceFollowRedirects = true
+        connection.connectTimeout = 8_000
+        connection.readTimeout = 12_000
+        connection.instanceFollowRedirects = false
         connection.requestMethod = "GET"
-        connection.connect()
-        val code = connection.responseCode
-        connection.disconnect()
-        code in 200..499
+        try { connection.responseCode in 200..499 }
+        finally { connection.disconnect() }
     }.getOrDefault(false)
 }

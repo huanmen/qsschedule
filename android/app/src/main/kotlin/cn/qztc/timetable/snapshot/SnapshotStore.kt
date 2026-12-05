@@ -4,23 +4,15 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
-import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
-import cn.qztc.timetable.core.domain.diff.TimetableDiff
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
-enum class SnapshotKind { CHANGE, WEB_PAGE }
+/** Only user-requested local web page captures are retained as snapshots. */
+enum class SnapshotKind { WEB_PAGE }
 
 data class SnapshotRecord(
     val file: File,
@@ -28,43 +20,33 @@ data class SnapshotRecord(
     val pending: Boolean,
     val createdAt: Long,
 ) {
-    val label: String
-        get() = when (kind) {
-            SnapshotKind.CHANGE -> if (pending) "待确认的课表变化" else "已处理的课表变化"
-            SnapshotKind.WEB_PAGE -> "教务课表页面"
-        }
+    val label: String get() = "教务课表页面"
 }
 
 /**
- * Stores only images under filesDir. Pending change previews are never trimmed; resolved and
- * manual page captures keep the newest five each to bound storage without losing open work.
+ * Stores only user-requested web page images under filesDir. Import diffs are transient data and
+ * are deliberately kept out of the local snapshot gallery.
  */
 class SnapshotStore(private val context: Context) {
     private val directory = File(context.filesDir, "snapshots").apply { mkdirs() }
 
-    fun saveChangePreview(changeSetId: String, diff: TimetableDiff): File {
-        val file = File(directory, "pending-$changeSetId.png")
-        renderChangePreview(diff).writePng(file)
-        return file
-    }
-
     fun saveWebPage(bitmap: Bitmap): File {
         val file = File(directory, "web-${System.currentTimeMillis()}.png")
         bitmap.writePng(file)
-        trim(SnapshotKind.WEB_PAGE)
+        trim()
         return file
     }
 
-    fun markChangeResolved(changeSetId: String) {
-        val pending = File(directory, "pending-$changeSetId.png")
-        if (pending.exists()) pending.renameTo(File(directory, "resolved-$changeSetId.png"))
-        trim(SnapshotKind.CHANGE)
+    fun records(): List<SnapshotRecord> {
+        // Remove previews created by older builds so they do not remain hidden in storage.
+        directory.listFiles().orEmpty()
+            .filter { it.name.startsWith("pending-") || it.name.startsWith("resolved-") }
+            .forEach { it.delete() }
+        return directory.listFiles()
+            .orEmpty()
+            .mapNotNull(::recordFor)
+            .sortedByDescending(SnapshotRecord::createdAt)
     }
-
-    fun records(): List<SnapshotRecord> = directory.listFiles()
-        .orEmpty()
-        .mapNotNull(::recordFor)
-        .sortedByDescending(SnapshotRecord::createdAt)
 
     fun remove(record: SnapshotRecord) {
         record.file.delete()
@@ -114,56 +96,16 @@ class SnapshotStore(private val context: Context) {
         val name = file.name
         if (!file.isFile || !name.endsWith(".png")) return null
         return when {
-            name.startsWith("pending-") -> SnapshotRecord(file, SnapshotKind.CHANGE, pending = true, createdAt = file.lastModified())
-            name.startsWith("resolved-") -> SnapshotRecord(file, SnapshotKind.CHANGE, pending = false, createdAt = file.lastModified())
             name.startsWith("web-") -> SnapshotRecord(file, SnapshotKind.WEB_PAGE, pending = false, createdAt = file.lastModified())
             else -> null
         }
     }
 
-    private fun trim(kind: SnapshotKind) {
+    private fun trim() {
         records()
-            .filter { it.kind == kind && !it.pending }
+            .filter { it.kind == SnapshotKind.WEB_PAGE }
             .drop(MAX_RESOLVED_PER_KIND)
             .forEach { it.file.delete() }
-    }
-
-    private fun renderChangePreview(diff: TimetableDiff): Bitmap {
-        val bitmap = Bitmap.createBitmap(1080, 1350, Bitmap.Config.ARGB_8888)
-        Canvas(bitmap).apply {
-            drawColor(Color.rgb(242, 249, 246))
-            val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(27, 70, 61)
-                textSize = 58f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-            val body = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(56, 91, 83)
-                textSize = 38f
-            }
-            val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(18, 137, 118) }
-            val card = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-            drawRoundRect(60f, 64f, 1020f, 1286f, 46f, 46f, card)
-            drawRoundRect(60f, 64f, 88f, 1286f, 14f, 14f, accent)
-            drawText("课表变化对比", 132f, 180f, title)
-            drawText("来源：泉师教务系统", 132f, 242f, body)
-            val lines = listOf(
-                "新增 ${diff.addedCount} 项",
-                "调整 ${diff.changedCount} 项",
-                "移除 ${diff.removedCount} 项",
-                "原课表仍保持不变",
-                "请在 App 的变化中心确认是否采用",
-            )
-            lines.forEachIndexed { index, line ->
-                val y = 390f + index * 130f
-                drawCircle(150f, y - 12f, 10f, accent)
-                drawText(line, 190f, y, body)
-            }
-            val time = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm")
-                .format(Instant.ofEpochMilli(System.currentTimeMillis()).atZone(ZoneId.systemDefault()))
-            drawText("生成时间：$time", 132f, 1160f, body)
-        }
-        return bitmap
     }
 
     private fun Bitmap.writePng(file: File) {

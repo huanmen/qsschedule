@@ -19,6 +19,11 @@ data class TimetableState(
     val isEmpty: Boolean
         get() = courses.isEmpty() && meetings.isEmpty() && exceptions.isEmpty()
 
+    /** Last teaching week actually present in the imported education timetable. */
+    val importedTeachingWeeks: Int?
+        get() = meetings.asSequence().filter { it.sourceType == SourceType.QNU_EDU }
+            .flatMap { it.weekRule.weeks.asSequence() }.filter { it > 0 }.maxOrNull()
+
     fun filterBySource(sourceType: SourceType) = TimetableState(
         courses = courses.filter { it.sourceType == sourceType },
         meetings = meetings.filter { it.sourceType == sourceType },

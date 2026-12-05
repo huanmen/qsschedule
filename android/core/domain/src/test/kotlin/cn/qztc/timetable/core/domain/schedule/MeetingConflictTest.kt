@@ -104,6 +104,19 @@ class MeetingConflictTest {
 
     private fun hitsNames(hits: List<MeetingConflictHit>) = hits.map { it.courseName }
 
+    @Test fun holidayPlanAndRemappedMakeupBothParticipateInConflictReview() {
+        val state = stateWith(meeting(1, 1, 2, listOf(1, 3)))
+        val holiday = cn.qztc.timetable.core.domain.calendar.AcademicDay(
+            "holiday", semester.id, semester.startDate, cn.qztc.timetable.core.domain.calendar.AcademicDayKind.HOLIDAY, "假期")
+        val makeup = holiday.copy(id = "makeup", date = semester.startDate.plusDays(5),
+            kind = cn.qztc.timetable.core.domain.calendar.AcademicDayKind.MAKEUP, sourceWeek = 1, sourceWeekday = 1)
+        val calendar = cn.qztc.timetable.core.domain.calendar.AcademicCalendar(listOf(holiday, makeup))
+        val hits = MeetingConflict.overlapping(1, 1, 2, listOf(1), state, semester, calendar = calendar)
+        assertEquals(setOf(1, 6), hits.map { it.weekday }.toSet())
+        assertTrue(hits.all { it.weeks == listOf(1) })
+        assertTrue(MeetingConflict.overlapping(1, 1, 2, listOf(2), state, semester, calendar = calendar).isEmpty())
+    }
+
     private fun stateWith(meeting: CourseMeeting, vararg exceptions: ScheduleException) = TimetableState(
         courses = listOf(
             Course(

@@ -134,7 +134,7 @@ fun SnapshotGalleryScreen(
 }
 
 @Composable
-private fun SnapshotRow(
+internal fun SnapshotRow(
     record: SnapshotRecord,
     onShare: (SnapshotRecord) -> Unit,
     onSave: (SnapshotRecord) -> Unit,

@@ -26,18 +26,62 @@ object PersonalClassMerger {
         val meetingId: String,
     )
 
+    data class OverlapConflict(
+        val personalCourseName: String,
+        val classCourseName: String,
+        val weekday: Int,
+        val personalPeriodStart: Int,
+        val personalPeriodEnd: Int,
+        val classPeriodStart: Int,
+        val classPeriodEnd: Int,
+        val weeks: List<Int>,
+        val personalMeetingId: String,
+        val classMeetingId: String,
+    )
+
     data class Result(
         val preferred: TimetableState,
         val extras: List<ExtraSlot>,
         val teacherConflicts: List<TeacherConflict>,
+        val overlapConflicts: List<OverlapConflict> = emptyList(),
     ) {
-        val needsReview: Boolean get() = extras.isNotEmpty() || teacherConflicts.isNotEmpty()
+        val needsReview: Boolean get() = extras.isNotEmpty() || teacherConflicts.isNotEmpty() || overlapConflicts.isNotEmpty()
     }
 
     fun merge(personal: TimetableState, classTable: TimetableState): Result {
         val personalByKey = personal.meetings.groupBy { key(personal, it) }
         val extras = mutableListOf<ExtraSlot>()
         val teacherConflicts = linkedMapOf<String, TeacherConflict>()
+        val overlapConflicts = linkedMapOf<String, OverlapConflict>()
+
+        // Check every personal/class pair before importing class-only rows. A
+        // same-course row is the expected representation of one class; only
+        // different courses occupying the same weekday, period, and week need
+        // explicit user review.
+        personal.meetings.forEach { personalMeeting ->
+            val personalCourse = personal.courses.firstOrNull { it.id == personalMeeting.courseId } ?: return@forEach
+            classTable.meetings.forEach { classMeeting ->
+                if (personalMeeting.weekday != classMeeting.weekday) return@forEach
+                if (personalMeeting.periodEnd < classMeeting.periodStart || classMeeting.periodEnd < personalMeeting.periodStart) return@forEach
+                val weeks = personalMeeting.weekRule.weeks.intersect(classMeeting.weekRule.weeks.toSet()).sorted()
+                if (weeks.isEmpty()) return@forEach
+                val classCourse = classTable.courses.firstOrNull { it.id == classMeeting.courseId } ?: return@forEach
+                if (personalCourse.id == classCourse.id || sameCourse(personalCourse.name, classCourse.name)) return@forEach
+                val id = "${personalMeeting.id}|${classMeeting.id}"
+                overlapConflicts[id] = OverlapConflict(
+                    personalCourseName = personalCourse.name,
+                    classCourseName = classCourse.name,
+                    weekday = personalMeeting.weekday,
+                    personalPeriodStart = personalMeeting.periodStart,
+                    personalPeriodEnd = personalMeeting.periodEnd,
+                    classPeriodStart = classMeeting.periodStart,
+                    classPeriodEnd = classMeeting.periodEnd,
+                    weeks = weeks,
+                    personalMeetingId = personalMeeting.id,
+                    classMeetingId = classMeeting.id,
+                )
+            }
+        }
 
         classTable.meetings.forEach { classMeeting ->
             val classCourse = classTable.courses.firstOrNull { it.id == classMeeting.courseId } ?: return@forEach
@@ -64,7 +108,12 @@ object PersonalClassMerger {
             }
         }
 
-        return Result(preferred = personal, extras = extras.distinctBy { it.meeting.id }, teacherConflicts = teacherConflicts.values.toList())
+        return Result(
+            preferred = personal,
+            extras = extras.distinctBy { it.meeting.id },
+            teacherConflicts = teacherConflicts.values.toList(),
+            overlapConflicts = overlapConflicts.values.toList(),
+        )
     }
 
     fun apply(
@@ -113,4 +162,7 @@ object PersonalClassMerger {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+
+    private fun sameCourse(left: String, right: String): Boolean =
+        left.replace(Regex("[\\s\\u00a0　]"), "") == right.replace(Regex("[\\s\\u00a0　]"), "")
 }

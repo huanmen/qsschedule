@@ -26,6 +26,13 @@ internal fun weekMonthTitle(dates: List<LocalDate>): String {
 
 internal fun scheduleDayNumber(date: LocalDate): String = date.dayOfMonth.toString()
 
+internal fun scheduleDayLabel(date: LocalDate, weekStartDate: LocalDate?): String =
+    if (weekStartDate != null && (date.year != weekStartDate.year || date.month != weekStartDate.month)) {
+        "${date.monthValue}.${date.dayOfMonth}"
+    } else {
+        scheduleDayNumber(date)
+    }
+
 internal fun weekPeriodHeightDp(
     occurrences: List<DemoOccurrence>,
     unitWidthDp: Float,

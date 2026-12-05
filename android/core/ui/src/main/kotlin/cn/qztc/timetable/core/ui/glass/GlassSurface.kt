@@ -92,14 +92,26 @@ fun GlassSurface(
     val base = if (role == GlassRole.FUNCTIONAL) colors.glassFunctionalBase else colors.glassContentBase
     val alpha = if (role == GlassRole.FUNCTIONAL) settings.functionalAlpha else settings.contentAlpha
     val blur = if (role == GlassRole.FUNCTIONAL) settings.functionalBlur else settings.contentBlur
-    val fallback = if (quality == GlassQuality.SOLID_SURFACE) colors.solid else base.copy(alpha = alpha.coerceIn(.12f, .92f))
+    // Keep a light content veil even when a user-selected background is very
+    // dark. This preserves the glass treatment while keeping the app's dark
+    // text readable without per-text contrast bookkeeping.
+    val legibleSurface = colors.solid.copy(alpha = .78f)
+    val fallback = when {
+        quality == GlassQuality.SOLID_SURFACE -> colors.solid
+        role == GlassRole.FUNCTIONAL -> base.copy(alpha = alpha.coerceIn(.12f, .92f))
+        else -> legibleSurface
+    }
     val usesBackdrop = !effectsSuspended && quality != GlassQuality.SOLID_SURFACE && hazeState != null
     val hazeModifier = if (usesBackdrop) {
         Modifier.hazeEffect(
             state = hazeState,
             style = HazeStyle(
                 backgroundColor = colors.appBg,
-                tint = HazeTint(base.copy(alpha = (alpha * .54f).coerceIn(.08f, .52f))),
+                tint = HazeTint(base.copy(alpha = if (role == GlassRole.FUNCTIONAL) {
+                    (alpha * .54f).coerceIn(.08f, .52f)
+                } else {
+                    maxOf(alpha * .54f, .28f).coerceAtMost(.66f)
+                })),
                 blurRadius = blur,
                 noiseFactor = if (quality == GlassQuality.FULL_LENS) .045f else .018f,
                 fallbackTint = HazeTint(fallback),
@@ -131,7 +143,7 @@ fun GlassSurface(
             GlassQuality.FULL_LENS -> if (fullOptics) Brush.sweepGradient(
                 listOf(
                     Color(0xFF6EE7F2).copy(alpha = .72f),
-                    Color.White.copy(alpha = .76f),
+                    Color(0xFFB5A2F5).copy(alpha = .76f),
                     Color(0xFFFFA7D8).copy(alpha = .58f),
                     Color(0xFFFFE08A).copy(alpha = .62f),
                     Color(0xFF6EE7F2).copy(alpha = .72f),
@@ -159,12 +171,6 @@ fun GlassSurface(
                 drawRoundRect(opticalBrush, cornerRadius = CornerRadius(opticalCorner), blendMode = BlendMode.Screen)
             }
             drawRoundRect(borderBrush, cornerRadius = CornerRadius(opticalCorner), style = Stroke(borderWidth))
-            drawLine(
-                colors.glassHighlight.copy(alpha = if (quality == GlassQuality.SOLID_SURFACE) .18f else .72f),
-                Offset(size.width * .12f, borderWidth),
-                Offset(size.width * .88f, borderWidth),
-                strokeWidth = borderWidth,
-            )
             if (glintBrush != null) {
                 drawRoundRect(glintBrush, cornerRadius = CornerRadius(opticalCorner), blendMode = BlendMode.Screen)
             }

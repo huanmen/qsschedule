@@ -12,8 +12,11 @@ import cn.qztc.timetable.core.domain.model.OccurrenceState
 import cn.qztc.timetable.core.domain.schedule.OccurrenceExpander
 import cn.qztc.timetable.core.domain.calendar.AcademicCalendar
 import cn.qztc.timetable.notifications.QztcNotifications
+import cn.qztc.timetable.core.domain.model.ReminderDisplayMode
 import java.time.Duration
 import java.time.LocalDateTime
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
@@ -35,6 +38,7 @@ object CourseReminderScheduler {
         val title: String,
         val detail: String,
         val notificationId: Int,
+        val displayMode: ReminderDisplayMode,
     )
 
     @Synchronized
@@ -43,11 +47,13 @@ object CourseReminderScheduler {
         schedule: ImportedSchedule?,
         enabled: Boolean,
         minutesBefore: Int,
+        displayMode: ReminderDisplayMode = ReminderDisplayMode.SCREEN_POPUP,
         courseOverrides: Map<String, Int> = emptyMap(),
+        courseMessages: Map<String, String> = emptyMap(),
         now: LocalDateTime = LocalDateTime.now(),
     ) {
         val workManager = WorkManager.getInstance(context)
-        val fingerprint = fingerprint(schedule, enabled, minutesBefore, courseOverrides, now)
+        val fingerprint = fingerprint(schedule, enabled, minutesBefore, displayMode, courseOverrides, courseMessages, now)
         val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (preferences.getString(KEY_FINGERPRINT, null) == fingerprint) return
 
@@ -57,7 +63,7 @@ object CourseReminderScheduler {
             return
         }
 
-        val specs = reminderSpecs(schedule, minutesBefore, courseOverrides, now)
+        val specs = reminderSpecs(schedule, minutesBefore, displayMode, courseOverrides, courseMessages, now)
 
         specs.forEach { spec ->
             val delay = Duration.between(now, spec.reminderAt).toMillis().coerceAtLeast(0)
@@ -68,6 +74,7 @@ object CourseReminderScheduler {
                         KEY_TITLE to spec.title,
                         KEY_DETAIL to spec.detail,
                         KEY_NOTIFICATION_ID to spec.notificationId,
+                        "displayMode" to spec.displayMode.name,
                     ),
                 )
                 .addTag(TAG)
@@ -80,7 +87,9 @@ object CourseReminderScheduler {
     private fun reminderSpecs(
         schedule: ImportedSchedule,
         minutesBefore: Int,
+        displayMode: ReminderDisplayMode,
         courseOverrides: Map<String, Int>,
+        courseMessages: Map<String, String>,
         now: LocalDateTime,
     ): List<ReminderSpec> {
         val courses = schedule.state.courses.associateBy { it.id }
@@ -97,11 +106,14 @@ object CourseReminderScheduler {
                     .minusMinutes(effectiveMinutes.toLong())
                 if (!reminderAt.isAfter(now)) return@mapNotNull null
                 val course = courses[occurrence.courseId] ?: return@mapNotNull null
-                val detail = buildString {
-                    append("${occurrence.date.monthValue}月${occurrence.date.dayOfMonth}日 ${period.startTime}")
-                    occurrence.room?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
-                    occurrence.teacher?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
-                }
+                val detail = formatCourseReminderDetail(
+                    date = occurrence.date,
+                    startTime = period.startTime,
+                    room = occurrence.room,
+                    teacher = occurrence.teacher,
+                    note = course.note,
+                    customMessage = courseMessages[course.id],
+                )
                 val stableId = "${occurrence.courseId}:${occurrence.date}:${occurrence.periodStart}"
                 ReminderSpec(
                     stableId = stableId,
@@ -109,34 +121,52 @@ object CourseReminderScheduler {
                     title = course.name,
                     detail = detail,
                     notificationId = stableId.hashCode(),
+                    displayMode = displayMode,
                 )
             }
             .toList()
     }
 
-    private fun fingerprint(
+    internal fun fingerprint(
         schedule: ImportedSchedule?,
         enabled: Boolean,
         minutesBefore: Int,
+        displayMode: ReminderDisplayMode,
         courseOverrides: Map<String, Int>,
+        courseMessages: Map<String, String>,
         now: LocalDateTime,
     ): String {
         if (!enabled) return "disabled"
         if (schedule == null) return "no-schedule"
 
         val horizon = now.toLocalDate().plusDays(7)
-        val specs = reminderSpecs(schedule, minutesBefore, courseOverrides, now)
+        val specs = reminderSpecs(schedule, minutesBefore, displayMode, courseOverrides, courseMessages, now)
             .asSequence()
             .map { spec -> "${spec.stableId}|${spec.reminderAt}|${spec.title}|${spec.detail}" }
             .sorted()
             .joinToString("\n")
-        return "${ZoneId.systemDefault().id}|$horizon|$specs"
+        return "${ZoneId.systemDefault().id}|$horizon|${displayMode.name}|$specs"
     }
 
     internal fun reminderDelayMillis(reminderAt: LocalDateTime, now: LocalDateTime): Long =
         Duration.between(now, reminderAt).toMillis().coerceAtLeast(0)
 
     internal fun deviceZoneId(): ZoneId = ZoneId.systemDefault()
+}
+
+internal fun formatCourseReminderDetail(
+    date: LocalDate,
+    startTime: LocalTime,
+    room: String?,
+    teacher: String?,
+    note: String?,
+    customMessage: String? = null,
+): String = buildString {
+    customMessage?.trim()?.takeIf { it.isNotEmpty() }?.let { append("提醒：${it.take(240)}\n") }
+    append("${date.monthValue}月${date.dayOfMonth}日 $startTime")
+    room?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
+    teacher?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
+    note?.trim()?.takeIf { it.isNotEmpty() }?.let { append("\n备注：$it") }
 }
 
 class CourseReminderWorker(
@@ -151,6 +181,8 @@ class CourseReminderWorker(
             title,
             detail,
             inputData.getInt("notificationId", title.hashCode()),
+            runCatching { ReminderDisplayMode.valueOf(inputData.getString("displayMode").orEmpty()) }
+                .getOrDefault(ReminderDisplayMode.NOTIFICATION_BAR),
         )
         return Result.success()
     }

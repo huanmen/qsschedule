@@ -18,6 +18,8 @@ import cn.qztc.timetable.core.domain.model.Term
 import cn.qztc.timetable.core.domain.model.UserSettings
 import cn.qztc.timetable.core.domain.model.WeekRule
 import cn.qztc.timetable.core.domain.schedule.TimetableState
+import cn.qztc.timetable.core.domain.schedule.OccurrenceExpander
+import cn.qztc.timetable.core.domain.model.OccurrenceState
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -105,6 +107,110 @@ class TimetableRepositoryTest {
     )
 
     @Test
+    fun `legacy qnu cancellation periods are repaired when shifted slot matches meeting`() = runBlocking {
+        val legacyCourse = course("legacy")
+        val legacyMeeting = meeting("legacy", weekday = 5, start = 7, end = 8)
+        val legacySlot = SlotRef(week = 2, weekday = 5, periodStart = 5, periodEnd = 6)
+        val legacyCancellation = ScheduleException(
+            id = ScheduleException.stableId(ExceptionType.CANCEL, legacyCourse.id, legacySlot),
+            courseId = legacyCourse.id,
+            type = ExceptionType.CANCEL,
+            original = legacySlot,
+            sourceType = SourceType.QNU_EDU,
+        )
+        repository.importCandidate(
+            semester,
+            candidate(TimetableState(listOf(legacyCourse), listOf(legacyMeeting), listOf(legacyCancellation))),
+        )
+
+        val restored = repository.state(semester.id)
+        assertEquals(7, restored.exceptions.single().original?.periodStart)
+        assertEquals(8, restored.exceptions.single().original?.periodEnd)
+        val occurrence = OccurrenceExpander.expand(semester, restored, 2).single()
+        assertEquals(OccurrenceState.CANCELLED, occurrence.state)
+    }
+
+    @Test fun multiDayCoveragePreservesOtherWeeksAndRestoresWhenMoved() = runBlocking {
+        val oldCourse = course("old").copy(semesterId = semester.id)
+        val oldMeeting = meeting("old", weeks = listOf(1, 2, 3, 4))
+        repository.updateCourseAndMeeting(oldCourse, null, oldMeeting)
+        val added = course("added").copy(semesterId = semester.id)
+        val oddMonday = meeting("added", weeks = listOf(1, 3))
+        val evenThursday = meeting("added", weekday = 4, start = 11, end = 13, weeks = listOf(2, 4))
+        repository.replaceCourseMeetings(added, listOf(oddMonday, evenThursday), overwriteConflicts = true)
+        val saved = repository.state(semester.id)
+        assertEquals(2, saved.meetings.count { it.courseId == added.id })
+        assertEquals(listOf(2, 4), OccurrenceExpander.effective(semester, saved).filter { it.courseId == oldCourse.id }.map { it.week })
+        assertEquals(oldMeeting, saved.meetings.first { it.courseId == oldCourse.id })
+        // Reopening and saving unchanged must retain the user's accepted coverage.
+        repository.replaceCourseMeetings(added, listOf(oddMonday, evenThursday))
+        assertEquals(2, repository.hiddenCourses(semester.id).size)
+        repository.replaceCourseMeetings(added, listOf(evenThursday))
+        assertEquals(4, OccurrenceExpander.effective(semester, repository.state(semester.id)).count { it.courseId == oldCourse.id })
+    }
+
+    @Test fun conflictingSaveWithoutConsentRollsBackAndOppositeParityIsAllowed() = runBlocking {
+        val a = course("a").copy(semesterId = semester.id)
+        val b = course("b").copy(semesterId = semester.id)
+        repository.updateCourseAndMeeting(a, null, meeting("a", weeks = listOf(1, 3)))
+        repository.replaceCourseMeetings(b, listOf(meeting("b", weeks = listOf(2, 4))))
+        val before = repository.state(semester.id)
+        assertTrue(runCatching { repository.replaceCourseMeetings(b, listOf(meeting("b", weeks = listOf(1, 3)))) }.isFailure)
+        assertEquals(before, repository.state(semester.id))
+    }
+
+    @Test fun legacyCoverageRepairsOnlySkippedDatesAndDoesNotUndoManualRestore() = runBlocking {
+        val old = course("legacy-old").copy(semesterId = semester.id)
+        val added = course("legacy-added").copy(semesterId = semester.id)
+        repository.updateCourseAndMeeting(old, null, meeting("legacy-old", weeks = listOf(1, 2, 3)))
+        repository.updateCourseAndMeeting(added, null, meeting("legacy-added", weeks = listOf(1, 2, 3)))
+        repository.replaceAcademicDays(semester.id, listOf(cn.qztc.timetable.core.domain.calendar.AcademicDay(
+            "legacy-holiday", semester.id, semester.startDate, cn.qztc.timetable.core.domain.calendar.AcademicDayKind.HOLIDAY, "合成假期")))
+        val before = repository.state(semester.id)
+        val key = OccurrenceExpander.key(OccurrenceExpander.effective(semester, before)
+            .single { it.courseId == old.id && it.week == 2 })
+        val owner = "course-coverage:${added.id}"
+        db.timetableDao().upsertSuppressions(listOf(cn.qztc.timetable.core.data.db.ActivitySuppressionEntity(
+            "$owner:$key", semester.id, owner, key, coverageVersion = 0)))
+        val repaired = repository.state(semester.id)
+        assertEquals(listOf(3), OccurrenceExpander.effective(semester, repaired).filter { it.courseId == old.id }.map { it.week })
+        val restored = repository.hiddenCourses(semester.id).single { it.occurrenceKey.contains(semester.startDate.toString()) }
+        repository.restoreHiddenCourse(restored.id)
+        val reopened = TimetableRepository(db).state(semester.id)
+        assertEquals(listOf(1, 3), OccurrenceExpander.effective(semester, reopened).filter { it.courseId == old.id }.map { it.week })
+        assertTrue(repository.hiddenCourses(semester.id).all { it.coverageVersion == 1 })
+    }
+
+    @Test fun coverageReplacesHolidayPlanAndMakeupAndSurvivesActivityRemoval() = runBlocking {
+        val old = course("holiday-old").copy(semesterId = semester.id)
+        val added = course("holiday-new").copy(semesterId = semester.id)
+        val oldMeeting = meeting("holiday-old", weeks = listOf(1, 2, 3, 4))
+        repository.updateCourseAndMeeting(old, null, oldMeeting)
+        val holiday = cn.qztc.timetable.core.domain.calendar.AcademicDay(
+            "holiday", semester.id, semester.startDate, cn.qztc.timetable.core.domain.calendar.AcademicDayKind.HOLIDAY, "合成假期")
+        val movedDay = holiday.copy(id = "makeup", date = semester.startDate.plusDays(5),
+            kind = cn.qztc.timetable.core.domain.calendar.AcademicDayKind.MAKEUP, sourceWeek = 1, sourceWeekday = 1)
+        repository.replaceAcademicDays(semester.id, listOf(holiday, movedDay))
+        val activity = cn.qztc.timetable.core.domain.model.ScheduleActivity(
+            "activity-test", semester.id, "合成活动", kind = cn.qztc.timetable.core.domain.model.ActivityKind.PERIOD,
+            weekday = 1, periodStart = 1, periodEnd = 2, weeks = listOf(2))
+        repository.saveActivityWithCoverage(activity, listOf(oldMeeting.id))
+        val addedMeeting = meeting("holiday-new", weeks = listOf(1, 2, 3))
+        repository.replaceCourseMeetings(added, listOf(addedMeeting), overwriteConflicts = true)
+        repository.replaceCourseMeetings(added, listOf(addedMeeting))
+        repository.deleteActivity(activity.id)
+        val saved = repository.state(semester.id)
+        val calendar = cn.qztc.timetable.core.domain.calendar.AcademicCalendar(listOf(holiday, movedDay))
+        for (view in listOf(cn.qztc.timetable.core.domain.calendar.AcademicCalendar.EMPTY, calendar)) {
+            val occurrences = OccurrenceExpander.effective(semester, saved, view)
+            assertEquals(listOf(4), occurrences.filter { it.courseId == old.id }.map { it.week })
+            assertTrue(OccurrenceExpander.findConflicts(occurrences).isEmpty())
+        }
+        repository.deleteCourse(added.id)
+        assertEquals(4, OccurrenceExpander.effective(semester, repository.state(semester.id)).size)
+    }
+
+    @Test
     fun `first import applies immediately and is revertable`() = runBlocking {
         val outcome = repository.importCandidate(semester, candidate(firstImport))
         assertTrue(outcome is ImportOutcome.Applied)
@@ -151,6 +257,102 @@ class TimetableRepositoryTest {
         val outcome = repository.importCandidate(semester, candidate(firstImport))
         assertTrue(outcome is ImportOutcome.NoChange)
         assertEquals(1, repository.changeSets("s1").size)
+    }
+
+    @Test
+    fun `manual reimport moves ordinary Tuesday morning course to evening and is reversible`() = runBlocking {
+        val original = TimetableState(
+            courses = listOf(course("web", "合成网页课程")),
+            meetings = listOf(meeting("web", weekday = 2, start = 3, end = 4)),
+        )
+        repository.synchronizeSchoolImport(semester, candidate(original))
+        val manualCourse = Course(id = "manual:extra", semesterId = "s1", sourceType = SourceType.MANUAL,
+            sourceKey = "manual:extra", name = "合成手动课程")
+        val manualMeeting = meeting("web", weekday = 4, start = 5, end = 6).copy(
+            id = "manual:meeting", courseId = manualCourse.id, sourceType = SourceType.MANUAL)
+        repository.updateCourseAndMeeting(manualCourse, null, manualMeeting)
+        val changed = original.copy(meetings = listOf(meeting("web", weekday = 2, start = 9, end = 10)))
+
+        val outcome = repository.synchronizeSchoolImport(semester, candidate(changed))
+        assertTrue(outcome is ImportOutcome.Applied)
+        val state = repository.state("s1")
+        val schoolMeeting = state.meetings.single { it.sourceType == SourceType.QNU_EDU }
+        assertEquals(2, schoolMeeting.weekday)
+        assertEquals(9, schoolMeeting.periodStart)
+        assertEquals(10, schoolMeeting.periodEnd)
+        assertTrue(state.meetings.none { it.weekday == 2 && it.periodStart == 3 })
+        assertTrue(state.exceptions.isEmpty())
+        assertTrue(state.courses.any { it.id == manualCourse.id })
+        assertEquals(manualMeeting, state.meetings.single { it.id == manualMeeting.id })
+        assertTrue(repository.pendingChangeSets("s1").isEmpty())
+        assertTrue(repository.synchronizeSchoolImport(semester, candidate(changed)) is ImportOutcome.NoChange)
+
+        repository.revertChangeSet((outcome as ImportOutcome.Applied).changeSetId)
+        val reverted = repository.state("s1")
+        assertEquals(3, reverted.meetings.single { it.sourceType == SourceType.QNU_EDU }.periodStart)
+        assertEquals(manualMeeting, reverted.meetings.single { it.id == manualMeeting.id })
+    }
+
+    @Test
+    fun `background check stays pending until manual reimport supersedes and applies it`() = runBlocking {
+        repository.importCandidate(semester, candidate(firstImport))
+        val changed = firstImport.copy(meetings = listOf(meeting("c1", start = 9, end = 10), meeting("c2", weekday = 3)))
+        val check = repository.importCandidate(semester, candidate(changed))
+        assertTrue(check is ImportOutcome.Pending)
+        assertEquals(1, repository.state("s1").meetings.single { it.courseId == "qnu:c1" }.periodStart)
+        assertTrue(repository.synchronizeSchoolImport(semester, candidate(changed)) is ImportOutcome.Applied)
+        assertEquals(9, repository.state("s1").meetings.single { it.courseId == "qnu:c1" }.periodStart)
+        assertEquals(ChangeSetStatus.SUPERSEDED, repository.changeSet((check as ImportOutcome.Pending).changeSetId)?.status)
+        assertTrue(repository.pendingChangeSets("s1").isEmpty())
+    }
+
+    @Test
+    fun `unchanged manual reimport retires obsolete pending result`() = runBlocking {
+        repository.importCandidate(semester, candidate(firstImport))
+        val changed = firstImport.copy(meetings = listOf(meeting("c1", start = 9, end = 10), meeting("c2", weekday = 3)))
+        val pending = repository.importCandidate(semester, candidate(changed)) as ImportOutcome.Pending
+        assertTrue(repository.synchronizeSchoolImport(semester, candidate(firstImport)) is ImportOutcome.NoChange)
+        assertTrue(repository.pendingChangeSets("s1").isEmpty())
+        assertEquals(ChangeSetStatus.SUPERSEDED, repository.changeSet(pending.changeSetId)?.status)
+        assertEquals(1, repository.state("s1").meetings.single { it.courseId == "qnu:c1" }.periodStart)
+    }
+
+    @Test
+    fun `manual reimport replaces school owned overridden fields and keeps local color and note`() = runBlocking {
+        val original = TimetableState(
+            courses = listOf(course("web", "合成网页课程")),
+            meetings = listOf(meeting("web", weekday = 2, start = 3, end = 4)),
+        )
+        repository.synchronizeSchoolImport(semester, candidate(original))
+        val savedCourse = repository.state("s1").courses.single().copy(note = "本地备注", color = 7)
+        val overridden = original.meetings.single().copy(teacher = "手动教师", room = "手动教室",
+            weekRule = WeekRule.of(listOf(1, 3), "1,3周"), overrideMask = MeetingField.entries.toSet())
+        repository.updateCourseAndMeeting(savedCourse, null, overridden)
+        val incoming = original.copy(meetings = listOf(original.meetings.single().copy(
+            teacher = "学校教师", room = "学校教室", weekRule = WeekRule.of(listOf(2, 4, 6), "2,4,6周"))))
+
+        val outcome = repository.synchronizeSchoolImport(semester, candidate(incoming)) as ImportOutcome.Applied
+        val updated = repository.state("s1")
+        assertEquals(incoming.meetings.single(), updated.meetings.single())
+        assertEquals("本地备注", updated.courses.single().note)
+        assertEquals(7, updated.courses.single().color)
+        repository.revertChangeSet(outcome.changeSetId)
+        assertEquals(overridden, repository.state("s1").meetings.single())
+    }
+
+    @Test fun `metadata reimport is reviewable persists and is reversible`() = runBlocking {
+        repository.importCandidate(semester,candidate(firstImport))
+        val enriched=firstImport.copy(courses=firstImport.courses.map {
+            it.copy(credits="3.0",selectionAttribute="必修",assessmentMethod="考试")
+        })
+        val pending=repository.importCandidate(semester,candidate(enriched)) as ImportOutcome.Pending
+        assertEquals(2,pending.diff.changedCourses.size)
+        assertEquals(null,repository.state("s1").courses.first().credits)
+        repository.applyChangeSet(pending.changeSetId)
+        assertTrue(repository.state("s1").courses.all { it.credits=="3.0" && it.assessmentMethod=="考试" && it.selectionAttribute=="必修" })
+        assertTrue(repository.importCandidate(semester,candidate(firstImport)) is ImportOutcome.NoChange)
+        repository.revertChangeSet(pending.changeSetId)
+        assertTrue(repository.state("s1").courses.all { it.credits==null && it.assessmentMethod==null })
     }
 
     @Test
@@ -345,6 +547,28 @@ class TimetableRepositoryTest {
         assertEquals(LocalDate.of(2024, 9, 10), kept.startDate)
         repository.deleteActivity(kept.id)
         assertTrue(repository.activities("s1").isEmpty())
+    }
+
+    @Test
+    fun `calendar activities are hidden rather than deleted`() = runBlocking {
+        val event = cn.qztc.timetable.core.domain.model.ScheduleActivity(
+            id = "calendar-event:s1:event-1",
+            semesterId = "s1",
+            name = "正式上课",
+            kind = cn.qztc.timetable.core.domain.model.ActivityKind.DAY,
+            startDate = LocalDate.of(2024, 9, 2),
+            endDate = LocalDate.of(2024, 9, 2),
+        )
+        repository.upsertActivity(event)
+
+        repository.deleteActivity(event.id)
+
+        assertTrue(repository.activities("s1").isEmpty())
+        assertEquals(true, db.timetableDao().allActivities("s1").single().let {
+            cn.qztc.timetable.core.data.db.EntityMappers.toDomain(it).hiddenFromSchedule
+        })
+        repository.upsertActivity(event)
+        assertEquals("正式上课", repository.activities("s1").single().name)
     }
 
     @Test

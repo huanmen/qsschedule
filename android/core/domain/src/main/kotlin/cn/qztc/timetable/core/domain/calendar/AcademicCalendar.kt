@@ -57,7 +57,7 @@ class AcademicCalendar(days: List<AcademicDay> = emptyList()) {
     fun caption(semester: Semester, date: LocalDate): String? {
         val day = byDate[date] ?: return null
         return when (day.kind) {
-            AcademicDayKind.HOLIDAY -> "${day.name.ifBlank { "放假" }} · 放假"
+            AcademicDayKind.HOLIDAY -> day.name.ifBlank { "放假" }
             AcademicDayKind.MAKEUP -> makeupCaption(semester, date, day)
         }
     }
@@ -87,5 +87,20 @@ class AcademicCalendar(days: List<AcademicDay> = emptyList()) {
 
     companion object {
         val EMPTY = AcademicCalendar()
+
+        fun holidayGreeting(name: String?): String {
+            val value = name.orEmpty()
+            return when {
+                value.contains("元旦") -> "元旦快乐"
+                value.contains("春节") -> "新春快乐"
+                value.contains("清明") -> "清明安康"
+                value.contains("劳动") -> "劳动节快乐"
+                value.contains("端午") -> "端午安康"
+                value.contains("中秋") -> "中秋快乐"
+                value.contains("国庆") -> "国庆快乐"
+                value.isNotBlank() && value != "放假" -> "假期愉快"
+                else -> "好好休息，安排点自己的事吧"
+            }
+        }
     }
 }

@@ -68,25 +68,72 @@ object QnuTimetableParser {
         name: String,
         sequence: String?,
         profiles: List<QnuCourseProfile>,
+        courseCode: String? = null,
     ): QnuCourseProfile? {
         if (profiles.isEmpty()) return null
         val compact = compactCourseName(name)
-        val matchingName = profiles.filter { compactCourseName(it.courseName) == compact }
-        if (matchingName.isEmpty()) {
-            return profiles.firstOrNull { profile ->
-                val profileName = compactCourseName(profile.courseName)
-                compact.startsWith(profileName) || profileName.startsWith(compact)
-            }
+        val effectiveSequence = sequence ?: embeddedSequence(name)
+        val byCode = profiles.filter {
+            !courseCode.isNullOrBlank() && normalizeCode(it.courseCode) == normalizeCode(courseCode)
         }
-        return matchingName.firstOrNull { profile ->
-            sequence.isNullOrBlank() || profile.sequence.isNullOrBlank() || profile.sequence == sequence
-        } ?: matchingName.first()
+        val exactName = profiles.filter { compactCourseName(it.courseName) == compact }
+        // A few versions of the academic system append the teaching-class
+        // suffix to the timetable name (for example "-2-1") but keep it out
+        // of the arrangement table. Use that relation only after exact name
+        // matching, so two real courses with similar names remain ambiguous.
+        val fuzzyName = profiles.filter {
+            val profileName = compactCourseName(it.courseName)
+            profileName.length >= 4 && (compact.startsWith(profileName) || profileName.startsWith(compact))
+        }
+        val candidates = byCode.ifEmpty { exactName.ifEmpty { fuzzyName } }
+        if (candidates.isEmpty()) return null
+        fun seq(value: String?) = value.orEmpty().trim().trimStart('0').ifEmpty { "0" }
+        val exact = candidates.filter { !effectiveSequence.isNullOrBlank() && seq(it.sequence) == seq(effectiveSequence) }
+        val eligible = exact.ifEmpty {
+            when {
+                effectiveSequence.isNullOrBlank() && candidates.size == 1 -> candidates
+                effectiveSequence.isNullOrBlank() -> emptyList()
+                else -> candidates.filter { it.sequence.isNullOrBlank() }
+            }
+        }.distinct()
+        // Repeated rows can split metadata across the same course. Merge only
+        // when the name/code/sequence selection is already unambiguous.
+        return if (eligible.size == 1 || exact.isNotEmpty()) mergeProfiles(eligible) else null
     }
 
     internal fun compactCourseName(name: String): String =
         name.replace("\\s".toRegex(), "")
             .replace("　", "")
-            .replace(Regex("[（(][^）)]*[）)]"), "")
+            .replace('（','(').replace('）',')')
+            .replace(Regex("\\([一二三四五六七八九十0-9]+班\\)$"), "")
+            .replace(Regex("[-_]\\d+(?:[-_]\\d+)+$"), "")
+
+    private fun normalizeCode(value: String?): String = value.orEmpty().replace(Regex("[\\s\\u00a0　]"), "")
+
+    private fun embeddedSequence(name: String): String? =
+        Regex("[-_]([0-9]+(?:[-_][0-9]+)+)$").find(name)?.groupValues?.get(1)?.replace('_', '-')
+
+    private fun mergeProfiles(profiles: List<QnuCourseProfile>): QnuCourseProfile? {
+        val first = profiles.firstOrNull() ?: return null
+        fun firstText(value: (QnuCourseProfile) -> String?): String? =
+            profiles.asSequence().map(value).mapNotNull { profileValue(it) }.firstOrNull()
+        return first.copy(
+            courseName = firstText { it.courseName } ?: first.courseName,
+            sequence = firstText { it.sequence },
+            courseCode = firstText { it.courseCode },
+            nature = firstText { it.nature },
+            credits = firstText { it.credits },
+            selectionAttribute = firstText { it.selectionAttribute },
+            assessmentMethod = firstText { it.assessmentMethod },
+        )
+    }
+
+    private fun profileValue(value: String?): String? = value?.trim()?.takeIf {
+        it.isNotEmpty() && it !in setOf("-", "--", "—", "/", "null", "暂无", "无")
+    }
+
+    fun parseCourseProfilesHtml(html: String): List<QnuCourseProfile> =
+        parseCourseProfiles(Jsoup.parse(html), null)
 
     private fun parseDocument(document: Document): QnuParsedPage {
         val diagnostics = mutableListOf<ImportDiagnostic>()
@@ -270,12 +317,13 @@ object QnuTimetableParser {
         val detailRows: (Element) -> Boolean = { table ->
             table.id() != "timetable" && table.select("tr").any { row -> row.select("> td").size >= 10 }
         }
-        val table = document.select("table.infolist_hr").firstOrNull { it != timetableGrid && detailRows(it) }
-            ?: document.select("table").distinctBy { it.cssSelector() }.firstOrNull { it != timetableGrid && detailRows(it) }
-            ?: return emptyList()
+        val tables = document.select("table").filter { it != timetableGrid && detailRows(it) &&
+            (it.text().contains("停课") || it.text().contains("调课") || it.text().contains("补课") || it.text().contains("代课")) }
+        if(tables.isEmpty())return emptyList()
         val details = mutableListOf<QnuChangeDetail>()
+        for(table in tables) {
         var context: QnuChangeDetail? = null
-        for (row in table.select("tr")) {
+        for (row in table.select("tr").filter { it.closest("table")===table }) {
             if (row.select("th").isNotEmpty()) continue // 两行表头
             val cells = row.select("> td")
             val texts = cells.map { cleanText(it.text()) }
@@ -317,42 +365,77 @@ object QnuTimetableParser {
                 )
             }
         }
-        return details
+        }
+        return details.distinct()
     }
 
     private fun parseCourseProfiles(document: Document, timetableGrid: Element?): List<QnuCourseProfile> {
         val profiles = mutableListOf<QnuCourseProfile>()
         for (table in document.select("table")) {
             if (timetableGrid != null && table === timetableGrid) continue
-            if (timetableGrid == null && isTimetableLike(table)) continue
-            val headerRow = table.select("tr").firstOrNull { row ->
-                val headers = rowCells(row)
+            val rows=table.select("tr").filter { it.closest("table")===table }
+            val expanded=expandedProfileRows(rows)
+            val headerIndex = expanded.indexOfFirst { cells ->
+                val headers = cells.map(::profileHeader)
                 headers.size >= 3 && headers.any { it.contains("课程名") || it.contains("课程名称") } &&
-                    headers.any { it.contains("学分") || it.contains("课程性质") || it.contains("课程属性") || it.contains("课程类型") || it.contains("课程类别") || it == "性质" }
-            } ?: continue
-            val headers = rowCells(headerRow)
+                    headers.any { it.contains("学分") || it.contains("课程性质") || it.contains("课程属性") || it.contains("选课属性") || it.contains("课程类型") || it.contains("课程类别") || it.contains("课程分类") || it.contains("考核方式") || it.contains("考核类型") || it.contains("考试方式") || it.contains("考试性质") || it.contains("考核性质") || it == "性质" }
+            }
+            if(headerIndex<0)continue
+            val headers = expanded[headerIndex].map(::profileHeader)
             val nameIdx = headers.indexOfFirst { it.contains("课程名") || it.contains("课程名称") }
-            val natureIdx = headers.indexOfFirst { it.contains("课程性质") || it.contains("课程属性") || it.contains("课程类型") || it.contains("课程类别") || it == "性质" || it == "类型" }
+            val natureIdx = headers.indexOfFirst { it.contains("课程性质") || it.contains("课程类型") || it.contains("课程类别") || it.contains("课程分类") || it == "性质" || it == "类型" }
+            val selectionIdx = headers.indexOfFirst { it.contains("选课属性") || it.contains("课程属性") || it.contains("选课性质") || it.contains("选课类别") }
             val creditIdx = headers.indexOfFirst { it.contains("学分") || it.contains("学分数") || it.contains("学分值") }
-            if (nameIdx < 0 || (natureIdx < 0 && creditIdx < 0)) continue
+            val assessmentIdx = headers.indexOfFirst { it.contains("考核方式") || it.contains("考核类型") || it.contains("考核性质") || it.contains("考核形式") || it.contains("考试方式") || it.contains("考试性质") || it.contains("考试形式") || it == "考核" }
+            if (nameIdx < 0 || listOf(natureIdx, selectionIdx, creditIdx, assessmentIdx).all { it < 0 }) continue
             val codeIdx = headers.indexOfFirst { it.contains("课程号") || it.contains("课程代码") || it.contains("课程编号") }
-            val seqIdx = headers.indexOfFirst { it.contains("课序") || it.contains("序号") }
-            for (row in table.select("tr")) {
-                if (row === headerRow) continue
-                val cells = rowCells(row)
+            val seqIdx = headers.indexOfFirst { it.contains("课序") || it.contains("教学班号") }
+            for (cells in expanded.drop(headerIndex+1)) {
                 if (cells.size <= nameIdx) continue
                 val name = cells.getOrNull(nameIdx)?.takeIf { it.isNotBlank() } ?: continue
                 if (name.contains("课程名")) continue
                 profiles += QnuCourseProfile(
                     courseName = name,
-                    sequence = seqIdx.takeIf { it >= 0 }?.let { cells.getOrNull(it)?.takeIf(String::isNotBlank) },
-                    courseCode = codeIdx.takeIf { it >= 0 }?.let { cells.getOrNull(it)?.takeIf(String::isNotBlank) },
-                    nature = natureIdx.takeIf { it >= 0 }?.let { cells.getOrNull(it)?.takeIf(String::isNotBlank) },
-                    credits = creditIdx.takeIf { it >= 0 }?.let { cells.getOrNull(it)?.takeIf(String::isNotBlank) },
+                    sequence = seqIdx.takeIf { it >= 0 }?.let { profileValue(cells.getOrNull(it)) },
+                    courseCode = codeIdx.takeIf { it >= 0 }?.let { profileValue(cells.getOrNull(it)) },
+                    // Older pages call the selection attribute "课程属性". Keep
+                    // the legacy nature fallback while also retaining the
+                    // semantic field for the new course detail view.
+                    nature = natureIdx.takeIf { it >= 0 }?.let { profileValue(cells.getOrNull(it)) }
+                        ?: selectionIdx.takeIf { it >= 0 }?.let { profileValue(cells.getOrNull(it)) },
+                    credits = creditIdx.takeIf { it >= 0 }?.let { profileValue(cells.getOrNull(it)) },
+                    selectionAttribute = selectionIdx.takeIf { it >= 0 }?.let { profileValue(cells.getOrNull(it)) },
+                    assessmentMethod = assessmentIdx.takeIf { it >= 0 }?.let { profileValue(cells.getOrNull(it)) },
                 )
             }
         }
-        return profiles
+        return profiles.distinct()
+    }
+
+    private fun profileHeader(value: String): String = value.replace(Regex("[\\s\\u00a0　]+"), "")
+
+    private fun expandedProfileRows(rows: List<Element>): List<List<String>> {
+        val pending=mutableMapOf<Int,Pair<String,Int>>()
+        return rows.map { row ->
+            val cells=mutableMapOf<Int,String>()
+            pending.toMap().forEach { (column,span) ->
+                cells[column]=span.first
+                if(span.second<=1)pending.remove(column) else pending[column]=span.first to span.second-1
+            }
+            var column=0
+            for(cell in row.children().filter { it.tagName() in setOf("td","th") }) {
+                while(column in cells)column++
+                val text=cleanText(cell.text()).orEmpty()
+                val width=(cell.attr("colspan").toIntOrNull()?:1).coerceIn(1,64)
+                val height=(cell.attr("rowspan").toIntOrNull()?:1).coerceIn(1,200)
+                repeat(width) {
+                    cells[column]=text
+                    if(height>1)pending[column]=text to height-1
+                    column++
+                }
+            }
+            List((cells.keys.maxOrNull()?:-1)+1){cells[it].orEmpty()}
+        }
     }
 
     private fun rowCells(row: Element): List<String> =
@@ -374,8 +457,8 @@ object QnuTimetableParser {
         } ?: (null to null)
         val place = QnuTimePlace(
             dateText = texts[0],
-            week = texts[1]?.toIntOrNull(),
-            weekday = texts[2]?.let { weekdayNames[it] },
+            week = texts[1]?.let { Regex("(?:第)?(\\d+)(?:周)?").matchEntire(it.trim())?.groupValues?.get(1)?.toIntOrNull() },
+            weekday = texts[2]?.let { weekdayNames[it] ?: weekdayNames[it.removePrefix("星期").removePrefix("周")] ?: it.toIntOrNull()?.takeIf { n -> n in 1..7 } },
             periodStart = periodStart,
             periodEnd = periodEnd,
             room = texts[4],

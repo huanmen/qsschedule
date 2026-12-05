@@ -10,9 +10,9 @@
   const layer = L.layerGroup().addTo(debug.map);
   const routeLayer = L.layerGroup().addTo(debug.map);
   const endpointLayer = L.layerGroup().addTo(debug.map);
-  debug.map.createPane('road-edits',debug.map.getPane('rotatePane'));
-  debug.map.getPane('road-edits').style.zIndex=425;
-  debug.map.getPane('road-edits').style.pointerEvents='none';
+  const roadEditsPane=debug.map.getPane('road-edits')||debug.map.createPane('road-edits',debug.map.getPane('rotatePane'));
+  roadEditsPane.style.zIndex=425;
+  roadEditsPane.style.pointerEvents='none';
   const savedRoadLayer=L.layerGroup().addTo(debug.map);
   const draftRoadLayer=L.layerGroup().addTo(debug.map);
   const roadPreviewLine=L.polyline([],{pane:'road-edits',color:'#279590',weight:1.25,opacity:.8,dashArray:'6 5',interactive:false});
@@ -25,6 +25,9 @@
   let currentOrigin=null;
   let places = [], selected = null, draft = null, originalCoordinate = null, editingTags = [], creating = false, moving = false, preview = null;
   let routeStart = null, routeEnd = null, currentRoute = null, router = null;
+  let routeAdjusting = false, routeWaypoints = [];
+  const ROUTE_OVERRIDE_KEY = 'qztc-campus-route-overrides-v1';
+  let routeOverrides = (() => { try { return JSON.parse(localStorage.getItem(ROUTE_OVERRIDE_KEY) || '{}') || {}; } catch (_) { return {}; } })();
   let drawing = false, draftRoad = null, roadCursor = null, roadDeleteId = null, penDown = false, suppressRoadClick=false;
   let regionDrawing = false, draftRegion = null, regionDeleteId = null;
   const taskAnnotations=window.CAMPUS_TASK_ANNOTATIONS||{regions:[],roads:[]};
@@ -122,7 +125,6 @@
   function clearRouteLayers(){routeLayer.clearLayers();endpointLayer.clearLayers();currentRoute=null;$('fit-route').disabled=true;$('route-note').textContent='';$('route-status').className='';}
   function drawRoute(result){
     currentRoute=result;routeLayer.clearLayers();
-    L.polyline(result.points,{pane:'routes',color:'#fff',weight:6,opacity:.95,interactive:false,smoothFactor:0}).addTo(routeLayer);
     L.polyline(result.points,{pane:'routes',color:'#087fe5',weight:3.5,interactive:false,smoothFactor:0}).addTo(routeLayer);
     for(const [point,isEnd] of [[result.points[0],false],[result.points.at(-1),true]])L.marker(point,{icon:L.divIcon({className:'endpoint'+(isEnd?' end':''),html:isEnd?'终':'起',iconSize:[25,25],iconAnchor:[12.5,12.5]}),interactive:false}).addTo(endpointLayer);
     $('route-status').textContent=result.meters+' 米 · 沿白路离线规划';
@@ -130,6 +132,49 @@
     $('fit-route').disabled=false;
   }
   function getRouter(){return router ||= window.CampusEditedRouter.create({meta:base.meta,edges:base.edges,roads:allRoads()});}
+  function routeOverrideKey(){return routeStart&&routeEnd?routeStart+'>'+routeEnd:'';}
+  function routeThroughWaypoints(from,to,waypoints){
+    const points=[],parts=[from.coordinate,...waypoints,to.coordinate];let meters=0;
+    for(let i=1;i<parts.length;i++){
+      const result=getRouter().plan({coordinate:parts[i-1]},{coordinate:parts[i]});
+      if(result.error)return result;
+      const line=result.roadPoints||result.displayPoints||result.points;
+      points.push(...(points.length?line.slice(1):line));meters+=result.meters;
+    }
+    return {meters,points,displayPoints:points,method:'manual-road-override'};
+  }
+  function renderRouteWaypoints(){
+    routeLayer.clearLayers();
+    if(routeWaypoints.length)L.polyline(routeWaypoints,{pane:'routes',color:'#f08a24',weight:4,dashArray:'5 7',interactive:false}).addTo(routeLayer);
+    routeWaypoints.forEach(point=>L.circleMarker(point,{pane:'routes',radius:4,color:'#f08a24',fillColor:'#fff',fillOpacity:1,weight:2,interactive:false}).addTo(routeLayer));
+    $('route-adjust-save').disabled=!routeWaypoints.length;
+  }
+  function startRouteAdjustment(){
+    if(!routeStart||!routeEnd){$('route-adjust-status').textContent='请先设置起点和终点。';return;}
+    try{getRouter();}catch(error){$('route-adjust-status').textContent=error.message;return;}
+    routeAdjusting=true;routeWaypoints=[];debug.map.dragging.disable();debug.map.doubleClickZoom.disable();renderRouteWaypoints();updateRouteAdjustControls();$('route-adjust-status').textContent='点击道路添加经过点，点位会吸附到现有路网。';
+  }
+  function stopRouteAdjustment(){routeAdjusting=false;routeWaypoints=[];routeLayer.clearLayers();debug.map.dragging.enable();debug.map.doubleClickZoom.enable();updateRouteAdjustControls();}
+  function updateRouteAdjustControls(){
+    $('route-adjust-start').textContent=routeAdjusting?'点击地图添加经过点':'调整路线';
+    $('route-adjust-start').classList.toggle('active',routeAdjusting);
+    $('route-adjust-save').disabled=!routeAdjusting||!routeWaypoints.length;
+    $('route-adjust-cancel').disabled=!routeAdjusting;
+    $('map').classList.toggle('route-adjusting',routeAdjusting);
+  }
+  function routeAdjustClick(event){
+    const snap=getRouter().snap(event.latlng);
+    if(!snap||snap.distanceMeters>25){$('route-adjust-status').textContent='请点击白色道路，路线点会吸附到路网。';return;}
+    routeWaypoints.push(snap.coordinate);renderRouteWaypoints();$('route-adjust-status').textContent='已添加 '+routeWaypoints.length+' 个路网经过点。';
+  }
+  function saveRouteAdjustment(){
+    if(!routeAdjusting||!routeWaypoints.length)return;
+    const from=find(routeStart),to=find(routeEnd),result=routeThroughWaypoints(from,to,routeWaypoints);
+    if(result.error){$('route-adjust-status').textContent=result.error;return;}
+    routeOverrides[routeOverrideKey()]={waypoints:routeWaypoints.map(p=>({lat:p.lat,lng:p.lng})),updatedAt:Date.now()};
+    localStorage.setItem(ROUTE_OVERRIDE_KEY,JSON.stringify(routeOverrides));
+    stopRouteAdjustment();renderDynamicRoute();$('route-adjust-status').textContent='路线调整已保存。';
+  }
   function renderSavedRoads(){
     savedRoadLayer.clearLayers();
     const list=$('saved-roads');list.replaceChildren();
@@ -283,7 +328,7 @@
     if(!from||!to){$('route-status').textContent='请选择有效的起点和终点';return;}
     if(routeStart===routeEnd){$('route-status').textContent='起点和终点相同';return;}
     let result;
-    try{result=getRouter().plan(from,to);}catch(error){$('route-status').textContent='路网读取失败：'+error.message;$('route-status').className='error';return;}
+    try{const override=routeOverrides[routeOverrideKey()];result=override?routeThroughWaypoints(from,to,override.waypoints):getRouter().plan(from,to);}catch(error){$('route-status').textContent='路网读取失败：'+error.message;$('route-status').className='error';return;}
     if(result.error){$('route-status').textContent=result.error;$('route-status').className='error';return;}
     drawRoute(result);
   }
@@ -300,7 +345,7 @@
     }
   });
   window.addEventListener('mouseup',()=>{penDown=false;});
-  debug.map.on('click',event=>{if(regionDrawing)regionClick(event);else if(suppressRoadClick)suppressRoadClick=false;else roadClick(event);});
+  debug.map.on('click',event=>{if(routeAdjusting)routeAdjustClick(event);else if(regionDrawing)regionClick(event);else if(suppressRoadClick)suppressRoadClick=false;else roadClick(event);});
   debug.map.on('dblclick',event=>{if(regionDrawing){L.DomEvent.stop(event);finishRegion();}});
   debug.map.on('contextmenu',event=>{if(moving){L.DomEvent.stop(event.originalEvent);updatePosition(debug.map.mouseEventToLatLng(event.originalEvent),true);}else if(regionDrawing){L.DomEvent.stop(event.originalEvent);finishRegion();}});
   $('edit-mode').addEventListener('click',()=>moving?stopMove():draft?armMove():selected?armMove():$('edit-help').textContent='请先点击地点或新建标记');
@@ -316,6 +361,9 @@
   $('save-road').addEventListener('click',saveRoad);
   $('cancel-road').addEventListener('click',cancelRoad);
   $('fit-route').addEventListener('click',()=>currentRoute&&debug.map.fitBounds(currentRoute.points,{padding:[40,40],maxZoom:18,animate:false}));
+  $('route-adjust-start').addEventListener('click',()=>routeAdjusting?$('route-adjust-status').textContent='请在地图上点击道路添加经过点。':startRouteAdjustment());
+  $('route-adjust-save').addEventListener('click',saveRouteAdjustment);
+  $('route-adjust-cancel').addEventListener('click',()=>{stopRouteAdjustment();$('route-adjust-status').textContent='已取消路线调整。';});
   $('campus-clear-route').addEventListener('click',()=>{routeStart=null;routeEnd=null;$('route-start').value='';$('route-end').value='';renderDynamicRoute();});
   $('draw-region').addEventListener('click',startRegion);
   $('undo-region-point').addEventListener('click',()=>{if(!draftRegion)return;draftRegion.points.pop();renderRegionDraft();updateRegionControls();$('region-edit-status').textContent='已撤销上一个边界点。';});

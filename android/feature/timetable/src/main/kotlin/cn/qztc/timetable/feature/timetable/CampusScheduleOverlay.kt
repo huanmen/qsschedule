@@ -23,7 +23,7 @@ internal object CampusScheduleOverlay {
         val byId = places.associateBy { it.id }
         fun add(owner: String, title: String, locations: List<ScheduleLocation>, end: LocalDateTime?) {
             if (end == null || !end.isAfter(now)) return
-            val grouped = linkedMapOf<Pair<Double, Double>, MutableSet<String>>()
+            val grouped = linkedMapOf<Pair<Double, Double>, MutableList<Pair<String, String>>>()
             for (location in locations) {
                 val place = location.placeId?.let(byId::get) ?: if (location.placeId == null && location.latitude == null) {
                     val key = location.name.trim()
@@ -37,11 +37,15 @@ internal object CampusScheduleOverlay {
                 if (location.placeId != null && place == null) continue
                 val lat = place?.latitude ?: location.latitude ?: continue
                 val lng = place?.longitude ?: location.longitude ?: continue
-                grouped.getOrPut(lat to lng) { linkedSetOf() }.add(location.name.ifBlank { place?.name ?: title })
+                val placeName = place?.name ?: "课程地点"
+                val room = location.name.ifBlank { placeName }
+                grouped.getOrPut(lat to lng) { mutableListOf() }.add(placeName to "$title · $room")
             }
-            grouped.entries.forEachIndexed { index, (coordinate, names) ->
-                result.put(JSONObject().put("id", "schedule-$owner-$index").put("name", names.joinToString(" / "))
-                    .put("detail", title).put("temporary", true).put("tags", JSONArray()).put("aliases", JSONArray())
+            grouped.entries.forEachIndexed { index, (coordinate, entries) ->
+                val markerName = entries.firstOrNull()?.first ?: "课程地点"
+                val details = entries.map { it.second }.distinct().joinToString("\n")
+                result.put(JSONObject().put("id", "schedule-$owner-$index").put("name", markerName)
+                    .put("detail", details).put("temporary", true).put("tags", JSONArray()).put("aliases", JSONArray())
                     .put("status", "user").put("color", "#087fe5")
                     .put("expiresAt", end.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
                     .put("coordinate", JSONObject().put("lat", coordinate.first).put("lng", coordinate.second)))

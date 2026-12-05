@@ -14,7 +14,23 @@
       const edge={key,a,b,points,meters,cumulative,total:cumulative.at(-1),order:edges.length};
       edges.push(edge);byKey.set(key,edge);
     }
-    data.edges.forEach((e,id)=>addEdge('base:'+id,'n'+e.a,'n'+e.b,e.points,e.meters));
+    const blockedJunction=(data.regions||[]).some(r=>r.id==='region-mu52hgpr-fu5y');
+    const closedNodes=new Set([49389,49429,49430]);
+    data.edges.forEach((e,id)=>{
+      const node=n=>blockedJunction&&closedNodes.has(n)?'closed:'+n+':'+id:'n'+n;
+      addEdge('base:'+id,node(e.a),node(e.b),e.points,e.meters);
+    });
+    // Existing white road below the building-label mask. Screenshot alignment
+    // used six stored marker centers (<2px residual); no basemap is repainted.
+    // Guard the endpoints so a future graph revision cannot apply this blindly.
+    const north=byKey.get('base:2460'),south=byKey.get('base:2670');
+    if(data.repairExistingCorridor!==false && north?.b==='n76993' && south?.a==='n78512' &&
+        north.points.at(-1)[0]===1729 && north.points.at(-1)[1]===2548 &&
+        south.points[0][0]===1701 && south.points[0][1]===2583){
+      const points=[north.points.at(-1),south.points[0]];
+      const length=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
+      addEdge('repair:existing-building-corridor',north.b,south.a,points,length*mpp);
+    }
     function at(edge,offset){
       if(offset<0||offset>edge.total+1e-4)throw Error('新增路线的接入点超出道路范围');
       let low=1,high=edge.cumulative.length-1;
@@ -107,9 +123,33 @@
       for(let i=1;i<edge.points.length-1;i++)if(edge.cumulative[i]>left.offset&&edge.cumulative[i]<right.offset)points.push(edge.points[i]);
       points.push(right.point);return piece.forward?points:points.reverse();
     }
+    function snapCandidates(c){
+      const nearest=snap(c);
+      if(!nearest)return [];
+      const p=pixel(c),limit=Math.min(80,nearest.distanceMeters+3)/mpp,found=new Map();
+      for(const segment of segments){
+        const t=Math.max(0,Math.min(1,((p[0]-segment.a[0])*segment.dx+(p[1]-segment.a[1])*segment.dy)/segment.len2));
+        const point=[segment.a[0]+t*segment.dx,segment.a[1]+t*segment.dy];
+        const distance=Math.hypot(point[0]-p[0],point[1]-p[1]);
+        if(distance>limit)continue;
+        const candidate={edge:segment.edge.key,offset:Math.min(segment.edge.total,segment.edge.cumulative[segment.i-1]+t*segment.length),coordinate:latlng(point),distanceMeters:distance*mpp};
+        const previous=found.get(candidate.edge);
+        if(!previous||candidate.distanceMeters<previous.distanceMeters)found.set(candidate.edge,candidate);
+      }
+      return [...found.values()].sort((a,b)=>a.distanceMeters-b.distanceMeters||a.edge.localeCompare(b.edge)).slice(0,4);
+    }
     function plan(from,to){
-      const a=snap(from.coordinate),b=snap(to.coordinate);
-      if(!a||!b||a.distanceMeters>80||b.distanceMeters>80)return {error:'地点距离现有道路超过 80 米，暂不能规划路线'};
+      const pair=coordinate=>[coordinate.lat,coordinate.lng];
+      const samePlace=from?.id&&to?.id&&from.id===to.id;
+      const sameCoordinate=from?.coordinate&&to?.coordinate&&
+        Math.abs(from.coordinate.lat-to.coordinate.lat)<1e-9&&
+        Math.abs(from.coordinate.lng-to.coordinate.lng)<1e-9;
+      if(samePlace||sameCoordinate){
+        const point=pair(from.coordinate);
+        return {meters:0,points:[point],displayPoints:[point],roadPoints:[],edgeKeys:[],method:'edited-road-network',startDistance:0,endDistance:0};
+      }
+      const starts=snapCandidates(from.coordinate),ends=snapCandidates(to.coordinate);
+      if(!starts.length||!ends.length)return {error:'地点距离现有道路超过 80 米，暂不能规划路线'};
       const extraCuts=new Map();
       function anchor(s,label){
         const edge=byKey.get(s.edge);
@@ -120,8 +160,9 @@
         if(existing)return existing.node;
         list.push({node:label,point:at(edge,s.offset),offset:s.offset});extraCuts.set(s.edge,list);return label;
       }
-      const source=anchor(a,'origin'),destination=anchor(b,'destination');
-      if(source===destination)return {error:'起终点位于同一道路位置'};
+      const origins=starts.map((snap,i)=>({snap,node:anchor(snap,'origin-'+i)}));
+      const destinations=ends.map((snap,i)=>({snap,node:anchor(snap,'destination-'+i)}));
+      const source='virtual-origin',destination='virtual-destination';
       // Share the immutable road graph; only the two endpoint edges need temporary splits.
       const graph=Object.create(baseGraph),geometry=new Map(),affected=new Set(extraCuts.keys());
       function neighbors(node){if(!Object.hasOwn(graph,node))graph[node]={...baseGraph[node]};return graph[node];}
@@ -140,17 +181,33 @@
       for(const [key,cuts] of extraCuts)for(const piece of pieces(byKey.get(key),cuts)){
         connect(piece);connect({...piece,u:piece.v,v:piece.u,forward:false});
       }
+      // One search with endpoint access costs, not a search for every pair.
+      graph[source]={};graph[destination]={};
+      for(const entry of origins)graph[source][entry.node]=entry.snap.distanceMeters;
+      for(const entry of destinations)neighbors(entry.node)[destination]=entry.snap.distanceMeters;
       let path;
       try{path=window.dijkstra.find_path(graph,source,destination);}catch{return {error:'这两个地点的道路尚未连通'};}
-      const pixels=[],displayPixels=[];let meters=0;
+      const a=origins.find(e=>e.node===path[1]).snap,b=destinations.find(e=>e.node===path.at(-2)).snap;
+      path=path.slice(1,-1);
+      // Keep the walking access from each named place to the nearest road in
+      // the rendered geometry. Previously the line started/ended at the
+      // snapped road points, so it could visibly miss the two endpoint pins.
+      if(path.length===1){
+        const roadPoints=[a.coordinate,b.coordinate];
+        const routePoints=[pair(from.coordinate),...roadPoints,pair(to.coordinate)];
+        return {meters:Math.round(a.distanceMeters+b.distanceMeters),points:routePoints,displayPoints:roadPoints,roadPoints,method:'edited-road-network',startDistance:a.distanceMeters,endDistance:b.distanceMeters};
+      }
+      const pixels=[],displayPixels=[],edgeKeys=[];let meters=0;
       for(let i=1;i<path.length;i++){
         const key=path[i-1]+'|'+path[i],piece=geometry.has(key)?geometry.get(key):baseGeometry.get(key);
+        edgeKeys.push(piece.edge.key);
         const points=pointsFor(piece);pixels.push(...(pixels.length?points.slice(1):points));meters+=piece.meters;
         // Keep every graph junction; remove sub-metre raster jitter only within a road piece.
         const simplified=window.L?L.LineUtil.simplify(points.map(p=>L.point(p)),.6/mpp).map(p=>[p.x,p.y]):points;
         displayPixels.push(...(displayPixels.length?simplified.slice(1):simplified));
       }
-      return {meters:Math.round(meters),points:pixels.map(latlng),displayPoints:displayPixels.map(latlng),pixels,method:'edited-road-network',
+      const roadPoints=displayPixels.map(latlng),routePoints=[pair(from.coordinate),...roadPoints,pair(to.coordinate)];
+      return {meters:Math.round(meters),points:routePoints,displayPoints:roadPoints,roadPoints,pixels,edgeKeys,method:'edited-road-network',
         startDistance:+a.distanceMeters.toFixed(1),endDistance:+b.distanceMeters.toFixed(1)};
     }
     return {plan,snap,metersPerPixel:mpp};

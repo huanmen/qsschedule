@@ -45,6 +45,8 @@ fun DayScheduleScreen(
     week: Int,
     day: Int,
     onBack: () -> Unit,
+    reminderState: CourseReminderUiState = CourseReminderUiState(),
+    onSaveReminder: (String, Int?, String?) -> Unit = { _, _, _ -> },
     coursePresetColors: List<Int> = CoursePalette.indices.toList(),
     onSaveActivity: (ActivityEditDraft, List<String>) -> Unit = { _, _ -> },
     onDeleteActivity: (String, Boolean) -> Unit = { _, _ -> },
@@ -61,6 +63,7 @@ fun DayScheduleScreen(
         scheduleState.activitiesOn(week, day)
     }
     var detailActivity by remember { mutableStateOf<ScheduleActivity?>(null) }
+    var reminderOccurrence by remember { mutableStateOf<DemoOccurrence?>(null) }
     var pendingActivitySave by remember { mutableStateOf<PendingActivitySave?>(null) }
     val totalWeeks = scheduleState.importedSchedule?.semester?.totalWeeks ?: 20
 
@@ -74,12 +77,8 @@ fun DayScheduleScreen(
             onBack = { detailActivity = null },
             onSave = { draft ->
                 val hits = findActivityConflicts(draft, scheduleState)
-                if (hits.isEmpty()) {
-                    onSaveActivity(draft, emptyList())
-                    detailActivity = null
-                } else {
-                    pendingActivitySave = PendingActivitySave(draft, hits) { detailActivity = null }
-                }
+                onSaveActivity(draft, hits.map { it.meeting.id })
+                detailActivity = null
             },
             onDelete = {
                 onDeleteActivity(activity.id, it)
@@ -105,6 +104,14 @@ fun DayScheduleScreen(
         return
     }
 
+    reminderOccurrence?.let { occurrence ->
+        CourseReminderSheet(
+            occurrence = occurrence,
+            state = reminderState,
+            onSave = { minutes, message -> onSaveReminder(occurrence.course.id, minutes, message) },
+            onDismiss = { reminderOccurrence = null },
+        )
+    }
     Column(modifier.fillMaxSize().background(colors.solid2)) {
         QztcPageTopBar(
             title = "周${dayName} · ${date.monthValue}月${date.dayOfMonth}日",
@@ -150,6 +157,9 @@ fun DayScheduleScreen(
                                 Text(occurrence.course.name, style = QztcTypography.courseTitle, color = colors.ink)
                                 Spacer(Modifier.height(4.dp))
                                 Text(occurrence.teacher, style = QztcTypography.meta, color = colors.mut)
+                                androidx.compose.material3.TextButton(onClick = { reminderOccurrence = occurrence }) {
+                                    Text("提醒设置")
+                                }
                                 Text("${CampusPlaceResolver.normalize(occurrence.room)} · ${displayPeriodRangeLabel(occurrence.periodStart, occurrence.periodEnd)}", style = QztcTypography.meta, color = colors.mut)
                             }
                             Text("${periodStart.startTime}\n${periodEnd.endTime}", style = QztcTypography.meta, color = colors.mut)

@@ -99,6 +99,7 @@ fun QztcTopIconButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
     tint: Color? = null,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
     IconButton(
@@ -110,7 +111,7 @@ fun QztcTopIconButton(
             disabledContainerColor = Color.Transparent,
             disabledContentColor = colors.faint,
         ),
-        modifier = Modifier.size(QztcTopBarTokens.IconButtonSize),
+        modifier = modifier.size(QztcTopBarTokens.IconButtonSize),
     ) {
         Icon(
             icon,

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.data.repository.ChangeSetRecord
 import cn.qztc.timetable.core.data.repository.ChangeSetStatus
 import cn.qztc.timetable.core.domain.diff.MeetingChange
+import cn.qztc.timetable.core.domain.diff.CourseChange
 import cn.qztc.timetable.core.domain.model.CourseMeeting
 import cn.qztc.timetable.core.ui.glass.GlassRole
 import cn.qztc.timetable.core.ui.glass.GlassSurface
@@ -56,9 +57,9 @@ fun ChangeCenterScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalQztcColors.current
-    val pending = changeSets.filter { it.status == ChangeSetStatus.PENDING }
+    val pending = changeSets.filter { it.status == ChangeSetStatus.PENDING }.take(1)
     // 首次导入的快照是空课表；它属于导入记录，不应提供一个会清空全部课程的“恢复”按钮。
-    val history = changeSets.filter { it.status != ChangeSetStatus.PENDING && !it.snapshot.isEmpty }
+    val history = changeSets.filter { it.status != ChangeSetStatus.PENDING && !it.snapshot.isEmpty }.take(1)
     var confirmation by remember { mutableStateOf<ChangeConfirmation?>(null) }
     Column(modifier.fillMaxSize().background(colors.appBg)) {
         QztcPageTopBar(
@@ -174,6 +175,7 @@ private fun HistoryCard(record: ChangeSetRecord, onRevert: () -> Unit, onApplyAg
 private fun DiffRows(record: ChangeSetRecord) {
     val colors = LocalQztcColors.current
     val addedCourses = record.diff.addedCourses.associateBy { it.id }
+    record.diff.changedCourses.forEach { CourseMetadataChangeRow(it) }
     record.diff.changedMeetings.forEach { change -> ChangedMeetingRow(change) }
     record.diff.addedMeetings.forEach { meeting ->
         Text("新增 · ${addedCourses[meeting.courseId]?.name ?: meeting.courseId}", style = QztcTypography.courseTitle, color = colors.ink)
@@ -186,9 +188,22 @@ private fun DiffRows(record: ChangeSetRecord) {
     if (record.diff.addedExceptions.isNotEmpty() || record.diff.removedExceptions.isNotEmpty()) {
         Text("调停补课明细已变更", style = QztcTypography.body, color = colors.warn)
     }
-    if (record.diff.changedMeetings.isEmpty() && record.diff.addedMeetings.isEmpty() && record.diff.removedMeetings.isEmpty() && record.diff.addedExceptions.isEmpty() && record.diff.removedExceptions.isEmpty()) {
+    if (record.diff.changedCourses.isEmpty() && record.diff.changedMeetings.isEmpty() && record.diff.addedMeetings.isEmpty() && record.diff.removedMeetings.isEmpty() && record.diff.addedExceptions.isEmpty() && record.diff.removedExceptions.isEmpty()) {
         Text("课程条目发生变化，请查看导入后的课表。", style = QztcTypography.body, color = colors.mut)
     }
+}
+
+@Composable
+private fun CourseMetadataChangeRow(change: CourseChange) {
+    val colors = LocalQztcColors.current
+    Text("课程详情更新 · ${change.new.name}", style = QztcTypography.courseTitle, color = colors.ink)
+    val changes = buildList {
+        if (change.old.nature != change.new.nature) add("课程性质：${change.old.nature.orEmpty()}→${change.new.nature.orEmpty()}")
+        if (change.old.credits != change.new.credits) add("学分：${change.old.credits.orEmpty()}→${change.new.credits.orEmpty()}")
+        if (change.old.selectionAttribute != change.new.selectionAttribute) add("选课属性：${change.old.selectionAttribute.orEmpty()}→${change.new.selectionAttribute.orEmpty()}")
+        if (change.old.assessmentMethod != change.new.assessmentMethod) add("考核方式：${change.old.assessmentMethod.orEmpty()}→${change.new.assessmentMethod.orEmpty()}")
+    }
+    Text(changes.joinToString("\n"), style = QztcTypography.body, color = colors.warn)
 }
 
 @Composable

@@ -37,6 +37,9 @@ data class QztcColors(
     val glassContentBase: Color,
     val glassBorder: Color,
     val glassHighlight: Color,
+    val dockSelected: Color = accentSoft,
+    val dockSelectedBorder: Color = accentSoftBorder,
+    val dockSelectedInk: Color = accentDeep,
 )
 
 val QztcLightColors = QztcColors(
@@ -114,7 +117,10 @@ data class CourseColor(
         val color = bg(dark)
         val alpha = contentAlpha.coerceIn(0.20f, 0.95f)
         return if (dark) color.copy(alpha = (color.alpha * (alpha / 0.50f)).coerceIn(0.14f, 0.78f))
-        else color.copy(alpha = alpha)
+        // A translucent pastel card over a custom black background can still
+        // collapse into the same luminance as the ink. Keep light cards
+        // sufficiently opaque; dark-theme cards already use light text.
+        else color.copy(alpha = alpha.coerceAtLeast(0.78f))
     }
     fun tx(dark: Boolean): Color = if (dark) darkTx else lightTx
 }

@@ -38,17 +38,22 @@ class QnuSyncWorker(
             val session = sessionStore.load() ?: return Result.success()
             return when (val result = QnuAcquisitionCoordinator(HttpsQnuPageFetcher()).acquire(session, semesterId)) {
                 is QnuAcquisitionResult.Ready -> {
-                    when (val outcome = repository.importCandidate(semester, result.timetable)) {
-                        is ImportOutcome.Pending -> {
-                            SnapshotStore(applicationContext).saveChangePreview(outcome.changeSetId, outcome.diff)
-                            QztcNotifications.notifyScheduleChange(
-                                applicationContext,
-                                outcome.diff.addedCount + outcome.diff.changedCount + outcome.diff.removedCount,
-                                outcome.changeSetId.hashCode(),
-                            )
-                        }
-                        else -> Unit
+                    val hint=result.timetable.semesterHint
+                    if(hint?.year!=semester.schoolYear || hint.term!=semester.term) return Result.success()
+                    val current=repository.state(semesterId)
+                    val periods=repository.periodScheme(semesterId)?.periods.orEmpty()
+                    val next=cn.qztc.timetable.core.domain.schedule.UpcomingScheduleChanges.merge(
+                        semester,current,result.timetable.state,periods,java.time.LocalDateTime.now())
+                    if (result.timetable.hasErrors) return Result.success()
+                    val inbox = ScheduleChangeInbox(applicationContext, semesterId)
+                    val previous = inbox.read().associateBy { it.id }
+                    val upcoming = next.exceptions.filter {
+                        cn.qztc.timetable.core.domain.schedule.UpcomingScheduleChanges.isUpcoming(
+                            semester, it, periods, java.time.LocalDateTime.now())
                     }
+                    inbox.receive(upcoming)
+                    val changed = upcoming.count { previous[it.id] != it && current.exceptions.none { saved -> saved == it } }
+                    if (changed > 0) QztcNotifications.notifyScheduleChange(applicationContext, changed, semesterId.hashCode())
                     Result.success()
                 }
                 QnuAcquisitionResult.ReauthenticationRequired -> {

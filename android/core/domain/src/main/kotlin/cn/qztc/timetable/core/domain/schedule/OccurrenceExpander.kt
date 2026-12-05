@@ -30,6 +30,21 @@ object OccurrenceExpander {
     fun effective(semester: Semester, state: TimetableState, calendar: AcademicCalendar = AcademicCalendar.EMPTY): List<ClassOccurrence> =
         (1..semester.totalWeeks).flatMap { expandVisibleWeek(semester, state, it, calendar) }
 
+    /** Match separately in the weekly plan and the actual calendar. Holidays must not
+     * leave the old course visible in the plan after a confirmed replacement. */
+    fun replacementTargets(
+        semester: Semester, existing: TimetableState, replacement: TimetableState,
+        calendar: AcademicCalendar = AcademicCalendar.EMPTY,
+    ): List<ClassOccurrence> {
+        val replacementIds = replacement.courses.map { it.id }.toSet()
+        return listOf(AcademicCalendar.EMPTY, calendar).flatMap { viewCalendar ->
+            val targets = effective(semester, replacement, viewCalendar).filter { it.isActive }.groupBy { it.date }
+            effective(semester, existing, viewCalendar).filter { old ->
+                old.courseId !in replacementIds && targets[old.date].orEmpty().any { it.overlaps(old) }
+            }
+        }.distinctBy(::key)
+    }
+
     private fun visible(occurrences: List<ClassOccurrence>, state: TimetableState): List<ClassOccurrence> {
         if (state.suppressedOccurrences.isEmpty()) return occurrences
         val hidden = state.suppressedOccurrences.toHashSet()
@@ -111,6 +126,7 @@ object OccurrenceExpander {
         state: TimetableState,
         week: Int,
         calendar: AcademicCalendar = AcademicCalendar.EMPTY,
+        includeHolidayCourses: Boolean = false,
     ): List<ClassOccurrence> {
         if (calendar.isEmpty) return visible(expand(semester, state, week), state)
         val teaching = expand(semester, state)
@@ -119,7 +135,13 @@ object OccurrenceExpander {
         for (displayWeekday in 1..7) {
             val date = SemesterCalendar.dateOf(semester, week, displayWeekday)
             when (val resolved = calendar.resolve(semester, date)) {
-                is AcademicDaySchedule.Holiday -> Unit
+                is AcademicDaySchedule.Holiday -> {
+                    if (includeHolidayCourses) {
+                        result += bySlot[week to displayWeekday].orEmpty().map { occurrence ->
+                            occurrence.copy(date = date, week = week, weekday = displayWeekday)
+                        }
+                    }
+                }
                 is AcademicDaySchedule.Teaching -> {
                     val source = bySlot[resolved.week to resolved.weekday].orEmpty()
                     result += source.map { occ ->
@@ -198,11 +220,17 @@ object OccurrenceExpander {
         slot: SlotRef,
         transform: (ClassOccurrence) -> ClassOccurrence,
     ) {
-        for (index in occurrences.indices) {
-            val occ = occurrences[index]
+        val updated = mutableListOf<ClassOccurrence>()
+        for (occ in occurrences) {
             if (occ.state != OccurrenceState.CANCELLED && matches(occ, courseId, slot)) {
-                occurrences[index] = transform(occ)
-            }
+                val start = maxOf(occ.periodStart, slot.periodStart)
+                val end = minOf(occ.periodEnd, slot.periodEnd)
+                if (occ.periodStart < start) updated += occ.copy(periodEnd = start - 1)
+                updated += transform(occ.copy(periodStart = start, periodEnd = end))
+                if (end < occ.periodEnd) updated += occ.copy(periodStart = end + 1)
+            } else updated += occ
         }
+        occurrences.clear()
+        occurrences.addAll(updated)
     }
 }

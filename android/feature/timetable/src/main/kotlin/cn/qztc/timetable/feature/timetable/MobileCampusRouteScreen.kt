@@ -9,6 +9,8 @@ import android.location.*
 import android.os.*
 import android.view.Surface
 import android.view.WindowManager
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,8 +19,13 @@ import androidx.annotation.Keep
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -41,12 +48,16 @@ internal class OfflineMapBridge(
     private val export: (String) -> Unit,
     private val navigate: (String, Double, Double) -> Unit,
     private val pick: (ScheduleLocation) -> Unit,
+    private val requestKeyboard: () -> Unit,
+    private val requestRedraw: () -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     @JavascriptInterface fun readEdits(): String = repository.readEdits()
     @JavascriptInterface fun writeEdits(text: String): String = runCatching { repository.saveEdits(text); "" }.getOrDefault("保存失败，原数据保留")
     @JavascriptInterface fun requestLocation() { main.post(locate) }
     @JavascriptInterface fun importEdits() { main.post(importAction) }
+    @JavascriptInterface fun requestKeyboard() { main.post(requestKeyboard) }
+    @JavascriptInterface fun requestRedraw() { main.post(requestRedraw) }
     @JavascriptInterface fun exportEdits(text: String) {
         if (runCatching { OfflinePlaceRepository.validate(text) }.isSuccess) main.post { export(text) }
     }
@@ -63,7 +74,6 @@ internal class OfflineMapBridge(
         if (name.length <= 160 && latitude in 24.85..24.89 && longitude in 118.65..118.69) main.post { navigate(name,latitude,longitude) }
     }
 }
-
 @SuppressLint("SetJavaScriptEnabled", "MissingPermission")
 @Composable
 fun CampusRouteScreen(
@@ -77,11 +87,20 @@ fun CampusRouteScreen(
     val repository = remember(context) { OfflinePlaceRepository(context) }
     var ready by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<WebView?>(null) }
+    var mapFrame by remember { mutableIntStateOf(0) }
     var pageReady by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var foreground by remember { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var permission by remember { mutableStateOf(false) }
+    var precisePermission by remember { mutableStateOf(false) }
+    var locationRetry by remember { mutableIntStateOf(0) }
     var lastLocation by remember { mutableStateOf<Location?>(null) }
+    var lastLocationCached by remember { mutableStateOf(false) }
+    var locationSystem by remember { mutableStateOf(CampusCoordinateSystem.WGS84) }
+    val locationPreferences = remember(context) { context.getSharedPreferences("campus_location_privacy", Context.MODE_PRIVATE) }
+    val amapConfigured = remember(context) { CampusPositionTracker.hasKey(context) }
+    var useAmap by remember { mutableStateOf(locationPreferences.getBoolean("amap_consent_v1", false)) }
+    var showLocationConsent by remember { mutableStateOf(amapConfigured && !locationPreferences.contains("amap_consent_v1")) }
     var lastHeading by remember { mutableStateOf<Double?>(null) }
     var pendingExport by remember { mutableStateOf("") }
     val legacyAliases = remember(context) {
@@ -97,9 +116,24 @@ fun CampusRouteScreen(
     val schedule = CampusScheduleOverlay.current
     fun call(script: String) { if(pageReady) view?.post { view?.evaluateJavascript("window.CampusApp && $script", null) } }
     fun status(text: String) { message = text; call("CampusApp.status(${JSONObject.quote(text)})") }
-    fun sendLocation(location: Location) {
-        val point = CampusAmapProjection.wgs84ToGcj02(CampusCoordinate(location.latitude, location.longitude))
-        val payload=JSONObject().put("lat",point.latitude).put("lng",point.longitude).put("accuracy",location.accuracy.toDouble()).put("timestamp",location.time)
+    fun setLocationPending(pending: Boolean) { call("CampusApp.setLocationPending($pending)") }
+    fun sendLocation(location: Location, cached: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        val fix = location.liveFix()
+        if (!cached && !CampusLiveFixPolicy.canDisplay(fix, now)) {
+            call("CampusApp.clearLocation()"); return
+        }
+        val point = CampusCoordinate(location.latitude, location.longitude).forCampusMap(locationSystem)
+        val age = now - fix.elapsedMillis
+        val payload=JSONObject().put("lat",point.latitude).put("lng",point.longitude)
+            .put("accuracy",location.accuracy.toDouble()).put("ageMillis",age)
+            .put("timestamp",System.currentTimeMillis()-age)
+            .put("cached",cached)
+            .put("precisePermission",precisePermission)
+            .put("canNavigate",!cached && CampusLiveFixPolicy.canNavigate(fix,now,precisePermission))
+        // A previous provider may have reported an out-of-campus/mock fix. Clear
+        // that transient warning as soon as a fresh trusted fix is accepted.
+        status("")
         call("CampusApp.setLocation($payload)")
     }
     LaunchedEffect(repository) {
@@ -107,7 +141,11 @@ fun CampusRouteScreen(
         if (!ready) message = "地图数据暂未读取成功，请返回重试，原编辑已保留"
     }
     DisposableEffect(owner) {
-        fun refresh() { permission = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED }
+        fun refresh() {
+            useAmap = locationPreferences.getBoolean("amap_consent_v1", false)
+            precisePermission = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            permission = precisePermission || context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        }
         refresh()
         val observer = LifecycleEventObserver { _, event ->
             when(event) {
@@ -121,7 +159,24 @@ fun CampusRouteScreen(
     }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         permission = result.values.any { it }
+        precisePermission = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!permission) setLocationPending(false)
+        locationRetry++
         if (!permission) status("未授予定位权限，可以手动选择起点")
+    }
+    fun requestFreshLocation() {
+        setLocationPending(true)
+        if (amapConfigured && !useAmap) showLocationConsent = true
+        if (!permission) {
+            permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            return
+        }
+        if (!precisePermission) {
+            status("当前是大致位置，正在显示位置范围；开启精确定位后才能从当前位置导航")
+        } else if (lastLocation?.hasAccuracy() == true && lastLocation!!.accuracy > 50f) {
+            status("当前定位精度约 ${lastLocation!!.accuracy.toInt()} 米，正在继续更新")
+        }
+        locationRetry++
     }
     val importFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri != null) scope.launch {
@@ -145,31 +200,37 @@ fun CampusRouteScreen(
         onCoverBottomBar(true)
         onDispose { onCoverBottomBar(false); view?.removeJavascriptInterface("CampusNative"); view?.destroy(); view=null }
     }
-    DisposableEffect(permission,foreground) {
-        val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val listener = object : LocationListener {
-            override fun onLocationChanged(location: Location) {
-                val age = (SystemClock.elapsedRealtimeNanos()-location.elapsedRealtimeNanos)/1_000_000
-                if(age !in 0..30_000) return
-                val previous=lastLocation
-                if(previous != null && location.elapsedRealtimeNanos < previous.elapsedRealtimeNanos) return
-                if(previous != null && SystemClock.elapsedRealtimeNanos()-previous.elapsedRealtimeNanos < 15_000_000_000L && location.accuracy > maxOf(40f,previous.accuracy*2)) return
-                lastLocation=location; sendLocation(location)
-                if(lastHeading == null && location.hasBearing() && location.hasSpeed() && location.speed >= 1f) call("CampusApp.setHeading(${location.bearing})")
+    DisposableEffect(permission,precisePermission,foreground,pageReady,locationRetry,useAmap) {
+        val tracker = CampusPositionTracker(context, useAmap, onFix = { location, system, cached ->
+            setLocationPending(cached)
+            locationSystem=system; lastLocation=location; lastLocationCached=cached; sendLocation(location, cached)
+            if(lastHeading == null && location.hasBearing() && location.hasSpeed() && location.speed >= 1f)
+                call("CampusApp.setHeading(${location.bearing})")
+        }, onStatus = { text ->
+            if (text.startsWith("未授予定位权限") || text.startsWith("系统定位已关闭")) setLocationPending(false)
+            if (text.startsWith("正在更新当前位置") ||
+                text.startsWith("正在获取可用的真实位置") ||
+                text.startsWith("尚未取得当前位置") ||
+                text.startsWith("尚未取得精确位置")
+            ) {
+                status("")
+            } else {
+                status(text)
             }
-            override fun onProviderEnabled(provider: String) = Unit
-            override fun onProviderDisabled(provider: String) { status("定位服务已关闭，可手动选择起点") }
-            @Deprecated("Deprecated by Android") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+        }, onUnavailable = { lastLocation=null; lastLocationCached=false; call("CampusApp.clearLocation()") })
+        if(permission && foreground && pageReady) {
+            setLocationPending(true)
+            lastLocation=null; call("CampusApp.clearLocation()")
+            tracker.start()
         }
-        if(permission && foreground) {
-            val providers=listOf(LocationManager.GPS_PROVIDER,LocationManager.NETWORK_PROVIDER).filter { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
-            providers.forEach { provider -> runCatching {
-                manager.getLastKnownLocation(provider)?.let(listener::onLocationChanged)
-                manager.requestLocationUpdates(provider,1_000L,0f,listener,Looper.getMainLooper())
-            } }
-            if(providers.isEmpty()) status("请开启系统定位，或手动选择起点")
+        else if(pageReady && !permission) { setLocationPending(false); call("CampusApp.clearLocation()"); status("未授予定位权限，点击定位可授权") }
+        onDispose { tracker.stop() }
+    }
+    LaunchedEffect(pageReady,foreground) {
+        if(pageReady && foreground) while(isActive) {
+            lastLocation?.let { sendLocation(it, lastLocationCached) }
+            delay(5_000)
         }
-        onDispose { runCatching { manager.removeUpdates(listener) } }
     }
     DisposableEffect(foreground) {
         val sensors=context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -206,23 +267,79 @@ fun CampusRouteScreen(
             call("CampusApp.setScheduleMarkers($overlays)"); delay(30_000)
         }
     }
-    Column(modifier.fillMaxSize().background(colors.solid).imePadding()) {
-        QztcPageTopBar(title = when(initialMode) { "edit" -> "地图编辑设置"; "pick" -> "选择地点"; else -> "校园地图" }, onBack = onBack)
+    // The edge-to-edge host does not otherwise pass the IME bottom inset to
+    // the Compose child. Apply it at the single host boundary so the WebView
+    // ends above the keyboard while its internal map resize remains debounced.
+    DisposableEffect(context) {
+        var host = context
+        while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
+        val window = (host as? android.app.Activity)?.window
+        val previous = window?.attributes?.softInputMode
+        window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        onDispose { if (previous != null) window?.setSoftInputMode(previous) }
+    }
+    Column(
+        modifier.fillMaxSize()
+            .background(androidx.compose.ui.graphics.Color.White)
+            .navigationBarsPadding(),
+    ) {
+        QztcPageTopBar(
+            title = when(initialMode) { "edit" -> "地图编辑设置"; "pick" -> "选择地点"; else -> "校园地图" },
+            onBack = onBack,
+            actions = {
+                if (initialMode == "view") {
+                    cn.qztc.timetable.core.ui.theme.QztcTopIconButton(
+                        icon = Icons.Outlined.Edit,
+                        contentDescription = "编辑地图",
+                        onClick = { call("CampusApp.openSettings()") },
+                    )
+                }
+            },
+        )
         if(!ready && message.isNotBlank()) Text(message)
-        if(ready) AndroidView(modifier=Modifier.weight(1f),factory={ ctx ->
+        if(ready) AndroidView(
+            modifier=Modifier.fillMaxWidth().weight(1f).drawWithContent {
+                if (mapFrame >= 0) drawContent()
+            },
+            factory={ ctx ->
             val loader=WebViewAssetLoader.Builder().addPathHandler("/assets/",WebViewAssetLoader.AssetsPathHandler(ctx)).build()
-            WebView(ctx).apply {
+            CampusMapWebView(ctx, onFrame = { mapFrame = (mapFrame + 1) and Int.MAX_VALUE }).apply {
                 view=this
+                setBackgroundColor(android.graphics.Color.WHITE)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                setOnTouchListener { touched, _ ->
+                    if (!touched.hasFocus()) touched.requestFocusFromTouch()
+                    false
+                }
+                // The map owns long presses; do not enter WebView's native
+                // selection/context-menu mode (which can suspend its surface).
+                setOnLongClickListener { true }
+                layoutParams=ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                minimumHeight=1
                 settings.javaScriptEnabled=true;settings.domStorageEnabled=true
                 settings.allowFileAccess=false;settings.allowContentAccess=false;settings.blockNetworkLoads=true
                 addJavascriptInterface(OfflineMapBridge(repository,
-                    locate={ if(permission) { lastLocation?.let(::sendLocation); status("") } else permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION)) },
+                    locate={ requestFreshLocation() },
                     importAction={ importFile.launch(arrayOf("application/json","text/plain")) },
                     export={ pendingExport=it;exportFile.launch("泉师地图-地点编辑.json") },
                     navigate={ name,lat,lng ->
                         val coordinate=CampusAmapProjection.gcj02ToWgs84(CampusCoordinate(lat,lng))
-                        runCatching { openCampusExternalNavigation(ctx,lastLocation?.let { CampusCoordinate(it.latitude,it.longitude) },CampusPoint("offline-destination",name,coordinate)) }.onFailure { status("无法打开外部地图") }
-                    },pick={ picked(it) }),"CampusNative")
+                        val origin = lastLocation?.takeIf { CampusLiveFixPolicy.canNavigate(it.liveFix(), SystemClock.elapsedRealtime(), precisePermission) }
+                            ?.let { CampusCoordinate(it.latitude,it.longitude).forExternalNavigation(locationSystem) }
+                        runCatching { openCampusExternalNavigation(ctx,origin,CampusPoint("offline-destination",name,coordinate)) }.onFailure { status("无法打开外部地图") }
+                    },pick={ picked(it) },requestKeyboard={
+                        view?.let { web ->
+                            if (!web.hasFocus()) web.requestFocusFromTouch()
+                            web.postDelayed({
+                                (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                                    .showSoftInput(web, InputMethodManager.SHOW_IMPLICIT)
+                            }, 80L)
+                        }
+                    }, requestRedraw={ (view as? CampusMapWebView)?.refreshFrames() }),"CampusNative")
                 webViewClient=object : WebViewClient() {
                     override fun shouldInterceptRequest(view: WebView,request: WebResourceRequest): WebResourceResponse {
                         if(OfflineMapPolicy.allows(request.url.toString())) loader.shouldInterceptRequest(request.url)?.let { response ->
@@ -234,6 +351,10 @@ fun CampusRouteScreen(
                     override fun shouldOverrideUrlLoading(view: WebView,request: WebResourceRequest)=!OfflineMapPolicy.allows(request.url.toString())
                     override fun onPageFinished(view: WebView,url: String) {
                         if(url != OfflineMapPolicy.START) return
+                        view.post {
+                            view.requestLayout()
+                            view.invalidate()
+                        }
                         pageReady=true;call("CampusApp.setMode(${JSONObject.quote(initialMode)})")
                         call("CampusApp.setAliases($legacyAliases)")
                         fun hex(color: androidx.compose.ui.graphics.Color) = "#%06x".format(color.toArgb() and 0xffffff)
@@ -249,7 +370,7 @@ fun CampusRouteScreen(
                             if(binding.latitude != null) p.put("coordinate",JSONObject().put("lat",binding.latitude).put("lng",binding.longitude))
                             call("CampusApp.setDestination($p)")
                         } else call("CampusApp.setDestination(${JSONObject.quote(destination)})")
-                        lastLocation?.let(::sendLocation);call("CampusApp.setHeading($lastHeading)")
+                        lastLocation?.let { sendLocation(it, lastLocationCached) };call("CampusApp.setHeading($lastHeading)")
                     }
                     override fun onReceivedError(view: WebView,request: WebResourceRequest,error: WebResourceError) {
                         if(request.isForMainFrame) status("地图加载失败，请返回重试")
@@ -264,7 +385,64 @@ fun CampusRouteScreen(
                     }
                 }
                 loadUrl(OfflineMapPolicy.START)
+            }.let { web ->
+                // Keep WebView in a native ViewGroup so its compositor can
+                // propagate descendant invalidations through AndroidView.
+                android.widget.FrameLayout(ctx).apply { addView(web) }
             }
         })
+    }
+    if (showLocationConsent) {
+        fun choose(enabled: Boolean) {
+            locationPreferences.edit().putBoolean("amap_consent_v1", enabled).apply()
+            useAmap = enabled
+            showLocationConsent = false
+        }
+        AlertDialog(
+            onDismissRequest = { choose(false) },
+            title = { Text("启用高德定位") },
+            text = { Column {
+                Text("为改善校园定位，高德定位 SDK 会处理位置信息、设备及网络信息（包括 Wi-Fi、基站信息），并连接高德服务。仅在地图前台使用，退出后停止；不同意仍可使用系统定位和手动选点。可在隐私与关于中关闭。")
+                TextButton(onClick = {
+                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://lbs.amap.com/pages/privacy/"))) }
+                }) { Text("高德隐私政策") }
+            } },
+            confirmButton = { TextButton(onClick = { choose(true) }) { Text("同意并启用") } },
+            dismissButton = { TextButton(onClick = { choose(false) }) { Text("使用系统定位") } },
+        )
+    }
+}
+/** Drive a short native redraw burst after WebView DOM changes so AndroidView
+ * does not retain the previous software display list. */
+private class CampusMapWebView(context: Context, private val onFrame: () -> Unit) : WebView(context) {
+    private var redrawUntil = 0L
+    private var redrawScheduled = false
+    private val redraw = object : Runnable {
+        override fun run() {
+            redrawScheduled = false
+            if (!isAttachedToWindow || windowVisibility != android.view.View.VISIBLE) return
+            onFrame()
+            invalidate()
+            (parent as? android.view.View)?.invalidate()
+            // A software WebView embedded in AndroidView may keep the previous
+            // display list until a property invalidation reaches the host.
+            // A sub-percent alpha pulse is visually imperceptible but forces
+            // that list to be submitted again.
+            alpha = 0.999f
+            post { alpha = 1f }
+            if (SystemClock.uptimeMillis() < redrawUntil) {
+                redrawScheduled = true
+                postOnAnimation(this)
+            }
+        }
+    }
+    fun refreshFrames() {
+        redrawUntil = SystemClock.uptimeMillis() + 500L
+        if (!redrawScheduled) { redrawScheduled = true; postOnAnimation(redraw) }
+    }
+    override fun onDetachedFromWindow() {
+        removeCallbacks(redraw)
+        redrawScheduled = false
+        super.onDetachedFromWindow()
     }
 }

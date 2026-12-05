@@ -2,13 +2,58 @@ package cn.qztc.timetable.integration.qnu
 
 import cn.qztc.timetable.core.domain.imports.DiagnosticSeverity
 import cn.qztc.timetable.core.domain.model.ExceptionType
+import cn.qztc.timetable.core.domain.model.OccurrenceState
+import cn.qztc.timetable.core.domain.model.Semester
 import cn.qztc.timetable.core.domain.model.SourceType
 import cn.qztc.timetable.core.domain.model.Term
+import cn.qztc.timetable.core.domain.schedule.OccurrenceExpander
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QnuTimetableImporterTest {
+    @Test fun `ambiguous cancellation in main type never cancels a whole term`() {
+        val page=QnuParsedPage(gridEntries=listOf(QnuGridEntry(1,1,"测试课","1","A","教师","1-16周","停课")))
+        val result=QnuTimetableImporter.map(page)
+        assertEquals(16,result.state.meetings.single().weekRule.weeks.size)
+        assertTrue(result.state.exceptions.isEmpty())
+        assertTrue(result.diagnostics.any { it.code=="CANCEL_SCOPE_UNCONFIRMED" })
+        assertTrue(result.diagnostics.any { it.code=="CANCEL_SCOPE_UNCONFIRMED" && it.message.contains("测试课") })
+    }
+    @Test fun `cell cancellation with dated detail cancels only that week`() {
+        val page=QnuParsedPage(gridEntries=listOf(QnuGridEntry(1,1,"测试课程","1","教室","教师","1-16周","讲课学时",listOf("停课"))),
+            changeDetails=listOf(QnuChangeDetail("停课",null,"测试课程","1",null,null,null,
+                QnuTimePlace(null,3,1,1,1,null),null,false)))
+        val imported=QnuTimetableImporter.map(page,"test")
+        val cancellations=imported.state.exceptions.filter { it.type==ExceptionType.CANCEL }
+        assertEquals(1,cancellations.size)
+        assertEquals(3,cancellations.single().original!!.week)
+        assertEquals(16,imported.state.meetings.single().weekRule.weeks.size)
+    }
+
+    @Test fun `afternoon cancellation detail maps around internal lunch slots`() {
+        val page = QnuParsedPage(
+            gridEntries = listOf(
+                QnuGridEntry(5, 7, "下午课程", "1", "教室", "教师", "1-16周", "讲课学时"),
+                QnuGridEntry(5, 8, "下午课程", "1", "教室", "教师", "1-16周", "讲课学时"),
+            ),
+            changeDetails = listOf(
+                QnuChangeDetail(
+                    "停课", null, "下午课程", "1", null, null, null,
+                    QnuTimePlace(null, 2, 5, 5, 6, null), null, false,
+                ),
+            ),
+        )
+        val imported = QnuTimetableImporter.map(page, "test")
+        val cancellation = imported.state.exceptions.single()
+        assertEquals(7, cancellation.original?.periodStart)
+        assertEquals(8, cancellation.original?.periodEnd)
+
+        val semester = Semester("test", "测试学期", 2025, Term.AUTUMN, LocalDate.of(2025, 9, 1), 16)
+        val occurrence = OccurrenceExpander.expand(semester, imported.state, 2).single()
+        assertEquals(OccurrenceState.CANCELLED, occurrence.state)
+    }
 
     private fun fixture(name: String): ByteArray =
         checkNotNull(javaClass.classLoader.getResourceAsStream("fixtures/$name")) {
@@ -98,8 +143,8 @@ class QnuTimetableImporterTest {
         val exception = standard.state.exceptions.single { it.courseId == course.id }
         assertEquals(ExceptionType.MAKEUP, exception.type)
         assertEquals(17, exception.replacement?.week)
-        assertEquals(9, exception.replacement?.periodStart)
-        assertEquals(10, exception.replacement?.periodEnd)
+        assertEquals(11, exception.replacement?.periodStart)
+        assertEquals(12, exception.replacement?.periodEnd)
         assertEquals("12-27", exception.replacement?.dateText)
     }
 
@@ -121,7 +166,7 @@ class QnuTimetableImporterTest {
         assertEquals(1, week15.original?.periodStart)
         assertEquals(4, week15.original?.periodEnd)
         assertEquals(12, week15.replacement?.week)
-        assertEquals(5, week15.replacement?.periodStart)
+        assertEquals(7, week15.replacement?.periodStart)
         assertEquals("示例教室05", week15.replacement?.room)
     }
 
@@ -163,6 +208,28 @@ class QnuTimetableImporterTest {
         val second = QnuTimetableImporter.import(standardBytes, "qnu-2025-autumn")
 
         assertTrue(first.state.courses.map { it.id }.toSet().intersect(second.state.courses.map { it.id }.toSet()).isEmpty())
+    }
+
+    @Test
+    fun `arrangement metadata is applied to imported courses`() {
+        val timetable = """
+            <html><body>
+            <table id="timetable">
+              <tr><th>节次</th><th>星期一</th></tr>
+              <tr><th>第1节</th><td>&lt;&lt;高等数学&gt;&gt;;01<br/>教室A<br/>教师A<br/>1-16周<br/>讲课学时</td></tr>
+            </table>
+            <table>
+              <tr><th>课程号</th><th>课序号</th><th>课程名</th><th>课程性质</th><th>学分</th><th>选课属性</th><th>考核方式</th></tr>
+              <tr><td>1001</td><td>01</td><td>高等数学</td><td>数学类</td><td>3.0</td><td>专业必修</td><td>考试</td></tr>
+            </table>
+            </body></html>
+        """.trimIndent()
+        val imported = QnuTimetableImporter.importHtml(timetable, "s1")
+        val course = imported.state.courses.single()
+        assertEquals("数学类", course.nature)
+        assertEquals("3.0", course.credits)
+        assertEquals("专业必修", course.selectionAttribute)
+        assertEquals("考试", course.assessmentMethod)
     }
 
     @Test

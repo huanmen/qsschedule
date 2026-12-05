@@ -28,20 +28,30 @@ object MeetingConflict {
         state: TimetableState,
         semester: Semester,
         ignoreMeetingId: String? = null,
+        calendar: cn.qztc.timetable.core.domain.calendar.AcademicCalendar = cn.qztc.timetable.core.domain.calendar.AcademicCalendar.EMPTY,
     ): List<MeetingConflictHit> {
         val weekSet = weeks.toSet()
         if (weekSet.isEmpty()) return emptyList()
         val courses = state.courses.associateBy { it.id }
         val meetings = state.meetings.associateBy { it.id }
         val grouped = LinkedHashMap<String, MutableList<ClassOccurrence>>()
-        for (occ in OccurrenceExpander.expand(semester, state)) {
+        val candidateCourse = cn.qztc.timetable.core.domain.model.Course(
+            id = "conflict-candidate", semesterId = semester.id,
+            sourceType = cn.qztc.timetable.core.domain.model.SourceType.MANUAL,
+            sourceKey = "conflict-candidate", name = "待保存课程",
+        )
+        val candidateMeeting = CourseMeeting(
+            id = "conflict-candidate", courseId = candidateCourse.id, weekday = weekday,
+            periodStart = periodStart, periodEnd = periodEnd,
+            weekRule = cn.qztc.timetable.core.domain.model.WeekRule.of(weekSet.toList()),
+            sourceType = cn.qztc.timetable.core.domain.model.SourceType.MANUAL,
+        )
+        val targets = OccurrenceExpander.replacementTargets(semester, state,
+            TimetableState(listOf(candidateCourse), listOf(candidateMeeting)), calendar)
+        for (occ in targets) {
             if (!occ.isActive) continue
             if (ignoreMeetingId != null && occ.meetingId == ignoreMeetingId) continue
-            if (occ.weekday != weekday) continue
-            if (occ.week !in weekSet) continue
-            if (!ActivityConflict.periodsOverlap(periodStart, periodEnd, occ.periodStart, occ.periodEnd)) continue
-            val key = occ.meetingId
-                ?: "exc:${occ.exceptionId ?: occ.courseId}:${occ.weekday}:${occ.periodStart}-${occ.periodEnd}"
+            val key = "${occ.meetingId ?: occ.exceptionId ?: occ.courseId}:${occ.weekday}:${occ.periodStart}-${occ.periodEnd}"
             grouped.getOrPut(key) { mutableListOf() } += occ
         }
         return grouped.values.map { occs ->

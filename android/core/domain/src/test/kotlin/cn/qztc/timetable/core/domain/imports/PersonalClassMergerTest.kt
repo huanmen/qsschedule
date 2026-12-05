@@ -77,6 +77,23 @@ class PersonalClassMergerTest {
         assertEquals("王老师、李老师", merged.meetings.single().teacher)
     }
 
+    @Test
+    fun `reports different courses that overlap in the same weeks`() {
+        val personalCourse = course("p-math", "高等数学")
+        val classCourse = course("c-english", "大学英语")
+        val personalMeeting = meeting(personalCourse.id, 2, 1, 2, "甲", "A101")
+        val classMeeting = meeting(classCourse.id, 2, 2, 3, "乙", "B201")
+
+        val result = PersonalClassMerger.merge(
+            state(personalCourse, personalMeeting),
+            state(classCourse, classMeeting),
+        )
+
+        assertEquals(1, result.overlapConflicts.size)
+        assertTrue(result.needsReview)
+        assertEquals(listOf(1, 2, 3), result.overlapConflicts.single().weeks)
+    }
+
     @Test fun `same title and start period have separate choices and repeated class rows coalesce`() {
         val p = course("p", "合成语言课")
         val c = course("c", p.name)

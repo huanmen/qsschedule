@@ -61,6 +61,8 @@
 <div id="route-status" role="status" aria-live="polite">选择起点和终点</div>
 <p class="meta" id="route-note"></p>
 <div class="tool-row"><button id="fit-route" disabled>查看路线</button><button id="campus-clear-route">清除</button></div>
+<div class="tool-row"><button id="route-adjust-start" type="button">调整路线</button><button id="route-adjust-save" type="button" disabled>保存调整</button><button id="route-adjust-cancel" class="secondary-button" type="button" disabled>取消</button></div>
+<p id="route-adjust-status" class="meta" role="status" aria-live="polite"></p>
 </section>
 <section>
 <h2>地图显示</h2>
@@ -83,6 +85,7 @@
 <script src="./data/campus-layer.js"></script>
 <script src="./vendor/package/dijkstra.js"></script>
 <script src="./data/place-store.js"></script>
+<script src="./data/initial-edits.js"></script>
 <script src="./data/road-router.js"></script>
 <script src="./data/map-editor.js"></script>
 </body>

@@ -1,6 +1,5 @@
 package cn.qztc.timetable.feature.timetable
 
-import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import cn.qztc.timetable.core.domain.model.ActivityKind
+import cn.qztc.timetable.core.domain.model.QnuPeriodDefaults
 import cn.qztc.timetable.core.domain.model.ScheduleActivity
 import cn.qztc.timetable.core.domain.schedule.ActivityConflict
 import cn.qztc.timetable.core.domain.schedule.ActivityConflictHit
@@ -54,9 +54,10 @@ import cn.qztc.timetable.core.ui.theme.QztcPageTopBar
 import cn.qztc.timetable.core.ui.theme.QztcSpacing
 import cn.qztc.timetable.core.ui.theme.QztcTopIconButton
 import cn.qztc.timetable.core.ui.theme.QztcTypography
+import cn.qztc.timetable.core.ui.theme.QztcDatePicker
 import java.time.LocalDate
 
-internal fun ScheduleActivity.toEditDraft(
+fun ScheduleActivity.toEditDraft(
     fallbackWeekday: Int,
     fallbackDate: LocalDate,
     totalWeeks: Int,
@@ -73,10 +74,10 @@ internal fun ScheduleActivity.toEditDraft(
     startDate = startDate ?: fallbackDate,
     endDate = endDate ?: startDate ?: fallbackDate,
     color = color ?: 0,
-    sessions = effectiveSessions(),
+    sessions = if (id.isBlank()) emptyList() else effectiveSessions(),
 )
 
-internal fun ActivityEditDraft.toScheduleActivity(semesterId: String): ScheduleActivity = ScheduleActivity(
+fun ActivityEditDraft.toScheduleActivity(semesterId: String): ScheduleActivity = ScheduleActivity(
     id = id?.takeIf { it.isNotBlank() }.orEmpty(),
     semesterId = semesterId,
     name = name.trim(),
@@ -132,16 +133,18 @@ internal fun ActivityDetailPage(
             initial = activity.toEditDraft(fallbackWeekday, fallbackDate, totalWeeks),
             presetColors = presetColors,
             totalWeeks = totalWeeks,
-            showDelete = true,
+            showDelete = !activity.id.startsWith("calendar-event:"),
+            showHide = activity.id.startsWith("calendar-event:"),
             onBack = { editing = false },
             onSave = onSave,
             onDelete = onDelete,
+            onHide = { onDelete(true) },
         )
         return
     }
 
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(if (colors.isDark) colors.solid2 else Color.White)) {
         QztcPageTopBar(
             title = "活动详情",
             onBack = onBack,
@@ -155,7 +158,7 @@ internal fun ActivityDetailPage(
         )
         Column(Modifier.padding(QztcSpacing.xl), verticalArrangement = Arrangement.spacedBy(QztcSpacing.lg)) {
             Box(Modifier.width(56.dp).height(6.dp).clip(CircleShape).background(palette.bar))
-            Text(activity.name, style = QztcTypography.pageTitle, color = colors.ink)
+            ProtectedNameText(activity.name, QztcTypography.pageTitle)
             GlassSurface(role = GlassRole.CONTENT, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(QztcSpacing.xl), verticalArrangement = Arrangement.spacedBy(QztcSpacing.md)) {
                     ActivityDetailLine("类型", if (activity.kind == ActivityKind.PERIOD) "按课程时间" else "按日期")
@@ -236,14 +239,13 @@ internal fun ActivitySessionTimingPage(
     var weekday by remember(editorKey) { mutableStateOf(initial.weekday) }
     var startSlotIndex by remember(editorKey) { mutableStateOf(displaySlotIndexForActual(initial.periodStart)) }
     var endSlotIndex by remember(editorKey) { mutableStateOf(displaySlotIndexForActual(initial.periodEnd)) }
+    var choosingRangeEnd by remember(editorKey) { mutableStateOf(false) }
     var selectedWeeks by remember(editorKey, totalWeeks) {
         mutableStateOf(initial.weeks.ifEmpty { setOf(1) }.toSet())
     }
     var startDate by remember(editorKey) { mutableStateOf(initial.startDate) }
     var endDate by remember(editorKey) { mutableStateOf(initial.endDate) }
     var colorValue by remember(editorKey) { mutableStateOf(initial.color) }
-    var startMenuOpen by remember { mutableStateOf(false) }
-    var endMenuOpen by remember { mutableStateOf(false) }
     var deleteDialogOpen by remember { mutableStateOf(false) }
     val canSave = name.isNotBlank() && when (kind) {
         ActivityKind.PERIOD -> selectedWeeks.isNotEmpty()
@@ -272,14 +274,10 @@ internal fun ActivitySessionTimingPage(
         )
     }
 
-    fun pickDate(current: LocalDate, onPicked: (LocalDate) -> Unit) {
-        DatePickerDialog(
-            context,
-            { _, year, month, day -> onPicked(LocalDate.of(year, month + 1, day)) },
-            current.year,
-            current.monthValue - 1,
-            current.dayOfMonth,
-        ).show()
+    var dateRequest by remember { mutableStateOf<Pair<LocalDate, (LocalDate) -> Unit>?>(null) }
+    fun pickDate(current: LocalDate, onPicked: (LocalDate) -> Unit) { dateRequest = current to onPicked }
+    dateRequest?.let { (current, update) ->
+        QztcDatePicker(current, onDismiss = { dateRequest = null }) { update(it); dateRequest = null }
     }
 
     LazyColumn(
@@ -315,56 +313,25 @@ internal fun ActivitySessionTimingPage(
                     }
                 }
                 if (kind == ActivityKind.PERIOD) {
-                    FormLabel("上课日期")
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { index, label ->
-                            EditChoice(
-                                text = "周$label",
-                                selected = weekday == index + 1,
-                                modifier = Modifier.weight(1f),
-                            ) { weekday = index + 1 }
-                        }
-                    }
-                    FormLabel("活动时间")
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = { startMenuOpen = !startMenuOpen; endMenuOpen = false },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.solid),
-                            ) {
-                                Text(timetableDisplayPeriodSlots[startSlotIndex].label, maxLines = 1)
+                    FormLabel("上课时间")
+                    Text(
+                        "周${listOf("一", "二", "三", "四", "五", "六", "日")[weekday - 1]} · " +
+                            displayPeriodRangeLabel(timetableDisplayPeriodSlots[startSlotIndex].actualStart,
+                                timetableDisplayPeriodSlots[endSlotIndex].actualEnd),
+                        style = QztcTypography.body, color = colors.accentDeep,
+                    )
+                    WeekPeriodPicker(weekday, startSlotIndex, endSlotIndex,
+                        onDay = { weekday = it; choosingRangeEnd = false },
+                        onSlot = { slotIndex ->
+                            if (!choosingRangeEnd || slotIndex < startSlotIndex) {
+                                startSlotIndex = slotIndex
+                                endSlotIndex = slotIndex
+                                choosingRangeEnd = true
+                            } else {
+                                endSlotIndex = slotIndex
+                                choosingRangeEnd = false
                             }
-                            if (startMenuOpen) {
-                                PeriodChoicePanel(
-                                    selectedIndex = startSlotIndex,
-                                    options = timetableDisplayPeriodSlots,
-                                    onSelect = {
-                                        startSlotIndex = it
-                                        if (endSlotIndex < it) endSlotIndex = it
-                                        startMenuOpen = false
-                                    },
-                                )
-                            }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = { endMenuOpen = !endMenuOpen; startMenuOpen = false },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.solid),
-                            ) {
-                                Text(timetableDisplayPeriodSlots[endSlotIndex].label, maxLines = 1)
-                            }
-                            if (endMenuOpen) {
-                                PeriodChoicePanel(
-                                    selectedIndex = endSlotIndex,
-                                    options = timetableDisplayPeriodSlots.drop(startSlotIndex),
-                                    indexOffset = startSlotIndex,
-                                    onSelect = { endSlotIndex = it; endMenuOpen = false },
-                                )
-                            }
-                        }
-                    }
+                        })
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         FormLabel("活动周数", modifier = Modifier.weight(1f))
                         WeekSelectionShortcuts(totalWeeks = totalWeeks, selectedWeeks = selectedWeeks) { selectedWeeks = it }

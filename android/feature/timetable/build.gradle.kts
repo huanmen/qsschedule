@@ -15,6 +15,7 @@ android {
 
     defaultConfig {
         minSdk = 26
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     buildTypes {
@@ -39,6 +40,7 @@ android {
         buildConfig = true
     }
 
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -52,6 +54,10 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.amap.api:location:11.2.000")
+    implementation("net.jafama:jafama:2.3.2")
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    implementation(libs.androidx.core.ktx)
     implementation(project(":core:domain"))
     implementation(project(":core:data"))
     implementation(project(":core:ui"))

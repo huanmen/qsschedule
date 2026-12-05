@@ -17,10 +17,13 @@ import cn.qztc.timetable.core.domain.calendar.AcademicDay
 import cn.qztc.timetable.core.domain.imports.ImportedTimetable
 import cn.qztc.timetable.core.domain.model.Course
 import cn.qztc.timetable.core.domain.model.CourseMeeting
+import cn.qztc.timetable.core.domain.model.MeetingField
 import cn.qztc.timetable.core.domain.model.PeriodScheme
 import cn.qztc.timetable.core.domain.model.PeriodSchemeFactory
 import cn.qztc.timetable.core.domain.model.ScheduleActivity
+import cn.qztc.timetable.core.domain.model.ScheduleException
 import cn.qztc.timetable.core.domain.model.Semester
+import cn.qztc.timetable.core.domain.model.SlotRef
 import cn.qztc.timetable.core.domain.model.SourceType
 import cn.qztc.timetable.core.domain.model.UserSettings
 import cn.qztc.timetable.core.domain.schedule.OccurrenceExpander
@@ -81,15 +84,103 @@ class TimetableRepository(private val db: TimetableDatabase) {
         timetableDao.semesters().map(EntityMappers::toDomain)
 
     /** 学期全部课表数据（所有来源）。 */
-    suspend fun state(semesterId: String): TimetableState = TimetableState(
-        courses = timetableDao.courses(semesterId).map(EntityMappers::toDomain),
-        meetings = timetableDao.meetings(semesterId).map(EntityMappers::toDomain),
-        exceptions = timetableDao.exceptions(semesterId).map(EntityMappers::toDomain),
-        suppressedOccurrences = timetableDao.suppressions(semesterId).map { it.occurrenceKey }.distinct(),
-    )
+    suspend fun state(semesterId: String): TimetableState = db.withTransaction {
+        val records = timetableDao.suppressions(semesterId)
+        val state = repairLegacyQnuDetailPeriods(TimetableState(
+            courses = timetableDao.courses(semesterId).map(EntityMappers::toDomain),
+            meetings = timetableDao.meetings(semesterId).map(EntityMappers::toDomain),
+            exceptions = timetableDao.exceptions(semesterId).map(EntityMappers::toDomain),
+            suppressedOccurrences = records.map { it.occurrenceKey }.distinct(),
+        ))
+        repairLegacyCourseCoverage(semesterId, state, records)
+    }
+
+    /** Complete only previously accepted replacements on dates skipped by the old
+     * holiday/activity expansion. Version each record so a later manual restore sticks. */
+    private suspend fun repairLegacyCourseCoverage(
+        semesterId: String, state: TimetableState, records: List<ActivitySuppressionEntity>,
+    ): TimetableState {
+        val legacy = records.filter { it.coverageVersion == 0 }
+        if (legacy.isEmpty()) return state
+        val semester = semester(semesterId) ?: return state
+        val calendar = AcademicCalendar(academicDays(semesterId))
+        val unhidden = state.copy(suppressedOccurrences = emptyList())
+        val missing = mutableListOf<ActivitySuppressionEntity>()
+        legacy.filter { it.activityId?.startsWith("course-coverage:") == true }
+            .groupBy { it.activityId!! }.forEach { (owner, accepted) ->
+                val courseId = owner.removePrefix("course-coverage:")
+                val course = state.courses.find { it.id == courseId } ?: return@forEach
+                val replacement = TimetableState(listOf(course),
+                    state.meetings.filter { it.courseId == courseId },
+                    state.exceptions.filter { it.courseId == courseId })
+                val acceptedMeetings = accepted.map { it.occurrenceKey.split('|').take(2) }.toSet()
+                val owned = records.filter { it.activityId == owner }.map { it.occurrenceKey }.toSet()
+                OccurrenceExpander.replacementTargets(semester, unhidden, replacement, calendar).forEach { target ->
+                    val key = OccurrenceExpander.key(target)
+                    val skippedDate = calendar.dayOn(target.date) != null ||
+                        records.any { it.activityId?.startsWith("course-coverage:") == false && it.occurrenceKey == key }
+                    if (key !in owned && key.split('|').take(2) in acceptedMeetings && skippedDate) {
+                        missing += ActivitySuppressionEntity("$owner:$key", semesterId, owner, key)
+                    }
+                }
+            }
+        timetableDao.upsertSuppressions(legacy.map { it.copy(coverageVersion = 1) } + missing)
+        return state.copy(suppressedOccurrences = (state.suppressedOccurrences + missing.map { it.occurrenceKey }).distinct())
+    }
+
+    /**
+     * 旧版曾把教务变更明细的第 5 节以后直接保存，漏掉内部午间两格。
+     * 只有原位置匹配不到而 +2 后能匹配同一课次时才修复，避免移动合法数据。
+     */
+    private fun repairLegacyQnuDetailPeriods(state: TimetableState): TimetableState {
+        fun matchesMeeting(exception: ScheduleException, slot: SlotRef): Boolean =
+            state.meetings.any { meeting ->
+                meeting.courseId == exception.courseId &&
+                    meeting.weekday == slot.weekday &&
+                    slot.week in meeting.weekRule &&
+                    meeting.periodStart <= slot.periodEnd &&
+                    slot.periodStart <= meeting.periodEnd
+            }
+
+        fun shifted(slot: SlotRef): SlotRef? =
+            if (slot.periodStart in 5..11 && slot.periodEnd in 5..11) {
+                slot.copy(periodStart = slot.periodStart + 2, periodEnd = slot.periodEnd + 2)
+            } else null
+
+        val repaired = state.exceptions.map { exception ->
+            val original = exception.original
+            val correctedOriginal = original
+                ?.takeIf { exception.sourceType == SourceType.QNU_EDU && !matchesMeeting(exception, it) }
+                ?.let(::shifted)
+                ?.takeIf { matchesMeeting(exception, it) }
+                ?: return@map exception
+            val correctedReplacement = exception.replacement?.let(::shifted) ?: exception.replacement
+            exception.copy(
+                id = ScheduleException.stableId(exception.type, exception.courseId, correctedOriginal),
+                original = correctedOriginal,
+                replacement = correctedReplacement,
+            )
+        }
+        return if (repaired == state.exceptions) state else state.copy(exceptions = repaired)
+    }
 
     suspend fun periodScheme(semesterId: String): PeriodScheme? =
         timetableDao.periodScheme(semesterId)?.let(EntityMappers::toDomain)
+
+    /** Apply one reviewed exception without replacing courses or other exceptions. */
+    suspend fun applyScheduleException(semesterId: String, exception: ScheduleException) {
+        db.withTransaction {
+            val semester = requireNotNull(semester(semesterId))
+            require(state(semesterId).courses.any { it.id == exception.courseId })
+            require(exception.type in setOf(cn.qztc.timetable.core.domain.model.ExceptionType.CANCEL, cn.qztc.timetable.core.domain.model.ExceptionType.MOVE))
+            require(exception.original != null)
+            require(exception.type != cn.qztc.timetable.core.domain.model.ExceptionType.MOVE || exception.replacement != null)
+            listOfNotNull(exception.original, exception.replacement).forEach { slot ->
+                require(slot.week in 1..semester.totalWeeks && slot.weekday in 1..7 && slot.periodStart in 1..13 && slot.periodEnd in slot.periodStart..13)
+            }
+            timetableDao.insertExceptions(listOf(EntityMappers.toEntity(exception, semesterId)))
+        }
+    }
 
     suspend fun upsertPeriodScheme(scheme: PeriodScheme) =
         timetableDao.upsertPeriodScheme(EntityMappers.toEntity(scheme))
@@ -98,6 +189,20 @@ class TimetableRepository(private val db: TimetableDatabase) {
         semester: Semester,
         candidate: ImportedTimetable,
         now: Long = System.currentTimeMillis(),
+    ): ImportOutcome = importCandidate(semester, candidate, now, applyImmediately = false)
+
+    /** 用户主动导入直接更新学校来源安排，同时保存可撤销快照。 */
+    suspend fun synchronizeSchoolImport(
+        semester: Semester,
+        candidate: ImportedTimetable,
+        now: Long = System.currentTimeMillis(),
+    ): ImportOutcome = importCandidate(semester, candidate, now, applyImmediately = true)
+
+    private suspend fun importCandidate(
+        semester: Semester,
+        candidate: ImportedTimetable,
+        now: Long,
+        applyImmediately: Boolean,
     ): ImportOutcome {
         val syncRunId = UUID.randomUUID().toString()
         val bound = bindSemester(candidate.state, semester.id)
@@ -110,16 +215,45 @@ class TimetableRepository(private val db: TimetableDatabase) {
         }
 
         val currentQnu = state(semester.id).filterBySource(SourceType.QNU_EDU)
-        val diff = TimetableDiffer.diff(currentQnu, bound)
-        if (diff.isEmpty) {
-            recordSyncRun(syncRunId, semester.id, now, SyncRunStatus.SUCCESS_NO_CHANGE)
+        val comparison = if (applyImmediately) currentQnu.copy(
+            meetings = currentQnu.meetings.map { it.copy(overrideMask = emptySet()) },
+        ) else currentQnu
+        val diff = TimetableDiffer.diff(comparison, bound)
+        val applied = if (applyImmediately) {
+            val previousCourses = currentQnu.courses.associateBy { it.id }
+            bound.copy(
+                courses = bound.courses.map { incoming ->
+                    val previous = previousCourses[incoming.id]
+                    if (previous == null) incoming else incoming.copy(
+                        color = previous.color, note = previous.note,
+                        code = incoming.code ?: previous.code,
+                        nature = incoming.nature ?: previous.nature,
+                        credits = incoming.credits ?: previous.credits,
+                        selectionAttribute = incoming.selectionAttribute ?: previous.selectionAttribute,
+                        assessmentMethod = incoming.assessmentMethod ?: previous.assessmentMethod,
+                    )
+                },
+                meetings = bound.meetings.map { it.copy(overrideMask = emptySet()) },
+            )
+        } else TimetableDiffApplier.apply(currentQnu, diff)
+        val sourceChanged = applied.courses.associateBy { it.id } != currentQnu.courses.associateBy { it.id } ||
+            applied.meetings.associateBy { it.id } != currentQnu.meetings.associateBy { it.id } ||
+            applied.exceptions.associateBy { it.id } != currentQnu.exceptions.associateBy { it.id }
+        if (diff.isEmpty && (!applyImmediately || !sourceChanged)) {
+            db.withTransaction {
+                if (applyImmediately) {
+                    for (stale in syncDao.changeSetsByStatus(semester.id, ChangeSetStatus.PENDING.name)) {
+                        syncDao.updateChangeSetStatus(stale.id, ChangeSetStatus.SUPERSEDED.name, now)
+                    }
+                }
+                recordSyncRun(syncRunId, semester.id, now, SyncRunStatus.SUCCESS_NO_CHANGE)
+            }
             return ImportOutcome.NoChange(syncRunId)
         }
 
-        val applied = TimetableDiffApplier.apply(currentQnu, diff)
         val conflictCount = OccurrenceExpander.findConflicts(OccurrenceExpander.expand(semester, applied)).size
         val changeSetId = UUID.randomUUID().toString()
-        val autoApply = currentQnu.isEmpty
+        val autoApply = applyImmediately || currentQnu.isEmpty
 
         db.withTransaction {
             // 新变更集出现后，旧的未处理变更集不再可应用，标记为已被取代。
@@ -229,6 +363,7 @@ class TimetableRepository(private val db: TimetableDatabase) {
     /** 删除课程和所有关联安排。 */
     suspend fun deleteCourse(courseId: String) {
         db.withTransaction {
+            timetableDao.clearActivitySuppressions("course-coverage:$courseId")
             timetableDao.deleteMeetingsByCourse(courseId)
             timetableDao.deleteCourse(courseId)
         }
@@ -276,9 +411,98 @@ class TimetableRepository(private val db: TimetableDatabase) {
         if (next.isNotEmpty()) timetableDao.upsertSuppressions(next)
     }
 
+    /** 保存一次课程编辑时，同一课程的其他上课安排也同步共享字段。 */
+    suspend fun updateCourseAndMeetings(
+        course: Course,
+        previousMeeting: CourseMeeting?,
+        meeting: CourseMeeting?,
+        location: ScheduleLocation? = null,
+    ) {
+        db.withTransaction {
+            timetableDao.upsertCourse(EntityMappers.toEntity(course))
+            val current = state(course.semesterId).meetings.filter { it.courseId == course.id }
+            current.forEach { existing ->
+                val next = if (previousMeeting != null && existing.id == previousMeeting.id && meeting != null) meeting
+                else existing.copy(
+                    teacher = meeting?.teacher,
+                    room = meeting?.room,
+                    weekRule = meeting?.weekRule ?: existing.weekRule,
+                    overrideMask = existing.overrideMask + setOf(MeetingField.TEACHER, MeetingField.ROOM, MeetingField.WEEKS),
+                )
+                if (next.id != existing.id) {
+                    timetableDao.deleteMeeting(existing.id)
+                    timetableDao.deletePlaceBinding(existing.id)
+                }
+                timetableDao.upsertMeeting(EntityMappers.toEntity(next, course.semesterId))
+                if (location != null) savePlaceBinding(course.semesterId, next.id, location)
+            }
+            if (current.isEmpty() && meeting != null) timetableDao.upsertMeeting(EntityMappers.toEntity(meeting, course.semesterId))
+        }
+    }
+
+    /** Save all selected weekdays atomically. Coverage hides only overlapping occurrences
+     * and can be undone from the existing hidden-course list or by moving/deleting this course. */
+    suspend fun replaceCourseMeetings(
+        course: Course,
+        meetings: List<CourseMeeting>,
+        location: ScheduleLocation? = null,
+        overwriteConflicts: Boolean = false,
+        locations: Map<String, ScheduleLocation> = emptyMap(),
+    ) = db.withTransaction {
+        require(meetings.isNotEmpty()) { "请至少选择一节课" }
+        require(meetings.all { it.courseId == course.id })
+        val semester = requireNotNull(semester(course.semesterId))
+        val coverageOwner = "course-coverage:${course.id}"
+        val previousCoverage = timetableDao.suppressions(course.semesterId)
+            .filter { it.activityId == coverageOwner }.map { it.occurrenceKey }.toSet()
+        timetableDao.clearActivitySuppressions(coverageOwner)
+        val before = state(course.semesterId)
+        val calendar = AcademicCalendar(academicDays(course.semesterId))
+        val replacement = TimetableState(
+            courses = listOf(course), meetings = meetings,
+            exceptions = before.exceptions.filter { it.courseId == course.id },
+        )
+        val visibleOverlaps = OccurrenceExpander.replacementTargets(semester, before, replacement, calendar)
+        check(overwriteConflicts || visibleOverlaps.filter { it.isActive }.all { OccurrenceExpander.key(it) in previousCoverage }) { "课程安排已变化，请重新检查冲突" }
+        // Confirmed course replacement also owns dates currently hidden by an activity,
+        // so removing that activity cannot resurrect the replaced class underneath it.
+        val overlapping = if (overwriteConflicts) {
+            OccurrenceExpander.replacementTargets(semester, before.copy(suppressedOccurrences = emptyList()), replacement, calendar)
+        } else {
+            OccurrenceExpander.replacementTargets(semester, before.copy(suppressedOccurrences = emptyList()), replacement, calendar)
+                .filter { OccurrenceExpander.key(it) in previousCoverage || it in visibleOverlaps }
+        }
+        val oldBindings = placeBindings(course.semesterId)
+        timetableDao.upsertCourse(EntityMappers.toEntity(course))
+        before.meetings.filter { it.courseId == course.id }.forEach {
+            timetableDao.deleteMeeting(it.id)
+            timetableDao.deletePlaceBinding(it.id)
+        }
+        meetings.distinctBy { it.id }.forEach { meeting ->
+            timetableDao.upsertMeeting(EntityMappers.toEntity(meeting, course.semesterId))
+            val binding = locations[meeting.id] ?: location ?: oldBindings[meeting.id]
+            if (binding != null) savePlaceBinding(course.semesterId, meeting.id, binding)
+        }
+        if (overlapping.isNotEmpty()) {
+            timetableDao.upsertSuppressions(overlapping.map {
+                val key = OccurrenceExpander.key(it)
+                ActivitySuppressionEntity("$coverageOwner:$key", course.semesterId, coverageOwner, key)
+            })
+        }
+    }
+
     suspend fun deleteActivity(id: String, restoreCourses: Boolean = true) = db.withTransaction {
+        if (id.startsWith("calendar-event:")) {
+            timetableDao.hideActivity(id)
+            return@withTransaction
+        }
         if (restoreCourses) timetableDao.clearActivitySuppressions(id) else timetableDao.detachActivitySuppressions(id)
         timetableDao.deleteActivity(id)
+    }
+
+    suspend fun hideCalendarActivity(id: String) {
+        require(id.startsWith("calendar-event:")) { "只有校历活动可以隐藏" }
+        timetableDao.hideActivity(id)
     }
 
     suspend fun hiddenCourses(semesterId: String): List<ActivitySuppressionEntity> = timetableDao.suppressions(semesterId)
@@ -303,6 +527,18 @@ class TimetableRepository(private val db: TimetableDatabase) {
                 )
             }
         }
+    }
+
+    suspend fun saveCalendar(semester: Semester, days: List<AcademicDay>) = db.withTransaction {
+        upsertSemester(semester)
+        replaceAcademicDays(semester.id, days)
+    }
+
+    suspend fun saveCalendarActivities(semesterId: String, events: List<ScheduleActivity>) = db.withTransaction {
+        val ids=events.map { it.id }.toSet()
+        timetableDao.allActivities(semesterId).map(EntityMappers::toDomain).filter { it.id.startsWith("calendar-event:") && it.id !in ids }
+            .forEach { timetableDao.upsertActivity(EntityMappers.toEntity(it.copy(hiddenFromSchedule = true))) }
+        events.forEach { upsertActivity(it) }
     }
 
     private suspend fun requireChangeSet(id: String): ChangeSetRecord =

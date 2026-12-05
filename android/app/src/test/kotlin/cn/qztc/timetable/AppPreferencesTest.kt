@@ -3,6 +3,7 @@ package cn.qztc.timetable
 import cn.qztc.timetable.core.domain.model.HomePreference
 import cn.qztc.timetable.core.domain.model.HomeView
 import cn.qztc.timetable.core.domain.model.WeekendDisplayMode
+import cn.qztc.timetable.core.domain.model.ReminderDisplayMode
 import cn.qztc.timetable.core.ui.glass.GlassQuality
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -71,5 +72,17 @@ class AppPreferencesTest {
         assertEquals(0f, settings.functionalBlur.value)
         assertEquals(.20f, settings.contentAlpha)
         assertEquals(30f, settings.contentBlur.value)
+    }
+
+    @Test
+    fun `reminders default to screen popup and notification bar remains selectable`() {
+        assertEquals(ReminderDisplayMode.SCREEN_POPUP, AppPreferences().reminderDisplayMode)
+        assertEquals(ReminderDisplayMode.NOTIFICATION_BAR, "notification_bar".toReminderDisplayMode())
+    }
+
+    @Test
+    fun `custom reminder messages round trip with multiline safe storage`() {
+        val stored = mapOf("course-1" to "带实验报告\n提前五分钟到") .toCourseReminderMessageText()
+        assertEquals("带实验报告\n提前五分钟到", stored.toCourseReminderMessages()["course-1"])
     }
 }

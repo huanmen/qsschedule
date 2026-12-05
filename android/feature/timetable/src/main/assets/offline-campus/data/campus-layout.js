@@ -72,6 +72,7 @@
     const size=map.getSize().subtract([28,28]);
     if(size.x<=0||size.y<=0)return;
     const level=Math.max(map.getMinZoom(),Math.min(map.getMaxZoom(),Math.floor((zoom+Math.log2(Math.min(size.x/crop.width,size.y/crop.height)))*4)/4));
+    if(level>map.getMinZoom())map.setMinZoom(level);
     map.setView(crop.center,level,{animate:false});
   }
   function attach(map) {
@@ -81,6 +82,11 @@
     const compass=L.control({position:'topright'});
     compass.onAdd=()=>{const el=L.DomUtil.create('button','campus-compass');el.type='button';el.title='恢复默认方向';el.setAttribute('aria-label','恢复默认方向');const arrow=document.createElement('span');arrow.textContent='↑';const update=()=>arrow.style.transform='rotate('+map.getBearing()+'deg)';update();map.on('rotate',update);el.append(arrow,document.createTextNode('北'));L.DomEvent.disableClickPropagation(el);el.addEventListener('click',()=>{map.setBearing(bearing*180/Math.PI);map.fire('viewreset');});return el;};
     compass.addTo(map);
+    // Do not use Leaflet's hard maxBounds here. It intercepts the same drag
+    // gesture used by location picking and makes the map appear stuck near the
+    // crop edge. The crop mask and tile validity still keep the useful map
+    // area bounded, while the minimum zoom prevents exposing a large outside
+    // region.
     function updateMask() {
       const size=map.getSize();svg.setAttribute('viewBox','0 0 '+size.x+' '+size.y);
       const points=crop.corners.map(ll=>map.layerPointToContainerPoint(map.project(ll,map.getZoom()).subtract(map.getPixelOrigin())));
@@ -88,7 +94,7 @@
     }
     let correcting=false;
     function constrain() {
-      if(correcting)return;
+      if(correcting||map._campusFreePan)return;
       const point=rotate(toLocal(map.getCenter()),bearing), size=map.getSize().divideBy(2*2**(map.getZoom()-zoom));
       const delta=map.getBearing()*Math.PI/180-bearing,c=Math.abs(Math.cos(delta)),s=Math.abs(Math.sin(delta));
       const half=L.point(c*size.x+s*size.y,s*size.x+c*size.y);
@@ -96,8 +102,16 @@
       const next=L.point(clamp(point.x,crop.min.x,crop.max.x,half.x),clamp(point.y,crop.min.y,crop.max.y,half.y));
       if(next.distanceTo(point)*2**(map.getZoom()-zoom)>1){correcting=true;map.setView(toLatLng(rotate(next,-bearing)),map.getZoom(),{animate:false});correcting=false;}
     }
-    map.on('move zoom resize rotate',updateMask);
-    map.on('moveend zoomend resize rotate',constrain);
+    // Batch mask work and constrain the center after the touch gesture ends.
+    let maskFrame=null;
+    const scheduleMask=()=>{
+      if(maskFrame!==null)return;
+      maskFrame=requestAnimationFrame(()=>{maskFrame=null;updateMask();});
+    };
+    map.on('move zoom resize rotate',scheduleMask);
+    // Expose the optional correction for callers that deliberately want to
+    // restore the crop center, but never run it on ordinary map gestures.
+    map._campusConstrain=constrain;
     fit(map);updateMask();
   }
   const AthleticsLayer=L.Layer.extend({

@@ -70,11 +70,35 @@ data class QnuParsedPage(
     val diagnostics: List<ImportDiagnostic> = emptyList(),
 )
 
-/** 课程安排表中的课程性质与学分，按课程名和课序号挂到课程上。 */
+/** 课程安排表中的课程详情，按课程名和课序号挂到课程上。 */
 data class QnuCourseProfile(
     val courseName: String,
     val sequence: String? = null,
     val courseCode: String? = null,
     val nature: String? = null,
     val credits: String? = null,
+    val selectionAttribute: String? = null,
+    val assessmentMethod: String? = null,
+)
+
+data class QnuGradeRecord(
+    val courseCode: String?,
+    val courseName: String,
+    val score: String?,
+    val gpa: String?,
+    val credits: String?,
+    val assessment: String?,
+    val selection: String?,
+    val status: String?,
+    val year: String? = null,
+    val term: String? = null,
+    val examType: String? = null,
+    val courseSequence: String? = null,
+)
+
+data class QnuEvaluationTask(
+    val teacher: String,
+    val course: String,
+    val state: String?,
+    val actionPath: String?,
 )

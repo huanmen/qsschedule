@@ -66,14 +66,20 @@ interface TimetableDao {
     @Query("SELECT * FROM period_schemes WHERE semesterId = :semesterId")
     suspend fun periodScheme(semesterId: String): PeriodSchemeEntity?
 
-    @Query("SELECT * FROM activities WHERE semesterId = :semesterId")
+    @Query("SELECT * FROM activities WHERE semesterId = :semesterId AND hiddenFromSchedule = 0")
     suspend fun activities(semesterId: String): List<ActivityEntity>
+
+    @Query("SELECT * FROM activities WHERE semesterId = :semesterId")
+    suspend fun allActivities(semesterId: String): List<ActivityEntity>
 
     @Upsert
     suspend fun upsertActivity(activity: ActivityEntity)
 
     @Query("DELETE FROM activities WHERE id = :id")
     suspend fun deleteActivity(id: String)
+
+    @Query("UPDATE activities SET hiddenFromSchedule = 1 WHERE id = :id")
+    suspend fun hideActivity(id: String)
 
     @Query("SELECT * FROM activity_suppressions WHERE semesterId = :semesterId")
     suspend fun suppressions(semesterId: String): List<ActivitySuppressionEntity>

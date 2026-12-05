@@ -29,6 +29,8 @@ data class CourseEntity(
     val note: String?,
     val nature: String? = null,
     val credits: String? = null,
+    val selectionAttribute: String? = null,
+    val assessmentMethod: String? = null,
 )
 
 @Entity(tableName = "meetings", indices = [Index("semesterId"), Index("courseId")])
@@ -119,6 +121,7 @@ data class ActivityEntity(
     val startDate: String?,
     val endDate: String?,
     @ColumnInfo(defaultValue = "'[]'") val sessionsJson: String = "[]",
+    @ColumnInfo(defaultValue = "0") val hiddenFromSchedule: Boolean = false,
 )
 
 @Entity(tableName = "activity_suppressions", indices = [Index("semesterId"), Index("activityId")])
@@ -127,6 +130,7 @@ data class ActivitySuppressionEntity(
     val semesterId: String,
     val activityId: String?,
     val occurrenceKey: String,
+    @ColumnInfo(defaultValue = "0") val coverageVersion: Int = 1,
 )
 
 @Entity(tableName = "schedule_place_bindings", indices = [Index("semesterId")])

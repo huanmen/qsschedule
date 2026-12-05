@@ -38,7 +38,7 @@ class QnuAcquisitionCoordinator(private val fetcher: QnuPageFetcher) {
                 QnuPageKind.UNKNOWN -> QnuAcquisitionResult.Failed(QnuAcquisitionFailure.INVALID_PAGE)
                 QnuPageKind.TIMETABLE -> {
                     val imported = QnuTimetableImporter.import(fetched.bytes, semesterId)
-                    if (imported.diagnostics.any { it.code == "EMPTY_GRID" }) {
+                    if (imported.diagnostics.any { it.code == "EMPTY_GRID" } && imported.state.exceptions.isEmpty()) {
                         QnuAcquisitionResult.Failed(QnuAcquisitionFailure.EMPTY_TIMETABLE)
                     } else if (imported.hasErrors) {
                         QnuAcquisitionResult.Failed(QnuAcquisitionFailure.INVALID_PAGE)

@@ -34,7 +34,7 @@ class AcademicCalendarTest {
         )
         val resolved = calendar.resolve(semester, date)
         assertTrue(resolved is AcademicDaySchedule.Holiday)
-        assertEquals("国庆节 · 放假", calendar.caption(semester, date))
+        assertEquals("国庆节", calendar.caption(semester, date))
         assertEquals("国庆节", calendar.headerMark(date))
     }
 

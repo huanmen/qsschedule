@@ -5,7 +5,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Stable imported-course colors that remain distinct after the built-in palette is exhausted. */
-internal fun automaticCourseColorToken(index: Int): Int {
+fun automaticCourseColorToken(index: Int): Int {
     require(index >= 0)
     if (index < CoursePalette.size) return index
 

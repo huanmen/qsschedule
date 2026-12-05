@@ -41,7 +41,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** 课表同步的全部选项都在这一页：开关、频率、待处理变化和检查记录。 */
+/** 课表同步：只保留检查结果和最近一个可恢复版本。 */
 @Composable
 fun SyncCenterScreen(
     syncEnabled: Boolean,
@@ -63,7 +63,7 @@ fun SyncCenterScreen(
     Column(modifier.fillMaxSize().background(colors.appBg)) {
         QztcPageTopBar(
             title = "课表同步",
-            subtitle = "检查教务变化，先查看再决定是否采用",
+            subtitle = "仅检查从现在起的停课、调课",
             onBack = onBack,
         )
         LazyColumn(
@@ -80,7 +80,7 @@ fun SyncCenterScreen(
                 ) {
                     SyncSettingRow(
                         title = "自动同步",
-                        subtitle = "连接网络且会话有效时，定期检查课表是否有变化",
+                        subtitle = "检查尚未结束的课次，包括下一节课",
                         onClick = { onSyncEnabledChange(!syncEnabled) },
                     ) {
                         Switch(checked = syncEnabled, onCheckedChange = onSyncEnabledChange)
@@ -94,12 +94,12 @@ fun SyncCenterScreen(
                         Text("每 $syncIntervalHours 小时", style = QztcTypography.meta, color = colors.mut)
                     }
                     SyncSettingRow(
-                        title = "待处理变化",
-                        subtitle = "查看调课、停课和补课，确认后再写入课表",
+                        title = "变化预览",
+                        subtitle = "有变化时到周课表逐周对比",
                         onClick = onOpenChangeCenter,
                     ) {
                         Text(
-                            if (pendingCount > 0) "$pendingCount 项" else "无",
+                            if (pendingCount > 0) "$pendingCount 项变化" else "无变化",
                             style = QztcTypography.meta,
                             color = if (pendingCount > 0) colors.warn else colors.mut,
                         )
@@ -122,14 +122,14 @@ fun SyncCenterScreen(
                         color = colors.mut,
                     )
                     if (pendingCount > 0) {
-                        Text("发现 $pendingCount 项待确认变化，课表尚未改动。", style = QztcTypography.body, color = colors.warn)
+                        Text("发现 $pendingCount 项变化，请到周课表预览后保存。", style = QztcTypography.body, color = colors.warn)
                     }
                     Button(onClick = onOpenForegroundCheck, modifier = Modifier.fillMaxWidth()) {
-                        Text("打开教务系统检查当前课表")
+                        Text("登录教务 / 更新会话")
                     }
-                    if (syncEnabled) {
+                    run {
                         Button(onClick = onRunBackgroundCheck, modifier = Modifier.fillMaxWidth()) {
-                            Text("安排一次后台检查")
+                            Text("立即检查停课与调课")
                         }
                     }
                 }
@@ -138,7 +138,7 @@ fun SyncCenterScreen(
             if (syncRuns.isEmpty()) {
                 item { Text("还没有同步记录", style = QztcTypography.body, color = colors.mut) }
             } else {
-                items(syncRuns.take(20), key = { it.id }) { run ->
+                items(syncRuns.take(1), key = { it.id }) { run ->
                     Column(
                         Modifier
                             .fillMaxWidth()

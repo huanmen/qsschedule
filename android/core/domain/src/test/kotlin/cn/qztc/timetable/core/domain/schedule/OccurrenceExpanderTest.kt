@@ -19,6 +19,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OccurrenceExpanderTest {
+    @Test fun `cancelled period does not cancel neighboring periods or weeks`() {
+        val state=TimetableState(listOf(course("c1")),listOf(meeting("c1",start=1,end=4)),listOf(
+            ScheduleException("one-period","c1",ExceptionType.CANCEL,SlotRef(2,1,2,2),sourceType=SourceType.QNU_EDU)))
+        assertTrue(OccurrenceExpander.expand(semester,state,1).none { it.state==OccurrenceState.CANCELLED })
+        val second=OccurrenceExpander.expand(semester,state,2)
+        assertEquals(listOf(1..1,2..2,3..4),second.map { it.periodStart..it.periodEnd })
+        assertEquals(1,second.count { it.state==OccurrenceState.CANCELLED })
+    }
 
     private val semester = Semester(
         id = "s1",

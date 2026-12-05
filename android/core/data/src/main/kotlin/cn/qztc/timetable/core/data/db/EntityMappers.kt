@@ -59,6 +59,8 @@ internal object EntityMappers {
         note = course.note,
         nature = course.nature,
         credits = course.credits,
+        selectionAttribute = course.selectionAttribute,
+        assessmentMethod = course.assessmentMethod,
     )
 
     fun toDomain(entity: CourseEntity) = Course(
@@ -73,6 +75,8 @@ internal object EntityMappers {
         note = entity.note,
         nature = entity.nature,
         credits = entity.credits,
+        selectionAttribute = entity.selectionAttribute,
+        assessmentMethod = entity.assessmentMethod,
     )
 
     fun toEntity(meeting: CourseMeeting, semesterId: String) = MeetingEntity(
@@ -174,6 +178,7 @@ internal object EntityMappers {
         startDate = activity.startDate?.toString(),
         endDate = activity.endDate?.toString(),
         sessionsJson = json.encodeToString(ListSerializer(ActivitySession.serializer()), activity.effectiveSessions()),
+        hiddenFromSchedule = activity.hiddenFromSchedule,
     )
 
     fun toDomain(entity: ActivityEntity) = ScheduleActivity(
@@ -191,6 +196,7 @@ internal object EntityMappers {
         startDate = entity.startDate?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
         endDate = entity.endDate?.takeIf { it.isNotBlank() }?.let(LocalDate::parse),
         sessions = json.decodeFromString(ListSerializer(ActivitySession.serializer()), entity.sessionsJson),
+        hiddenFromSchedule = entity.hiddenFromSchedule,
     )
 
     fun toEntity(day: AcademicDay) = AcademicDayEntity(

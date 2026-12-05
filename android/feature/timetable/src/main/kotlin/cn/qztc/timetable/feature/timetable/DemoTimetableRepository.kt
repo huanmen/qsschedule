@@ -26,8 +26,6 @@ import androidx.compose.ui.graphics.Color
 import java.time.LocalDate
 import java.time.LocalTime
 
-data class DemoCourse(val course: Course, val meetings: List<CourseMeeting>, val paletteIndex: Int)
-
 internal data class DisplayPeriodSlot(
     val label: String,
     val actualStart: Int,
@@ -63,7 +61,6 @@ internal fun displayPeriodRangeLabel(actualStart: Int, actualEnd: Int = actualSt
     val lastNo = last.label.removePrefix("第").removeSuffix("节")
     return "第${firstNo}-${lastNo}节"
 }
-
 internal fun scheduleDateLabel(date: LocalDate): String =
     if (date.year == LocalDate.now().year) {
         "${date.monthValue}.${date.dayOfMonth}"
@@ -82,6 +79,7 @@ data class DemoOccurrence(
     val cancelled: Boolean = false,
     val moved: Boolean = false,
     val ghost: Boolean = false,
+    val changed: Boolean = false,
     /** 与教务页一致的显示节次；网格不再压缩或复用午间、下午的坐标。 */
     val layoutPeriodStart: Int = periodStart,
     val layoutPeriodEnd: Int = periodEnd,
@@ -141,14 +139,15 @@ enum class TodayScenario(val label: String, val time: LocalTime, val weekday: In
 
 @Stable
 class DemoScheduleState {
-    val pending = mutableStateListOf("ch1", "ch2")
+    /** 未导入课表时保持完全空白，不展示任何内置示例变化。 */
+    val pending = mutableStateListOf<String>()
     val applied = mutableStateListOf<String>()
     val ignored = mutableStateListOf<String>()
     var scenario by mutableStateOf(TodayScenario.BREAK)
-    var selectedDay by mutableStateOf(TodayScenario.BREAK.weekday)
+    var selectedDay by mutableStateOf(LocalDate.now().dayOfWeek.value)
     var syncPhase by mutableStateOf<String?>(null)
-    var lastSync by mutableStateOf("今天 09:41 · 发现 2 项变化")
-    var syncResult by mutableStateOf("上次同步发现 2 项变化")
+    var lastSync by mutableStateOf("尚未导入课表")
+    var syncResult by mutableStateOf("尚未导入课表")
     var importedSchedule by mutableStateOf<ImportedSchedule?>(null)
     private var occurrenceLookupsSchedule: ImportedSchedule? = null
     private var coursePaletteById: Map<String, Int> = emptyMap()
@@ -158,12 +157,12 @@ class DemoScheduleState {
         get() = importedSchedule?.let { schedule ->
             SemesterCalendar.weekOf(schedule.semester, LocalDate.now())
                 ?: firstScheduledWeek(schedule.state)
-        } ?: DEMO_CURRENT_WEEK
+        } ?: 1
 
     val currentSemesterWeek: Int?
         get() = importedSchedule?.let { schedule ->
             SemesterCalendar.weekOf(schedule.semester, LocalDate.now())
-        } ?: DEMO_CURRENT_WEEK
+        } ?: null
 
     /**
      * The day initially selected by a page. Old imports have no meaningful "today",
@@ -173,7 +172,7 @@ class DemoScheduleState {
         get() = importedSchedule?.let { schedule ->
             if (isCurrentDateInImportedSemester) LocalDate.now().dayOfWeek.value
             else firstScheduledWeekday(schedule.state, currentWeek)
-        } ?: scenario.weekday
+        } ?: LocalDate.now().dayOfWeek.value
 
     val todayWeekday: Int
         get() = referenceWeekday
@@ -211,16 +210,32 @@ class DemoScheduleState {
 
     fun dateFor(week: Int, weekday: Int): LocalDate =
         importedSchedule?.let { SemesterCalendar.dateOf(it.semester, week, weekday) }
-            ?: DemoTimetableRepository.dateFor(week, weekday)
+            ?: LocalDate.now()
+                .minusDays((LocalDate.now().dayOfWeek.value - 1).toLong())
+                .plusDays(((week - 1) * 7L) + weekday - 1L)
 
     fun occurrences(
         week: Int,
         appliedChanges: Set<String> = emptySet(),
         includeMovedGhost: Boolean = false,
+        respectAcademicCalendar: Boolean = true,
+        includeHolidayCourses: Boolean = false,
+        includeScheduleChanges: Boolean = true,
     ): List<DemoOccurrence> = importedSchedule?.let { schedule ->
         val courses = schedule.state.courses.associateBy { it.id }
         val (importedPalette, meetings) = occurrenceLookups(schedule)
-        OccurrenceExpander.expandVisibleWeek(schedule.semester, schedule.state, week, academicCalendar())
+        val state = if (includeScheduleChanges) schedule.state else schedule.state.copy(
+            exceptions = schedule.state.exceptions.filterNot { exception ->
+                exception.original?.week == week || exception.replacement?.week == week
+            },
+        )
+        OccurrenceExpander.expandVisibleWeek(
+            schedule.semester,
+            state,
+            week,
+            if (respectAcademicCalendar) academicCalendar() else cn.qztc.timetable.core.domain.calendar.AcademicCalendar.EMPTY,
+            includeHolidayCourses = includeHolidayCourses,
+        )
             .mapNotNull { occurrence ->
                 val course = courses[occurrence.courseId] ?: return@mapNotNull null
                 DemoOccurrence(
@@ -233,6 +248,7 @@ class DemoScheduleState {
                     teacher = occurrence.teacher.orEmpty(),
                     cancelled = occurrence.state == OccurrenceState.CANCELLED,
                     moved = occurrence.state == OccurrenceState.MOVED_IN,
+                    changed = occurrence.state in setOf(OccurrenceState.MOVED_IN, OccurrenceState.MAKEUP, OccurrenceState.SUBSTITUTED),
                     layoutPeriodStart = occurrence.periodStart,
                     layoutPeriodEnd = occurrence.periodEnd,
                     meetingId = occurrence.meetingId,
@@ -241,7 +257,11 @@ class DemoScheduleState {
                 )
             }
             .sortedWith(compareBy(DemoOccurrence::weekday, DemoOccurrence::periodStart))
-    } ?: DemoTimetableRepository.occurrences(week, appliedChanges, includeMovedGhost)
+    } ?: emptyList()
+
+    fun hasScheduleChange(week: Int): Boolean = importedSchedule?.state?.exceptions.orEmpty().any { exception ->
+        exception.original?.week == week || exception.replacement?.week == week
+    }
 
     fun activities(): List<ScheduleActivity> = importedSchedule?.activities.orEmpty()
 
@@ -335,135 +355,8 @@ class DemoScheduleState {
     }
 }
 
+/** Runtime period defaults only; sample courses live in the test source set. */
 object DemoTimetableRepository {
-    const val semesterId = "2026-2027-1"
-    val semesterStart: LocalDate = LocalDate.of(2026, 8, 17)
     val periods = QnuPeriodDefaults.periods()
-
     fun periodFor(periodNo: Int): Period = periods.first { it.no == periodNo }
-
-    private fun weeks(from: Int, to: Int, step: Int = 1) = (from..to step step).toList()
-
-    private data class Slot(
-        val day: Int,
-        val start: Int,
-        val end: Int,
-        val weeks: List<Int>,
-        val weekText: String,
-    )
-
-    private fun course(
-        id: String,
-        name: String,
-        teacher: String,
-        room: String,
-        palette: Int,
-        vararg slots: Slot,
-    ): DemoCourse {
-        val domainCourse = Course(
-            id = id,
-            semesterId = semesterId,
-            sourceType = SourceType.QNU_EDU,
-            sourceKey = id,
-            name = name,
-            color = palette,
-        )
-        return DemoCourse(
-            course = domainCourse,
-            paletteIndex = palette,
-            meetings = slots.mapIndexed { index, slot ->
-                CourseMeeting(
-                    id = "$id-$index",
-                    courseId = id,
-                    weekday = slot.day,
-                    periodStart = slot.start,
-                    periodEnd = slot.end,
-                    weekRule = WeekRule.of(slot.weeks, slot.weekText),
-                    teacher = teacher,
-                    room = room,
-                    sourceType = SourceType.QNU_EDU,
-                )
-            },
-        )
-    }
-
-    val courses: List<DemoCourse> = listOf(
-        course("hm", "鸿蒙应用开发", "廖作斌", "朝阳409", 0,
-            Slot(3, 3, 4, weeks(1, 16), "1-16周"), Slot(5, 1, 2, weeks(1, 8), "1-8周")),
-        course("os", "操作系统", "王敏", "慈山201", 1,
-            Slot(1, 1, 2, weeks(1, 16), "1-16周"), Slot(5, 3, 4, weeks(1, 16), "1-16周")),
-        course("pm", "软件项目管理", "林志强", "朝阳302", 2,
-            Slot(5, 5, 6, weeks(1, 12), "1-12周")),
-        course("career", "大学生就业指导", "陈静", "学术报告厅", 3,
-            Slot(5, 9, 10, weeks(1, 8), "1-8周")),
-        course("ds", "数据结构", "黄立", "慈山305", 4,
-            Slot(1, 3, 4, weeks(1, 16), "1-16周"), Slot(4, 1, 2, weeks(1, 16), "1-16周")),
-        course("en", "大学英语（三）", "李婷", "朝阳201", 5,
-            Slot(2, 1, 2, weeks(1, 16), "1-16周"), Slot(4, 3, 4, weeks(1, 16), "1-16周")),
-        course("pol", "形势与政策", "张伟", "慈山102", 6,
-            Slot(3, 5, 6, weeks(2, 10, 2), "2-10周（双）")),
-        course("pe", "体育（羽毛球）", "吴强", "风雨操场", 7,
-            Slot(2, 5, 6, weeks(1, 16), "1-16周")),
-        course("hmlab", "鸿蒙应用开发实验", "廖作斌", "慈山机房3", 0,
-            Slot(3, 7, 8, weeks(2, 14), "2-14周")),
-        // 只在第 3 周周六出现，用于验收“有周末课时恢复七列”的布局。
-        course("weekend-demo", "周末实践课（示例）", "陈老师", "实验楼A201", 4,
-            Slot(6, 3, 4, weeks(3, 3), "第3周")),
-    )
-
-    val changes = listOf(
-        DemoChange("ch1", "调课", "pm", "周五 5-6节 · 朝阳302 · 第2-12周", "周四 5-6节 · 朝阳305 · 第2-12周", "来源：教务系统 · 8月28日 09:41 同步"),
-        DemoChange("ch2", "停课", "career", "第2周 周五 9-10节 · 学术报告厅", "本周停课（其余周次不变）", "来源：教务系统 · 8月28日 09:41 同步"),
-    )
-
-    fun dateFor(week: Int, weekday: Int): LocalDate =
-        semesterStart.plusDays(((week - 1) * 7L) + weekday - 1L)
-
-    fun occurrences(
-        week: Int,
-        appliedChanges: Set<String> = emptySet(),
-        includeMovedGhost: Boolean = false,
-    ): List<DemoOccurrence> {
-        val output = mutableListOf<DemoOccurrence>()
-        courses.forEach { item ->
-            item.meetings.filter { week in it.weekRule }.forEach { meeting ->
-                var weekday = meeting.weekday
-                var room = meeting.room.orEmpty()
-                var moved = false
-                var cancelled = false
-                if (item.course.id == "pm" && "ch1" in appliedChanges && week >= 2) {
-                    weekday = 4
-                    room = "朝阳305"
-                    moved = true
-                }
-                if (item.course.id == "career" && "ch2" in appliedChanges && week == 2) cancelled = true
-                output += DemoOccurrence(
-                    course = item.course,
-                    paletteIndex = item.paletteIndex,
-                    weekday = weekday,
-                    periodStart = meeting.periodStart,
-                    periodEnd = meeting.periodEnd,
-                    room = room,
-                    teacher = meeting.teacher.orEmpty(),
-                    cancelled = cancelled,
-                    moved = moved,
-                )
-                if (includeMovedGhost && moved) {
-                    output += DemoOccurrence(
-                        course = item.course,
-                        paletteIndex = item.paletteIndex,
-                        weekday = 5,
-                        periodStart = meeting.periodStart,
-                        periodEnd = meeting.periodEnd,
-                        room = meeting.room.orEmpty(),
-                        teacher = meeting.teacher.orEmpty(),
-                        ghost = true,
-                    )
-                }
-            }
-        }
-        return output.sortedWith(compareBy(DemoOccurrence::weekday, DemoOccurrence::periodStart))
-    }
 }
-
-private const val DEMO_CURRENT_WEEK = 2

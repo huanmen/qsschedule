@@ -56,8 +56,14 @@ internal fun MeetingConflictHit.toDemoOccurrence(scheduleState: DemoScheduleStat
 }
 
 internal fun MeetingConflictHit.summary(): String {
-    val weekText = if (weeks.isEmpty()) "相关周次" else weeks.joinToString("、") { "第${it}周" }
-    return "${weekdayLabel(weekday)} · ${displayPeriodRangeLabel(periodStart, periodEnd)} · $weekText"
+    val rule = meeting?.weekRule?.weeks ?: weeks
+    val parity = when {
+        rule.isNotEmpty() && rule.all { it % 2 == 1 } -> "单周 · "
+        rule.isNotEmpty() && rule.all { it % 2 == 0 } -> "双周 · "
+        else -> ""
+    }
+    val weekText = if (weeks.isEmpty()) "相关周次" else "第 " + weeks.joinToString("、") + " 周"
+    return "${weekdayLabel(weekday)} · ${displayPeriodRangeLabel(periodStart, periodEnd)} · $parity$weekText"
 }
 
 @Composable
@@ -93,7 +99,8 @@ internal fun CourseConflictResolveScreen(
         CourseEditPage(
             title = "改冲突课程",
             editorKey = "conflict-${occurrence.meetingId ?: occurrence.id}",
-            initial = occurrence.toEditDraft(),
+            initial = occurrence.toEditDraft(scheduleState),
+            conflictsFor = { findCourseConflicts(it, scheduleState, occurrence.meetingId) },
             presetColors = presetColors,
             totalWeeks = totalWeeks,
             showDelete = true,
@@ -101,7 +108,7 @@ internal fun CourseConflictResolveScreen(
             onBack = { editing = null; editorWarning = null },
             onSave = { draft ->
                 val nested = findCourseConflicts(draft, scheduleState, occurrence.meetingId)
-                if (nested.isEmpty()) {
+                if (nested.isEmpty() || draft.overwriteConflicts) {
                     onSaveConflictCourse(occurrence, draft)
                     editing = null
                     editorWarning = null

@@ -156,4 +156,21 @@ class TimetableDiffTest {
         assertEquals(current.meetings.toSet(), restored.meetings.toSet())
         assertEquals(current.exceptions.toSet(), restored.exceptions.toSet())
     }
+
+    @Test
+    fun `course metadata changes are detected and applied`() {
+        val currentCourse = course("c1").copy(nature = "通识", credits = "2.0")
+        val nextCourse = currentCourse.copy(
+            nature = "专业课",
+            credits = "3.0",
+            selectionAttribute = "专业必修",
+            assessmentMethod = "考试",
+        )
+        val current = TimetableState(listOf(currentCourse), listOf(meeting("c1")), emptyList())
+        val candidate = TimetableState(listOf(nextCourse), listOf(meeting("c1")), emptyList())
+        val diff = TimetableDiffer.diff(current, candidate)
+        assertEquals(1, diff.changedCourses.size)
+        val applied = TimetableDiffApplier.apply(current, diff)
+        assertEquals(nextCourse, applied.courses.single())
+    }
 }

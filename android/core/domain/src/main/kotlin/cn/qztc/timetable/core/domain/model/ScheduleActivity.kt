@@ -26,6 +26,7 @@ data class ScheduleActivity(
     @Serializable(LocalDateSerializer::class) val startDate: LocalDate? = null,
     @Serializable(LocalDateSerializer::class) val endDate: LocalDate? = null,
     val sessions: List<ActivitySession> = emptyList(),
+    val hiddenFromSchedule: Boolean = false,
 ) {
     fun effectiveSessions(): List<ActivitySession> {
         if (sessions.isNotEmpty()) return sessions

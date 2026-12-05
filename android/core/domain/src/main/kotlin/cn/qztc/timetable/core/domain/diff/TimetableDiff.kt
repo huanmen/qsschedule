@@ -25,6 +25,12 @@ data class MeetingChange(
     val fields: List<FieldChange>,
 )
 
+@Serializable
+data class CourseChange(
+    val old: Course,
+    val new: Course,
+)
+
 /**
  * 新旧课表（同一来源范围内）的完整差异。
  * 节次或星期变化表现为一对删除+新增，字段变化表现为 [changedMeetings]。
@@ -35,6 +41,7 @@ data class TimetableDiff(
     val removedCourses: List<Course> = emptyList(),
     val addedMeetings: List<CourseMeeting> = emptyList(),
     val removedMeetings: List<CourseMeeting> = emptyList(),
+    val changedCourses: List<CourseChange> = emptyList(),
     val changedMeetings: List<MeetingChange> = emptyList(),
     val addedExceptions: List<ScheduleException> = emptyList(),
     val removedExceptions: List<ScheduleException> = emptyList(),
@@ -42,11 +49,12 @@ data class TimetableDiff(
     val isEmpty: Boolean
         get() = addedCourses.isEmpty() && removedCourses.isEmpty() &&
             addedMeetings.isEmpty() && removedMeetings.isEmpty() &&
+            changedCourses.isEmpty() &&
             changedMeetings.isEmpty() &&
             addedExceptions.isEmpty() && removedExceptions.isEmpty()
 
     val addedCount: Int get() = addedCourses.size + addedMeetings.size + addedExceptions.size
-    val changedCount: Int get() = changedMeetings.size
+    val changedCount: Int get() = changedCourses.size + changedMeetings.size
     val removedCount: Int get() = removedCourses.size + removedMeetings.size + removedExceptions.size
 }
 
@@ -71,16 +79,36 @@ object TimetableDiffer {
             if (fields.isNotEmpty()) changedMeetings += MeetingChange(old, new, fields)
         }
 
+        val changedCourses = currentCourses.mapNotNull { (id, old) ->
+            val candidateCourse = candidateCourses[id] ?: return@mapNotNull null
+            // Background timetable pages can omit the separate detail table.
+            val new = candidateCourse.copy(
+                code=candidateCourse.code?:old.code,
+                nature=candidateCourse.nature?:old.nature,
+                credits=candidateCourse.credits?:old.credits,
+                selectionAttribute=candidateCourse.selectionAttribute?:old.selectionAttribute,
+                assessmentMethod=candidateCourse.assessmentMethod?:old.assessmentMethod,
+            )
+            if (courseManagedFieldsChanged(old, new)) CourseChange(old, new) else null
+        }
+
         return TimetableDiff(
             addedCourses = candidateCourses.values.filter { it.id !in currentCourses },
             removedCourses = currentCourses.values.filter { it.id !in candidateCourses },
             addedMeetings = candidateMeetings.values.filter { it.id !in currentMeetings },
             removedMeetings = currentMeetings.values.filter { it.id !in candidateMeetings },
+            changedCourses = changedCourses,
             changedMeetings = changedMeetings,
             addedExceptions = candidateExceptions.values.filter { it.id !in currentExceptions },
             removedExceptions = currentExceptions.values.filter { it.id !in candidateExceptions },
         )
     }
+
+    /** Compare only fields owned by the school source; local color and note stay local. */
+    private fun courseManagedFieldsChanged(old: Course, new: Course): Boolean =
+        old.code != new.code || old.name != new.name || old.sequence != new.sequence ||
+            old.nature != new.nature || old.credits != new.credits ||
+            old.selectionAttribute != new.selectionAttribute || old.assessmentMethod != new.assessmentMethod
 
     private fun compareMeetingFields(old: CourseMeeting, new: CourseMeeting): List<FieldChange> {
         val fields = mutableListOf<FieldChange>()
@@ -116,9 +144,15 @@ object TimetableDiffApplier {
         val removedCourseIds = diff.removedCourses.map { it.id }.toSet()
         val removedMeetingIds = diff.removedMeetings.map { it.id }.toSet()
         val removedExceptionIds = diff.removedExceptions.map { it.id }.toSet()
+        val courseChanges = diff.changedCourses.associateBy { it.old.id }
         val changesById = diff.changedMeetings.associateBy { it.old.id }
 
-        val courses = current.courses.filter { it.id !in removedCourseIds } + diff.addedCourses
+        val courses = current.courses
+            .filter { it.id !in removedCourseIds }
+            .map { course ->
+                val change = courseChanges[course.id] ?: return@map course
+                change.new.copy(color = course.color, note = course.note)
+            } + diff.addedCourses
         val exceptions = current.exceptions.filter { it.id !in removedExceptionIds } + diff.addedExceptions
         val meetings = current.meetings
             .filter { it.id !in removedMeetingIds }

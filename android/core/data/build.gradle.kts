@@ -35,6 +35,7 @@ android {
 
     sourceSets.getByName("test") {
         resources.srcDir(rootProject.layout.projectDirectory.dir("integration/qnu/src/test/resources"))
+        resources.srcDir("schemas")
     }
 }
 

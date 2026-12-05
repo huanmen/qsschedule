@@ -8,6 +8,25 @@ import org.junit.Test
 
 class QnuTimetableParserTest {
 
+    @Test fun `row spans spaced headings and numbering column retain profile alignment`() {
+        val html="""<table><tr><th>序号</th><th>课程名</th><th>课序号</th><th>学<br>分</th><th>选课 属性</th><th>考核<br>方式</th><th>教室</th></tr>
+          <tr><td rowspan="2">1</td><td rowspan="2">英语A(3)</td><td rowspan="2">02</td><td rowspan="2">3.0</td><td rowspan="2">必修</td><td rowspan="2">考试</td><td>A101</td></tr>
+          <tr><td>B202</td></tr></table>"""
+        val profiles=QnuTimetableParser.parseCourseProfilesHtml(html)
+        assertEquals(1,profiles.size)
+        assertEquals("02",profiles.single().sequence)
+        assertEquals("考试",profiles.single().assessmentMethod)
+        assertEquals("3.0",QnuTimetableParser.matchCourseProfile("英语A（3）","2",profiles)?.credits)
+        assertNull(QnuTimetableParser.matchCourseProfile("英语A(1)","2",profiles))
+    }
+
+    @Test fun `matching does not borrow metadata from another section or ambiguous name`() {
+        val profiles=listOf(QnuCourseProfile("算法","01",credits="3"),QnuCourseProfile("算法","02",credits="4"))
+        assertEquals("4",QnuTimetableParser.matchCourseProfile("算法","2",profiles)?.credits)
+        assertNull(QnuTimetableParser.matchCourseProfile("算法","3",profiles))
+        assertNull(QnuTimetableParser.matchCourseProfile("算法",null,profiles))
+    }
+
     private fun fixture(name: String): ByteArray =
         checkNotNull(javaClass.classLoader.getResourceAsStream("fixtures/$name")) {
             "missing fixture $name"
@@ -211,7 +230,7 @@ class QnuTimetableParserTest {
     }
 
     @Test
-    fun `course arrangement table supplies nature and credits`() {
+    fun `course arrangement table supplies course metadata`() {
         val html = """
             <html><body>
             <table id="timetable">
@@ -219,16 +238,18 @@ class QnuTimetableParserTest {
               <tr><td>第1节<br>08:20-09:05</td><td></td></tr>
             </table>
             <table>
-              <tr><th>课程名</th><th>课程性质</th><th>学分</th></tr>
-              <tr><td>高等数学</td><td>专业必修</td><td>3.0</td></tr>
+              <tr><th>课程名</th><th>课程性质</th><th>学分</th><th>选课属性</th><th>考核方式</th></tr>
+              <tr><td>高等数学</td><td>数学类</td><td>3.0</td><td>专业必修</td><td>考试</td></tr>
             </table>
             </body></html>
         """.trimIndent()
         val page = QnuTimetableParser.parseHtml(html)
         val profile = page.courseProfiles.single()
         assertEquals("高等数学", profile.courseName)
-        assertEquals("专业必修", profile.nature)
+        assertEquals("数学类", profile.nature)
         assertEquals("3.0", profile.credits)
+        assertEquals("专业必修", profile.selectionAttribute)
+        assertEquals("考试", profile.assessmentMethod)
     }
 
     @Test
@@ -236,8 +257,8 @@ class QnuTimetableParserTest {
         val html = """
             <html><body>
             <table>
-              <tr><td>课程号</td><td>课序号</td><td>课程名</td><td>课程属性</td><td>学分</td></tr>
-              <tr><td>1001</td><td>01</td><td>高等数学</td><td>专业必修</td><td>3.0</td></tr>
+              <tr><td>课程号</td><td>课序号</td><td>课程名</td><td>课程属性</td><td>学分</td><td>考核方式</td></tr>
+              <tr><td>1001</td><td>01</td><td>高等数学</td><td>专业必修</td><td>3.0</td><td>考查</td></tr>
             </table>
             </body></html>
         """.trimIndent()
@@ -246,7 +267,28 @@ class QnuTimetableParserTest {
         assertEquals("高等数学", profile.courseName)
         assertEquals("专业必修", profile.nature)
         assertEquals("3.0", profile.credits)
+        assertEquals("专业必修", profile.selectionAttribute)
+        assertEquals("考查", profile.assessmentMethod)
         val matched = QnuTimetableParser.matchCourseProfile("高等数学（一班）", "01", page.courseProfiles)
         assertEquals("专业必修", matched?.nature)
+    }
+
+    @Test
+    fun `teaching class suffix still matches complete course metadata`() {
+        val profiles = listOf(
+            QnuCourseProfile(
+                courseName = "大学英语A(3)",
+                sequence = "2-1",
+                credits = "3.0",
+                selectionAttribute = "专业必修",
+                assessmentMethod = "考试",
+            ),
+        )
+
+        val matched = QnuTimetableParser.matchCourseProfile("大学英语A(3)-2-1", null, profiles)
+
+        assertEquals("3.0", matched?.credits)
+        assertEquals("专业必修", matched?.selectionAttribute)
+        assertEquals("考试", matched?.assessmentMethod)
     }
 }
