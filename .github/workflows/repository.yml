@@ -1,0 +1,19 @@
+name: Repository check
+
+# Android 工程已迁移到 qsschedule-public，本仓库只保存规划、资料、原型和 iOS 工程。
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check tracked files
+        shell: pwsh
+        run: ./scripts/Verify-Repository.ps1

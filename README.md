@@ -1,15 +1,16 @@
 # 泉州师范学院课程表 App
 
-这是一个面向泉州师范学院学生的 Android 课程表项目。项目已包含可运行的 Compose 界面、泉师教务导入、历史学期切换、本地变更确认与会话受限的后台检查；发布前仍需真实设备与学校账号验证。
+这是泉州师范学院课程表项目的规划与资料仓库。Android 工程自 2026-10-06 起在同级仓库 `qsschedule-public/android` 维护（当前版本 1.5.6）。项目已包含可运行的 Compose 界面、泉师教务导入、历史学期切换、本地变更确认与会话受限的后台检查；发布前仍需真实设备与学校账号验证。
 
 ## 先看什么
 
 - docs/产品规划.md：唯一的产品目标、核心流程、安全边界和完成判断；
 - AGENTS.md：实现代理需要遵守的项目级规则；
 - 当前项目状态.md：当前代码、资料层级和未完成事项；
-- docs/发布与验证.md：构建、CI 与发布前的验证范围；
+- docs/README.md：文档目录（进展、发布、插件）与命名规则；
+- docs/发布/发布与验证.md：构建、CI 与发布前的验证范围；
 - PRIVACY.md：本地数据、凭据和会话的处理边界；
-- android/：可由 Android Studio 打开和构建的 Android 工程。
+- ../qsschedule-public/android/：可由 Android Studio 打开和构建的 Android 工程；迁移前的副本保存在分支 `archive/android-pre-migration-20261205`。
 
 ## 辅助资料
 
@@ -27,8 +28,8 @@ references/ 保存历史研究、设计探索和代理协作资料。它们只�
 
 ## 构建
 
-    powershell -ExecutionPolicy Bypass -File scripts/Verify-Android.ps1
+Android 构建、测试和发布在 `qsschedule-public` 中进行，见该仓库的 `android/` 与 `scripts/`。
 
-提交前也可单独执行仓库敏感信息检查：
+本仓库提交前执行敏感信息检查：
 
     powershell -ExecutionPolicy Bypass -File scripts/Verify-Repository.ps1
