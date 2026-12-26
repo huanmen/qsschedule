@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>日历</title>
+  <link rel="stylesheet" href="calendar.css">
+  <link rel="stylesheet" href="calendar-cards.css">
+  <script defer src="lucide.min.js"></script>
+  <script defer src="shell.js"></script>
+  <script defer src="calendar-view.js"></script>
+</head>
+<body>
+  <div class="app">
+    <main id="content"></main>
+    <dialog id="sheet" aria-labelledby="sheet-title">
+      <div class="sheet-head"><h2 id="sheet-title"></h2><button class="icon-button" id="close-sheet" aria-label="关闭"><i data-lucide="x"></i></button></div>
+      <div id="sheet-content"></div>
+    </dialog>
+  </div>
+</body>
+</html>

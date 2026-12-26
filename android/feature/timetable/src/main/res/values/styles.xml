@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.QztcTimetable.DatePicker" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <style name="Theme.Timetable.DatePicker" parent="android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#FFFFFFFF</item>
         <item name="android:colorAccent">#FF0E8A7B</item>

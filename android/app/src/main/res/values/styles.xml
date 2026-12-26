@@ -1,11 +1,11 @@
 <resources>
-    <style name="Theme.QztcTimetable.Base" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.Timetable.Base" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowBackground">@color/qztc_launch_background</item>
+        <item name="android:windowBackground">@color/timetable_launch_background</item>
     </style>
-    <style name="Theme.QztcTimetable" parent="Theme.QztcTimetable.Base" />
+    <style name="Theme.Timetable" parent="Theme.Timetable.Base" />
 </resources>

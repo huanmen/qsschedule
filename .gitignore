@@ -1,83 +1,13 @@
-# Local secrets and environment overrides
-.env
-.env.*
-!.env.example
-
-# Dependencies and generated frontend output
-node_modules/
-dist/
-build/
-.vite/
-.next/
-
-# Android and Gradle
 .gradle/
-**/build/
-local.properties
-*.iml
 .kotlin/
-.cxx/
-.externalNativeBuild/
+build/
+local.properties
 captures/
-
-# Local prototype and verification artifacts
-.playwright-cli/
-output/
-output-*.log
-验证-*.png
-
-# Local tooling and OS files
-.idea/
-.vscode/
-.DS_Store
-Thumbs.db
-*.log
-*.tmp
-*.bak
-__pycache__/
-*.pyc
-web/campus-map/data/users.json
-web/campus-map/data/*.generated.json
-
-# Raw offline school pages may contain student identifiers or session URLs
-*.mht
-*.mhtml
-
-# Private device diagnostics, raw accounts and local release materials
 *.apk
 *.aab
-*.db
-*.db-*
-*.sqlite
-*.sqlite3
 *.jks
 *.keystore
-*.p12
-*.pem
-*.key
-/backups/
-/dbcopy/
-/tmp-*/
-/.playwright-mcp/
-/.workbuddy/
-/phone-*
-/window-*
-/timetable-debug*
-/installed-*
-/李跳跳（规则整合包）/
-/gkd最新规则.txt
-
-# Runtime plugin drafts and immutable upload history
-/server/qsschedule/plugins.sqlite*
-/server/qsschedule/plugin-packages/
-
-# Local QA evidence and publication workspaces
-/docs/*-device/
-/docs/*-qa/
-/docs/*-browser/
-/docs/oct*-device*
-/docs/oct*-unit-results.json
-/docs/oct*-installed-release.json
-/docs/oct16-rendering/
-/docs/source-review/
-/volunteer-feedback*.png
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

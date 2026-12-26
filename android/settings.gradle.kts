@@ -38,16 +38,17 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "QztcTimetable"
+rootProject.name = "Timetable"
 
 include(
     ":app",
     ":core:domain",
     ":core:data",
     ":core:ui",
-    ":integration:qnu",
-    ":integration:qnu-android",
+    ":core:campus",
+    ":core:campus-ui",
+    ":core:school",
     ":feature:timetable",
     ":feature:settings",
-    ":tools:adskip-fixture",
+    ":feature:study",
 )

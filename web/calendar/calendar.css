@@ -1,0 +1,87 @@
+/* 日历网页的基础样式。颜色由 App 传入，下面的值只在电脑浏览器里预览时使用。 */
+:root{font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body,h2,h3,p{margin:0}
+h2{font-size:15px;font-weight:600}
+h3{font-size:14px}
+button,input{font:inherit}
+button{cursor:pointer;border:0;color:inherit}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:active{opacity:.78}
+svg{width:20px;height:20px;stroke-width:1.8;flex:none}
+.app{--accent:#0b6d61;--soft:#e2efea;--ink:#1e3a34;--mut:#6e837c;--line:#e3eae6;--base:#f2f5f4;--summary:#e9f2ed;--surface:#fff;min-height:100vh;background:var(--base);color:var(--ink)}
+main{padding:0 18px 32px}
+
+.icon-button{width:36px;height:36px;display:inline-flex;justify-content:center;align-items:center;background:transparent;color:var(--ink);border-radius:6px;flex:none}
+.text-button{background:transparent;color:var(--accent);font-size:12px;padding:5px 0}
+.primary,.secondary{padding:12px;border-radius:5px;font-size:13px}
+.primary{width:100%;margin-top:17px;background:var(--accent);color:#fff}
+.secondary{border:1px solid var(--line);background:var(--soft);color:var(--accent)}
+.empty{padding:40px 20px;text-align:center;color:var(--mut);font-size:13px}
+.count{color:var(--mut);font-size:11px}
+.toolbar{padding:17px 0 10px;display:flex;align-items:center;gap:8px;margin-top:8px}
+.toolbar h2{flex:1}
+
+/* 月历 */
+.calendar-panel{position:sticky;top:0;margin-top:8px;background:var(--surface);border-radius:14px;padding:4px 8px;z-index:5;touch-action:pan-y}
+.calendar-year{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:5px 0}
+.calendar-year-toggle{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:600;background:none;color:var(--ink)}
+.calendar-year-toggle svg{width:16px;height:16px}
+.academic-months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.academic-months button{aspect-ratio:1;width:100%;max-width:46px;justify-self:center;padding:2px 0;background:var(--surface);border:1px solid var(--line);border-radius:5px;color:var(--ink);font-size:12px}
+.academic-months button.active{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+.month-dot{display:block;height:8px;line-height:8px;color:var(--accent)}
+.calendar-weekdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;font-size:11px;color:var(--mut);padding:0 0 10px}
+.calendar-weeks{display:flex;flex-direction:column;justify-content:space-between;height:291px;transition:height .24s ease}
+.calendar-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));max-height:50px;overflow:hidden;transition:max-height .24s ease,opacity .2s ease}
+.calendar-panel.collapsed .calendar-weeks{height:46px}
+.calendar-panel.collapsed .calendar-week:not(.selected-week){max-height:0;opacity:0}
+.calendar-week button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;width:100%;max-width:46px;aspect-ratio:1;justify-self:center;border-radius:8px;padding:2px 0 6px;background:none;color:var(--ink);touch-action:manipulation}
+.calendar-week button:active{opacity:1}
+.calendar-week .date-number{font-size:16px;line-height:1}
+.calendar-week small{font-size:9px;white-space:nowrap;line-height:1.2;color:var(--mut)}
+.calendar-week .calendar-mark{position:absolute;top:1px;right:2px;font-style:normal;font-size:8px;color:var(--accent)}
+.calendar-week .weekend .date-number,.calendar-week .holiday small{color:var(--accent)}
+.calendar-week .holiday{background:var(--soft);color:var(--accent)}
+.calendar-week .workday .calendar-mark{color:#a26928}
+.calendar-week .outside-month{opacity:.35}
+.calendar-week .selected{background:var(--accent)}
+.calendar-week .selected :is(small,.date-number,.calendar-mark){color:var(--surface)}
+.calendar-dots{position:absolute;bottom:2px;left:0;right:0;display:flex;justify-content:center;gap:3px}
+.calendar-dots i{width:4px;height:4px;background:var(--mut);border-radius:50%}
+.calendar-week .selected .calendar-dots i{background:var(--surface)}
+.calendar-fold{width:100%;height:26px;background:none;display:flex;align-items:center;justify-content:center;touch-action:pan-y}
+.calendar-fold i{width:34px;height:4px;border-radius:5px;background:var(--line)}
+.calendar-slide-next .month-grid{animation:calendar-slide-next .28s cubic-bezier(.22,1,.36,1)}
+.calendar-slide-prev .month-grid{animation:calendar-slide-prev .28s cubic-bezier(.22,1,.36,1)}
+@keyframes calendar-slide-next{from{opacity:.35;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes calendar-slide-prev{from{opacity:.35;transform:translateX(-24px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  .calendar-week,.calendar-weeks{transition:none}
+  .calendar-slide-next .month-grid,.calendar-slide-prev .month-grid{animation:none}
+}
+
+/* 来源筛选 */
+.category-tabs{display:flex;gap:7px;overflow-x:auto;margin:16px 0 8px;padding-bottom:2px;scrollbar-width:none}
+.category-tabs button{flex:none;display:flex;align-items:center;gap:5px;font-size:11px;color:var(--mut);background:transparent;border:1px solid var(--line);border-radius:4px;padding:6px 9px;white-space:nowrap}
+.category-tabs button.active{color:var(--accent);border-color:var(--accent);background:var(--soft)}
+.source-dot{width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.source-school{background:#9a7139}
+.source-activity{background:#537f9b}
+
+/* 底部弹窗 */
+#sheet{width:100%;max-width:100%;max-height:84vh;margin:auto 0 0;padding:16px 20px max(24px,env(safe-area-inset-bottom));color:var(--ink);background:var(--surface);border:0;border-radius:10px 10px 0 0}
+#sheet[open]{display:flex;flex-direction:column}
+#sheet::backdrop{background:#162b3340}
+.sheet-head{display:flex;align-items:center;margin-bottom:13px}
+.sheet-head h2{flex:1;min-width:0;overflow-wrap:anywhere}
+#sheet-content{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.sheet-text,.field-label{font-size:12px;color:var(--mut);line-height:1.8;margin-bottom:14px}
+.sheet-actions{display:flex;gap:10px;margin-top:20px}
+.sheet-actions button{flex:1}
+.agenda-row{display:flex;gap:13px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.agenda-row time{font-size:12px;color:var(--accent);flex:none;width:72px;font-variant-numeric:tabular-nums}
+.agenda-row span{flex:1;min-width:0}
+.agenda-row strong{display:block;font-size:12px;line-height:1.7;font-weight:500}
+.agenda-row small{display:block;font-size:10px;color:var(--mut);margin-top:4px;line-height:1.7}

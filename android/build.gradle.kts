@@ -8,11 +8,12 @@ plugins {
     alias(libs.plugins.ksp) apply false
 }
 
+
 // Gradle's Windows test worker cannot reliably decode UTF-8 classpath argfiles
 // when compiled classes live below a non-ASCII project path.
 if (rootDir.absolutePath.any { it.code > 127 }) {
     val workspaceId = rootDir.absolutePath.lowercase().hashCode().toUInt().toString(16)
-    val externalBuildRoot = gradle.gradleUserHomeDir.resolve("qztc-timetable-build/$workspaceId")
+    val externalBuildRoot = gradle.gradleUserHomeDir.resolve("timetable-build/$workspaceId")
 
     allprojects {
         val projectFolder = path.trimStart(':').replace(':', '/').ifEmpty { "root" }

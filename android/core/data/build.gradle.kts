@@ -10,7 +10,7 @@ ksp {
 }
 
 android {
-    namespace = "cn.qztc.timetable.core.data"
+    namespace = "io.github.huanmen.timetable.core.data"
     compileSdk = 34
 
     defaultConfig {
@@ -34,7 +34,6 @@ android {
     }
 
     sourceSets.getByName("test") {
-        resources.srcDir(rootProject.layout.projectDirectory.dir("integration/qnu/src/test/resources"))
         resources.srcDir("schemas")
     }
 }
@@ -51,7 +50,7 @@ dependencies {
     api(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
-    testImplementation(project(":integration:qnu"))
+    testImplementation(testFixtures(project(":core:domain")))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)

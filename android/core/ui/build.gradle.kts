@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "cn.qztc.timetable.core.ui"
+    namespace = "io.github.huanmen.timetable.core.ui"
     compileSdk = 34
 
     defaultConfig {
@@ -14,6 +14,15 @@ android {
 
     buildFeatures {
         compose = true
+    }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.systemProperty("robolectric.dependency.repo.url", "https://maven.aliyun.com/repository/public")
+                if (project.hasProperty("gallery")) it.systemProperty("timetable.gallery", "true")
+            }
+        }
     }
 
     compileOptions {
@@ -37,4 +46,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.activity.compose)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

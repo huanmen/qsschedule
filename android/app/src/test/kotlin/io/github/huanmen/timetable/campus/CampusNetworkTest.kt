@@ -1,0 +1,93 @@
+package io.github.huanmen.timetable.campus
+
+import io.github.huanmen.timetable.core.campus.AccessMode
+import io.github.huanmen.timetable.core.campus.CampusAccess
+import io.github.huanmen.timetable.core.campus.CampusLease
+import io.github.huanmen.timetable.core.campus.CampusProblem
+import io.github.huanmen.timetable.core.campus.CampusUnavailableException
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CampusNetworkTest {
+    @Test fun `询问网络状态时即使需要插件也不会申请连接`() = runBlocking {
+        val plugin = object : CampusAccess {
+            override suspend fun acquire(mode: AccessMode): CampusLease = error("不应发起登录")
+        }
+        val network = CampusNetwork({ DefaultNetwork.PLUGIN }, { error("不应探测") }, { plugin })
+        assertTrue(network.status().contains("插件"))
+    }
+
+    private fun call(status: Int?): Call {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            if (status == null) throw IOException("模拟不可达")
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(status).message("test").body("".toResponseBody()).build()
+        }.build()
+        return client.newCall(Request.Builder().url("https://example.invalid/").build())
+    }
+
+    private suspend fun failure(network: CampusNetwork, mode: AccessMode = AccessMode.INTERACTIVE): CampusProblem = try {
+        network.acquire(mode).close()
+        error("申请应当失败")
+    } catch (failure: CampusUnavailableException) {
+        failure.problem
+    }
+
+    @Test fun `教务可达或跳转登录时直接返回普通租约且不查插件`() = runBlocking {
+        for (status in listOf(200, 302, 401)) {
+            val network = CampusNetwork({ DefaultNetwork.PROBE }, { call(status) }, { error("不应查插件") })
+            network.acquire(AccessMode.BACKGROUND).use {
+                it.prepareWeb()
+                assertTrue(it.http.followRedirects)
+                assertFalse(it.interrupted.isCompleted)
+            }
+        }
+    }
+
+    @Test fun `无网络直接报离线而蜂窝网络跳过探测`() = runBlocking {
+        val offline = CampusNetwork({ DefaultNetwork.OFFLINE }, { error("不应探测") }, { error("不应查插件") })
+        assertEquals(CampusProblem.Offline, failure(offline))
+        val cellular = CampusNetwork({ DefaultNetwork.PLUGIN }, { error("不应探测") }, { null })
+        assertEquals(CampusProblem.PluginMissing, failure(cellular))
+    }
+
+    @Test fun `探测失败时未安装报缺少插件而已安装则原样传入访问方式`() = runBlocking {
+        assertEquals(CampusProblem.PluginMissing, failure(CampusNetwork({ DefaultNetwork.PROBE }, { call(null) }, { null })))
+        val modes = mutableListOf<AccessMode>()
+        val plugin = object : CampusAccess {
+            override suspend fun acquire(mode: AccessMode): CampusLease {
+                modes += mode
+                throw CampusUnavailableException(CampusProblem.CredentialsMissing)
+            }
+        }
+        val network = CampusNetwork({ DefaultNetwork.PROBE }, { call(null) }, { plugin })
+        for (mode in AccessMode.entries) assertEquals(CampusProblem.CredentialsMissing, failure(network, mode))
+        assertEquals(AccessMode.entries.toList(), modes)
+    }
+
+    @Test fun `取消申请会取消进行中的探测且不再查插件`() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val pending = object : Call by call(null) {
+            override fun enqueue(responseCallback: Callback) { started.complete(Unit) }
+        }
+        val network = CampusNetwork({ DefaultNetwork.PROBE }, { pending }, { error("不应查插件") })
+        val task = launch { network.acquire(AccessMode.INTERACTIVE) }
+        started.await()
+        task.cancelAndJoin()
+        assertTrue(pending.isCanceled())
+    }
+}
