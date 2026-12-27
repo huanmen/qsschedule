@@ -40,10 +40,10 @@ android {
     }
 
     buildTypes {
-        debug {
-            // 真机验收用 -PqaSuffix=.qa 换一个包名，和手机上正在用的版本并存，不碰它的数据。
-            providers.gradleProperty("qaSuffix").orNull?.let {
-                applicationIdSuffix = it
+        // 真机验收用 -PqaSuffix=.qa 换一个包名，和手机上正在用的版本并存，不碰它的数据。
+        providers.gradleProperty("qaSuffix").orNull?.let { suffix ->
+            configureEach {
+                applicationIdSuffix = suffix
                 manifestPlaceholders["appLabel"] = "课表测试版"
             }
         }

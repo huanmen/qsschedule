@@ -32,6 +32,8 @@ kotlin {
 
 dependencies {
     implementation("com.amap.api:location:11.2.000")
+    // 高德定位运行时要用，但它的发布信息里没有写。
+    implementation("net.jafama:jafama:2.3.2")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation(libs.androidx.core.ktx)
     implementation(project(":core:domain"))
