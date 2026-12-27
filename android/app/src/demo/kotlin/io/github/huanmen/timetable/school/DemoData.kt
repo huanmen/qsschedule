@@ -44,7 +44,7 @@ internal object DemoData {
         // 一月还在上一年的秋季学期里。
         val year = if (term == Term.AUTUMN && today.isBefore(springStart(today.year))) today.year - 1 else today.year
         val semesterId = ImportedSemesters(DemoSchool.id).id(year, term)
-        val weeks = WeekRule.of((1..16).toList(), "1-16周")
+        val weeks = WeekRule.of((1..TOTAL_WEEKS).toList(), "1-${TOTAL_WEEKS}周")
         fun id(lesson: Lesson) = "$semesterId:${lesson.code}"
 
         val courses = lessons.map {
@@ -58,7 +58,7 @@ internal object DemoData {
             }
         }
         val start = if (spring) springStart(year) else autumnStart(year)
-        val nextWeek = (ChronoUnit.WEEKS.between(start, today).toInt() + 2).coerceIn(1, 16)
+        val nextWeek = (ChronoUnit.WEEKS.between(start, today).toInt() + 2).coerceIn(1, TOTAL_WEEKS)
         return ImportedTimetable(
             semesterHint = SemesterHint(year, term, term.label(), "$year ${term.label()}"),
             periods = emptyList(),

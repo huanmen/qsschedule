@@ -30,6 +30,16 @@ class DemoSchoolTest {
         assertEquals(lessons(imported.state.copy(exceptions = emptyList())) - 1, lessons(imported.state))
     }
 
+    /** 学期末几周也要能演示停调课，过期的变化不会提醒。 */
+    @Test fun changesAreStillAheadLateInTheTerm() {
+        val today = LocalDate.of(2026, 12, 28)
+        val imported = DemoData.timetable(withChanges = true, today = today)
+        val semester = ImportedSemesters(DemoSchool.id).from(imported)
+        imported.state.exceptions.forEach { change ->
+            assertTrue(semester.startDate.plusWeeks(change.original!!.week - 1L).isAfter(today))
+        }
+    }
+
     @Test fun weekLoadCountsPeriodsPerWeekday() {
         assertEquals(listOf(4, 4, 4, 4, 2, 0, 0), weekLoad(DemoData.timetable(withChanges = false).state.meetings))
     }
