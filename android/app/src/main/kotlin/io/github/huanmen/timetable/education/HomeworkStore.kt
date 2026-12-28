@@ -32,12 +32,15 @@ internal data class HomeworkRecords(val items: List<HomeworkItem>, val courses: 
     }
 }
 
+/** 本机记录按账号分开时用它做键，不留下账号原文。 */
+internal fun accountKey(username: String): String = MessageDigest.getInstance("SHA-256").digest(username.trim().toByteArray())
+    .joinToString("") { "%02x".format(it) }
+
 /** 只存业务结果，按账号分开；登录信息不进这里。 */
 internal class HomeworkStore(context: Context, username: String) {
     private val appContext = context.applicationContext
     private val preferences = preferences(context)
-    val key = MessageDigest.getInstance("SHA-256").digest(username.trim().toByteArray())
-        .joinToString("") { "%02x".format(it) }
+    val key = accountKey(username)
 
     /** 从没读过时为空。 */
     fun load(): HomeworkRecords? = load(preferences.getString(key, null))

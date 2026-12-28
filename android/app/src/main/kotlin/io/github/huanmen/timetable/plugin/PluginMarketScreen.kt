@@ -65,6 +65,7 @@ fun PluginMarketScreen(onBack: () -> Unit, onOpen: (PluginController) -> Unit) {
     val scope = rememberCoroutineScope()
     val latest = remember { mutableStateMapOf<String, Int>() }
     var revision by remember { mutableIntStateOf(0) }
+    val versions = remember(revision) { PluginRegistry.plugins.associate { it.descriptor.id to it.installedVersion(context) } }
     var busyId by remember { mutableStateOf<String?>(null) }
     var deleteId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -103,7 +104,7 @@ fun PluginMarketScreen(onBack: () -> Unit, onOpen: (PluginController) -> Unit) {
         PluginRegistry.plugins.forEach { plugin ->
             val id = plugin.descriptor.id
             val missing = plugin.missing()
-            val installed = androidx.compose.runtime.key(revision) { plugin.installedVersion(context) }
+            val installed = versions.getValue(id)
             val remote = official?.plugins?.firstOrNull { it.id == id }
             val listed = official == null || remote != null || plugin.descriptor.bundled
             val compatible = remote == null || remote.minAppVersion <= io.github.huanmen.timetable.BuildConfig.VERSION_CODE

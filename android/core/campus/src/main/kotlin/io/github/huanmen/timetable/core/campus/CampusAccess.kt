@@ -7,7 +7,7 @@ import okhttp3.OkHttpClient
 /**
  * App 本体访问学校内网的唯一入口。
  *
- * 课表、成绩、作业等功能只依赖这里，不知道网络来自校园 WiFi 还是校园网插件。
+ * 课表、成绩、作业等功能只依赖这里，不知道网络来自校园 WiFi 还是 App 自带的校园网。
  * 用法：`access.acquire(mode).use { lease -> … }`，用完必须 close，最后一个使用者离开后连接立即断开。
  */
 interface CampusAccess {
@@ -40,11 +40,12 @@ interface CampusLease : AutoCloseable {
 
 /** 为什么现在用不了校内网络。界面据此决定提示什么、给什么按钮。 */
 sealed interface CampusProblem {
-    /** 不在校园网，也没有安装校园网插件。可跳转 EasyConnect。 */
-    data object PluginMissing : CampusProblem
-    data object CredentialsMissing : CampusProblem
+    /** 不在校园网，这个 App 也没有自带校园网。可跳转 EasyConnect。 */
+    data object OffCampus : CampusProblem
+    /** 不在校园网，App 的校园网也没有填账号或没有开启。可跳转 EasyConnect。 */
+    data object NotSetUp : CampusProblem
     data object WrongPassword : CampusProblem
-    /** 网关要求图形验证码，插件不代填。 */
+    /** 网关要求图形验证码，App 不代填。 */
     data object CaptchaRequired : CampusProblem
     /** 等待短信验证码超时，或用户取消了输入。 */
     data object SmsNotProvided : CampusProblem

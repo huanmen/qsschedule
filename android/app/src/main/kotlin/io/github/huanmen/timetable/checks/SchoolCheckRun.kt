@@ -92,13 +92,14 @@ internal class CheckReport {
 
     fun campusFailure(problem: CampusProblem) {
         val text = problem.text()
-        problems += if (problem == CampusProblem.PluginMissing) "请连接校园 WiFi 或安装校园网插件" else text.title
+        problems += text.title
         when (problem) {
-            CampusProblem.CredentialsMissing, CampusProblem.WrongPassword, CampusProblem.CaptchaRequired,
+            CampusProblem.WrongPassword, CampusProblem.CaptchaRequired,
             CampusProblem.TakenOver -> actions["campus:$problem"] = text.title + "。" + text.detail
             is CampusProblem.TooFrequent -> retryAtMillis = problem.retryAtMillis
             CampusProblem.Offline, is CampusProblem.GatewayProblem -> Unit
-            CampusProblem.PluginMissing, CampusProblem.SmsNotProvided, CampusProblem.Disconnected -> retryable = false
+            CampusProblem.OffCampus, CampusProblem.NotSetUp,
+            CampusProblem.SmsNotProvided, CampusProblem.Disconnected -> retryable = false
         }
     }
 

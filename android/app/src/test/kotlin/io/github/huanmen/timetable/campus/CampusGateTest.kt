@@ -55,7 +55,7 @@ class CampusGateTest {
 
     private fun show() = rule.setContent {
         TimetableTheme(glassSettings = GlassSettings(quality = GlassQuality.BLUR_TINT)) {
-            CompositionLocalProvider(LocalCampusHost provides CampusHost(access, { events += "market" }, { events += "account" })) {
+            CompositionLocalProvider(LocalCampusHost provides CampusHost(access) { events += "settings" }) {
                 if (open) CampusGate(onGiveUp = { events += "give up"; open = false }) { Text("学校页面") }
             }
         }
@@ -87,17 +87,17 @@ class CampusGateTest {
         assertEquals(2, events.count { it.startsWith("acquire") })
     }
 
-    @Test fun withoutThePluginItOffersTheMarketAndStopsWaiting() {
+    @Test fun beforeItIsSetUpItOffersTheSettingsAndStopsWaiting() {
         show()
-        access.fail(CampusProblem.PluginMissing)
-        rule.onNodeWithText("安装插件").performClick()
+        access.fail(CampusProblem.NotSetUp)
+        rule.onNodeWithText("去设置").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("acquire INTERACTIVE", "give up", "market"), events)
+        assertEquals(listOf("acquire INTERACTIVE", "give up", "settings"), events)
     }
 
-    @Test fun checkingAgainAfterJoiningCampusWifiNeedsNoPlugin() {
+    @Test fun checkingAgainAfterJoiningCampusWifiNeedsNoSetup() {
         show()
-        access.fail(CampusProblem.PluginMissing)
+        access.fail(CampusProblem.NotSetUp)
         rule.onNodeWithText("重新检查").also { access.next = CompletableDeferred() }.performClick()
         access.ready()
         rule.onNodeWithText("学校页面").assertIsDisplayed()
@@ -108,7 +108,7 @@ class CampusGateTest {
         access.fail(CampusProblem.WrongPassword)
         rule.onNodeWithText("检查账号").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("acquire INTERACTIVE", "give up", "account"), events)
+        assertEquals(listOf("acquire INTERACTIVE", "give up", "settings"), events)
     }
 
     @Test fun givingUpWhileConnectingCancelsTheRequest() {

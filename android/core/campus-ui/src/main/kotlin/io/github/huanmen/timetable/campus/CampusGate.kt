@@ -47,12 +47,8 @@ import io.github.huanmen.timetable.core.ui.theme.TimetableButtonTone
 import io.github.huanmen.timetable.core.ui.theme.TimetableTypography
 import kotlinx.coroutines.delay
 
-/** 页面使用校园网所需的一切：网络入口，以及去市场装插件、去插件页改账号的跳转。 */
-class CampusHost(
-    val access: CampusAccess,
-    val openPluginMarket: () -> Unit,
-    val openAccount: () -> Unit,
-)
+/** 页面使用校园网所需的一切：网络入口，以及去校园网设置页的跳转。 */
+class CampusHost(val access: CampusAccess, val openSettings: () -> Unit)
 
 val LocalCampusHost = compositionLocalOf<CampusHost> { error("外层没有提供 CampusHost") }
 
@@ -89,7 +85,7 @@ fun rememberCampusConnection(mode: AccessMode, key: Any): CampusConnection {
  * 需要校园网的内容放在这里面，失败时弹窗说明原因并给出下一步。
  *
  * [connecting] 是连接期间的画面。页面自己已有进度提示时传空内容，免得弹窗挡住缓存。
- * [onGiveUp] 在用户不想再等、或转去安装插件和改账号时调用，调用方应停止显示这个闸门。
+ * [onGiveUp] 在用户不想再等、或转去设置时调用，调用方应停止显示这个闸门。
  */
 @Composable
 fun CampusGate(
@@ -128,24 +124,25 @@ private fun ProblemDialog(problem: CampusProblem, onGiveUp: () -> Unit, onRetry:
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(text.detail, color = colors.mut)
-                if (problem == CampusProblem.PluginMissing) OtherWaysIn(onRetry)
+                if (problem == CampusProblem.OffCampus || problem == CampusProblem.NotSetUp) {
+                    OtherWaysIn(onRetry, recheck = text.action != ProblemAction.RETRY)
+                }
             }
         },
         confirmButton = {
             TimetableButton(tone = TimetableButtonTone.Primary, onClick = {
                 when (text.action) {
                     ProblemAction.RETRY -> onRetry()
-                    ProblemAction.GET_PLUGIN -> { onGiveUp(); host.openPluginMarket() }
-                    ProblemAction.CHECK_ACCOUNT -> { onGiveUp(); host.openAccount() }
+                    ProblemAction.SET_UP, ProblemAction.CHECK_ACCOUNT -> { onGiveUp(); host.openSettings() }
                 }
             }) { Text(text.action.label) }
         },
         dismissButton = { TimetableButton(onClick = onGiveUp, tone = TimetableButtonTone.Quiet) { Text("取消") } })
 }
 
-/** 没装插件时的老办法：连上校园 WiFi 或 EasyConnect。从别的 App 回来会自动再查一次。 */
+/** 不用 App 的校园网时的老办法：连上校园 WiFi 或 EasyConnect。从别的 App 回来会自动再查一次。 */
 @Composable
-private fun OtherWaysIn(onRetry: () -> Unit) {
+private fun OtherWaysIn(onRetry: () -> Unit, recheck: Boolean) {
     val context = LocalContext.current
     // 弹窗出现时页面本来就在前台，那一次 ON_RESUME 不算“回来”。
     var left by remember { mutableStateOf(false) }
@@ -153,7 +150,7 @@ private fun OtherWaysIn(onRetry: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (left) onRetry() }
     Column {
         if (EasyConnectBridge.isInstalled(context)) LinkRow("打开 EasyConnect") { EasyConnectBridge.open(context) }
-        LinkRow("重新检查", onRetry)
+        if (recheck) LinkRow("重新检查", onRetry)
     }
 }
 

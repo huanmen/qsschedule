@@ -2,6 +2,7 @@ package io.github.huanmen.timetable
 
 import android.app.Application
 import android.content.Context
+import io.github.huanmen.timetable.campus.BuiltInCampus
 import io.github.huanmen.timetable.core.school.School
 import io.github.huanmen.timetable.distribution.AppServer
 import io.github.huanmen.timetable.plugin.PluginLineup
@@ -12,6 +13,9 @@ import kotlinx.coroutines.CoroutineScope
 // 这个 App 由哪所学校、哪些插件和哪台服务器组成，全部写在这里。换学校就换这个文件。
 
 internal fun createSchool(context: Context, scope: CoroutineScope): School = DemoSchool
+
+/** 学校系统只有校园网能打开时，在这里提供校外的连接方式。 */
+internal fun createCampus(context: Context): BuiltInCampus? = null
 
 /** 源码、隐私政策和问题反馈所在的 GitHub 仓库。 */
 internal const val HOST_REPOSITORY = "huanmen/qsschedule"

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.ViewWeek
+import androidx.compose.material.icons.outlined.VpnLock
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Assessment
@@ -127,6 +128,7 @@ data class MineUiState(
     val homePreference: HomePreference = HomePreference.TODAY,
     val themeMode: TimetableThemeMode = TimetableThemeMode.SYSTEM,
     val schoolChecksLabel: String = "已关闭",
+    val campusNetworkLabel: String = "",
     val remindersEnabled: Boolean = true,
     val reminderMinutes: Int = 15,
     val reminderDisplayMode: ReminderDisplayMode = ReminderDisplayMode.SCREEN_POPUP,
@@ -179,6 +181,7 @@ fun MineScreen(
     onHomeworkClick: (() -> Unit)? = null,
     onSchoolChecksClick: (() -> Unit)? = null,
     onCampusMapClick: (() -> Unit)? = null,
+    onCampusNetworkClick: (() -> Unit)? = null,
     onStartDateClick: () -> Unit,
     onSchoolCalendarClick: () -> Unit = onStartDateClick,
     onSemesterSelect: (String) -> Unit,
@@ -241,6 +244,9 @@ fun MineScreen(
                         onHomeworkClick?.let { SettingItem("作业查询", "", Icons.Outlined.Assignment, onClick = it) },
                         SettingItem("校历查询", "", Icons.Outlined.CalendarMonth, onClick = onSchoolCalendarClick),
                         onCampusMapClick?.let { SettingItem("校园地图", "", Icons.Outlined.Map, onClick = it) },
+                        onCampusNetworkClick?.let {
+                            SettingItem("校园网", "", Icons.Outlined.VpnLock, value = state.campusNetworkLabel, onClick = it)
+                        },
                     ))
                     }
                 }

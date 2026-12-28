@@ -43,7 +43,7 @@ cd android
    | `calendar` | 校历 |
    | `map` | 校园地图，网页和地点数据自己提供 |
    | `background` | 后台定时检查 |
-   | `campusProbe` | 只有校园网能打开的网址，用来判断要不要连校园网 |
+   | `campusProbe` | 只有校园网能打开的网址，用来判断要不要连校园网。想让 App 在校外自己连，再在 `Host.kt` 的 `createCampus` 里实现 `BuiltInCampus` |
 
 5. 在 `Host.kt` 里填上学校、插件、服务器、源码地址和隐私说明。没有服务器就留空，检查更新和公告会自动隐藏。`PRIVACY.md` 也要一起改。
 6. 换掉 `res` 里的图标。空页面里的小人在 `core/ui` 的 `mascot_*`，在自己的版本里放同名图片就能替换。
@@ -58,8 +58,6 @@ cd android
 
 | 接口 | 作用 |
 |---|---|
-| `CampusAccessProvider` | 在校外连上校园网 |
-| `OverlayProvider` | 盖在整个 App 上的界面 |
 | `DockProvider` | 底栏多一个入口 |
 | `RulePackProvider` | 安装别人发布的规则包 |
 | `PublicEventsProvider` | 给日历补充公开日程 |

@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** 用户接下来能做的事。各页面用自己的方式打开对应界面。 */
 enum class ProblemAction(val label: String) {
-    GET_PLUGIN("安装插件"),
+    SET_UP("去设置"),
     CHECK_ACCOUNT("检查账号"),
     RETRY("重试"),
 }
@@ -15,10 +15,10 @@ enum class ProblemAction(val label: String) {
 data class ProblemText(val title: String, val detail: String, val action: ProblemAction)
 
 fun CampusProblem.text(zone: ZoneId = ZoneId.systemDefault()): ProblemText = when (this) {
-    CampusProblem.PluginMissing -> ProblemText(
-        "不在校园网", "连接校园 WiFi，或安装校园网插件", ProblemAction.GET_PLUGIN)
-    CampusProblem.CredentialsMissing -> ProblemText(
-        "未填写校园网账号", "与 EasyConnect 账号相同", ProblemAction.CHECK_ACCOUNT)
+    CampusProblem.OffCampus -> ProblemText(
+        "不在校园网", "连接校园 WiFi 后重试", ProblemAction.RETRY)
+    CampusProblem.NotSetUp -> ProblemText(
+        "不在校园网", "连接校园 WiFi，或开启 App 的校园网", ProblemAction.SET_UP)
     CampusProblem.WrongPassword -> ProblemText(
         "账号或密码不对", "自动登录已停止，修改后恢复", ProblemAction.CHECK_ACCOUNT)
     CampusProblem.CaptchaRequired -> ProblemText(

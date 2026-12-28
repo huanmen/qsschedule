@@ -2,7 +2,6 @@ package io.github.huanmen.timetable.plugin
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import io.github.huanmen.timetable.core.campus.CampusAccess
 import io.github.huanmen.timetable.core.domain.model.ScheduleActivity
 import io.github.huanmen.timetable.feature.timetable.ImportedSchedule
 import org.json.JSONArray
@@ -28,7 +27,7 @@ sealed interface PluginEntry {
 }
 
 /** 插件可以请本体打开的页面。 */
-enum class AppPage { GRADES, CREDITS, HOMEWORK, CALENDAR, PUBLIC_EVENTS, ACTIVITIES, CAMPUS_MAP }
+enum class AppPage { GRADES, CREDITS, HOMEWORK, CALENDAR, PUBLIC_EVENTS, ACTIVITIES, CAMPUS_MAP, SCHOOL_ACCOUNT }
 
 /** 插件页面能向本体要的东西。 */
 interface PluginHost {
@@ -43,7 +42,7 @@ interface PluginHost {
 /**
  * 一个官方插件。实现它，再加进各学校版本 Host.kt 的插件列表，插件就接好了；市场、个人页和页面跳转都由这里的内容驱动。
  *
- * 想给本体或其他插件提供能力时，另外实现下面的扩展接口，例如 [CampusAccessProvider]。
+ * 想给本体或其他插件提供能力时，另外实现下面的扩展接口，例如 [DockProvider]。
  * 使用方用 [PluginRegistry.installed] 按接口查找，不认插件 id。
  *
  * [install] 和 [uninstall] 只管插件自己的数据；本体替插件存的数据由 [PluginLifecycle] 处理，界面一律调用后者。
@@ -62,16 +61,6 @@ interface PluginController {
 
     /** 装好后还缺什么才能用，例如“无障碍服务”。 */
     @Composable fun missing(): List<String> = emptyList()
-}
-
-/** 扩展点：在校外也能连上学校网站。 */
-interface CampusAccessProvider {
-    fun campusAccess(context: Context): CampusAccess
-}
-
-/** 扩展点：盖在整个 App 上的界面，例如任何页面都可能需要的短信验证码输入框。 */
-interface OverlayProvider {
-    @Composable fun Overlay()
 }
 
 /** 扩展点：底栏正中多一个入口，点开就是插件自己的页面。 */

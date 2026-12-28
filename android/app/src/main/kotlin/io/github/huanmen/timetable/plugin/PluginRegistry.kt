@@ -12,11 +12,13 @@ class PluginLineup(
     /** 不再提供，标识仍然保留，外部目录不能占用。 */
     private val retired: Set<String> = emptySet(),
 ) {
+    val reservedIds: Set<String> = all.map { it.descriptor.id }.toSet() + retired
+
     fun isVisible(id: String, debug: Boolean = BuildConfig.DEBUG): Boolean = id !in retired && (debug || id !in unfinished)
 }
 
 object PluginRegistry {
-    val reservedIds: Set<String> = hostPlugins.all.map { it.descriptor.id }.toSet()
+    val reservedIds: Set<String> = hostPlugins.reservedIds
     val plugins: List<PluginController> = hostPlugins.all.filter { hostPlugins.isVisible(it.descriptor.id) }
 
     val rulePacks: RulePackProvider? = plugins.firstNotNullOfOrNull { it as? RulePackProvider }

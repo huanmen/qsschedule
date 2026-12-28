@@ -13,6 +13,7 @@ class TimetableApplication : Application() {
     lateinit var renderResources: AppRenderResources
         private set
     val school: School by lazy { createSchool(this, applicationScope) }
+    internal val campus by lazy { createCampus(this) }
 
     override fun onCreate() {
         super.onCreate()

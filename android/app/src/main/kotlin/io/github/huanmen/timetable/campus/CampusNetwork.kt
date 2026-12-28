@@ -9,8 +9,7 @@ import io.github.huanmen.timetable.core.campus.CampusAccess
 import io.github.huanmen.timetable.core.campus.CampusLease
 import io.github.huanmen.timetable.core.campus.CampusProblem
 import io.github.huanmen.timetable.core.campus.CampusUnavailableException
-import io.github.huanmen.timetable.plugin.CampusAccessProvider
-import io.github.huanmen.timetable.plugin.PluginRegistry
+import io.github.huanmen.timetable.campus
 import io.github.huanmen.timetable.school
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -27,7 +26,7 @@ import okhttp3.Request
 import okhttp3.Response
 
 internal enum class DefaultNetwork {
-    OFFLINE, PROBE, PLUGIN,
+    OFFLINE, PROBE, OUTSIDE,
     /** 学校系统在外网就能打开。 */
     OPEN,
 }
@@ -40,18 +39,18 @@ private fun defaultNetwork(context: Context): DefaultNetwork {
     return if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
         capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-    ) DefaultNetwork.PROBE else DefaultNetwork.PLUGIN
+    ) DefaultNetwork.PROBE else DefaultNetwork.OUTSIDE
 }
 
 class CampusNetwork internal constructor(
     private val network: () -> DefaultNetwork,
     private val probe: () -> Call,
-    private val plugin: () -> CampusAccess?,
+    private val builtIn: () -> BuiltInCampus?,
 ) : CampusAccess {
     constructor(context: Context) : this(
         { defaultNetwork(context) },
         { probeClient.newCall(Request.Builder().url(checkNotNull(context.school.campusProbe)).build()) },
-        { PluginRegistry.installed<CampusAccessProvider>(context).firstOrNull()?.campusAccess(context) },
+        { context.campus },
     )
 
     private suspend fun direct(): Boolean {
@@ -59,7 +58,7 @@ class CampusNetwork internal constructor(
         return when (network()) {
             DefaultNetwork.OFFLINE -> throw CampusUnavailableException(CampusProblem.Offline)
             DefaultNetwork.PROBE -> reachable()
-            DefaultNetwork.PLUGIN -> false
+            DefaultNetwork.OUTSIDE -> false
             DefaultNetwork.OPEN -> true
         }
     }
@@ -67,8 +66,9 @@ class CampusNetwork internal constructor(
     internal suspend fun status(): String = try {
         when {
             direct() -> "学校入口可以直连"
-            plugin() != null -> "不能直连，查询时可尝试使用校园网插件"
-            else -> "请连接校园 WiFi 或安装校园网插件"
+            builtIn() == null -> "请连接校园 WiFi"
+            builtIn()?.ready() == true -> "不能直连，查询时会自动连接校园网"
+            else -> "请连接校园 WiFi，或在“我的 → 校园网”开启"
         }
     } catch (_: CampusUnavailableException) {
         "当前没有网络连接"
@@ -77,7 +77,7 @@ class CampusNetwork internal constructor(
     override suspend fun acquire(mode: AccessMode): CampusLease {
         if (direct()) return DirectLease()
         currentCoroutineContext().ensureActive()
-        val access = plugin() ?: throw CampusUnavailableException(CampusProblem.PluginMissing)
+        val access = builtIn() ?: throw CampusUnavailableException(CampusProblem.OffCampus)
         return access.acquire(mode)
     }
 

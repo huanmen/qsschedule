@@ -103,7 +103,7 @@ class SchoolCheckRunTest {
     }
 
     @Test fun `断网和限频及网关故障只记录简短原因`() {
-        for (problem in listOf(CampusProblem.Offline, CampusProblem.TooFrequent(100), CampusProblem.PluginMissing,
+        for (problem in listOf(CampusProblem.Offline, CampusProblem.TooFrequent(100), CampusProblem.NotSetUp,
             CampusProblem.GatewayProblem("secret"))) {
             val report = CheckReport().apply { campusFailure(problem) }
             assertFalse(report.result(1).failure!!.contains("secret"))
@@ -126,10 +126,10 @@ class SchoolCheckRunTest {
         }
     }
 
-    @Test fun `需要处理的账号验证码和插件问题不会自动重试`() = runTest {
-        for (cause in listOf(CampusProblem.CredentialsMissing, CampusProblem.WrongPassword,
+    @Test fun `需要用户处理的问题不会自动重试`() = runTest {
+        for (cause in listOf(CampusProblem.WrongPassword,
             CampusProblem.CaptchaRequired, CampusProblem.SmsNotProvided, CampusProblem.TakenOver,
-            CampusProblem.PluginMissing, CampusProblem.Disconnected)) {
+            CampusProblem.OffCampus, CampusProblem.NotSetUp, CampusProblem.Disconnected)) {
             assertFalse(Fake().apply { problem = cause }.check().shouldRetry(1))
         }
         val missing = Fake().apply { schedule = { throw SchoolFailure("请先导入课表", retryable = false) } }

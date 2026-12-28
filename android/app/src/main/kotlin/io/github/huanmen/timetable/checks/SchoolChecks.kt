@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 /**
  * 定时到学校网站查停调课和新作业，有变化就通知。
  *
- * 属于 App 本体：没装校园网插件时，在校园 WiFi 下照样能查。
+ * 属于 App 本体：没开 App 的校园网时，在校园 WiFi 下照样能查。
  */
 interface SchoolChecks {
     val settings: Flow<SchoolCheckSettings>

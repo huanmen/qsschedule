@@ -188,6 +188,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -750,7 +751,7 @@ fun TimetableApp(openTodayOnStart: Boolean = false, openHomeworkOnStart: Boolean
         var pluginLaunchHandled by remember(launchRequestId) { mutableStateOf(false) }
         LaunchedEffect(launchRequestId, openPluginOnStart, loadedPreferences) {
             if (openPluginOnStart != null && loadedPreferences != null && !pluginLaunchHandled &&
-                PluginRegistry.plugins.any { it.descriptor.id == openPluginOnStart }) {
+                PluginRegistry.plugins.any { it.descriptor.id == openPluginOnStart && it.installedVersion(context) > 0 }) {
                 pluginLaunchHandled = true
                 current = TopDestination.Mine
                 openPluginId = openPluginOnStart
@@ -974,6 +975,7 @@ fun TimetableApp(openTodayOnStart: Boolean = false, openHomeworkOnStart: Boolean
             AppPage.PUBLIC_EVENTS -> navigate(SecondaryPage.ACADEMIC_HUB)
             AppPage.ACTIVITIES -> navigate(SecondaryPage.ACTIVITY_MANAGEMENT)
             AppPage.CAMPUS_MAP -> if (school.map != null) navigate(SecondaryPage.CAMPUS_MAP)
+            AppPage.SCHOOL_ACCOUNT -> navigate(SecondaryPage.EDUCATION_ACCOUNT)
         } }
         val openPlugin: (io.github.huanmen.timetable.plugin.PluginController) -> Unit = { plugin ->
             when (val entry = plugin.entry) {
@@ -997,13 +999,10 @@ fun TimetableApp(openTodayOnStart: Boolean = false, openHomeworkOnStart: Boolean
         val schoolChecks = remember(context) { AndroidSchoolChecks(context) }
         val schoolCheckSettings by schoolChecks.settings.collectAsStateWithLifecycle(SchoolCheckSettings())
         val campusAccess = remember(context) { CampusNetwork(context) }
+        val campusSummary by remember(context) { context.campus?.summary ?: flowOf("") }.collectAsStateWithLifecycle("")
         val campusHost = CampusHost(
             access = campusAccess,
-            openPluginMarket = { upcomingChangesDialog = false; openSecondaryPage(SecondaryPage.PLUGIN_MARKET) },
-            openAccount = {
-                upcomingChangesDialog = false
-                openPlugin(PluginRegistry.plugins.first { it is io.github.huanmen.timetable.plugin.CampusAccessProvider })
-            },
+            openSettings = { upcomingChangesDialog = false; openSecondaryPage(SecondaryPage.CAMPUS_NETWORK) },
         )
         fun showCurrentChanges(alreadyChecked: Boolean) {
             scope.launch {
@@ -1183,6 +1182,7 @@ fun TimetableApp(openTodayOnStart: Boolean = false, openHomeworkOnStart: Boolean
                                 onBack = { closeSecondaryPage() },
                             )
 
+                            SecondaryPage.CAMPUS_NETWORK -> checkNotNull(context.campus).Settings { closeSecondaryPage() }
                             SecondaryPage.SCHOOL_CHECKS -> SchoolChecksScreen(schoolChecks, school.campusProbe != null, onBack = { closeSecondaryPage() })
                             SecondaryPage.REMINDER_SETTINGS -> ReminderSettingsScreen(
                                 pluginSources = PluginRegistry.plugins.filter {
@@ -1248,8 +1248,10 @@ fun TimetableApp(openTodayOnStart: Boolean = false, openHomeworkOnStart: Boolean
                             )
 
                             SecondaryPage.PLUGIN -> androidx.compose.runtime.key(page.plugin) {
-                                val plugin = PluginRegistry.plugins.first { it.descriptor.id == page.plugin }
-                                (plugin.entry as PluginEntry.Screen).content(pluginHost)
+                                // 更新 App 后恢复的页面，可能属于已经取消的插件。
+                                val plugin = PluginRegistry.plugins.find { it.descriptor.id == page.plugin }
+                                if (plugin != null) (plugin.entry as PluginEntry.Screen).content(pluginHost)
+                                else LaunchedEffect(Unit) { closeSecondaryPage() }
                             }
 
                             SecondaryPage.PLUGIN_MARKET -> PluginMarketScreen(
@@ -1856,6 +1858,7 @@ fun TimetableApp(openTodayOnStart: Boolean = false, openHomeworkOnStart: Boolean
                                     homePreference = preferences.homePreference,
                                     themeMode = preferences.themeMode,
                                     schoolChecksLabel = if (schoolCheckSettings.enabled) "已开启" else "已关闭",
+                                    campusNetworkLabel = campusSummary,
                                     remindersEnabled = preferences.remindersEnabled && notificationAllowed,
                                     reminderMinutes = preferences.reminderMinutes,
                                     reminderDisplayMode = preferences.reminderDisplayMode,
@@ -1927,6 +1930,7 @@ fun TimetableApp(openTodayOnStart: Boolean = false, openHomeworkOnStart: Boolean
                                 },
                                 onCampusMapClick = { openSecondaryPage(SecondaryPage.CAMPUS_MAP) }.takeIf { school.map != null },
                                 onHomeworkClick = { requireEducationAccount { openSecondaryPage(SecondaryPage.HOMEWORK) } }.takeIf { school.homework != null },
+                                onCampusNetworkClick = { openSecondaryPage(SecondaryPage.CAMPUS_NETWORK) }.takeIf { context.campus != null },
                                 onStartDateClick = {
                                     openSecondaryPage(SecondaryPage.ACTIVITY_MANAGEMENT)
                                 },
@@ -1992,7 +1996,7 @@ fun TimetableApp(openTodayOnStart: Boolean = false, openHomeworkOnStart: Boolean
             }
         }
         )
-        PluginRegistry.installed<io.github.huanmen.timetable.plugin.OverlayProvider>(context).forEach { it.Overlay() }
+        context.campus?.Overlay()
         if (upcomingChangesDialog) {
             val semester = currentTermSchedule?.semester
             val changes = school.changes
@@ -2062,6 +2066,7 @@ private enum class SecondaryPage {
     ACTIVITY_MANAGEMENT,
     REMINDER_SETTINGS,
     SCHOOL_CHECKS,
+    CAMPUS_NETWORK,
     STORAGE,
     PLUGIN,
     PLUGIN_MARKET,
